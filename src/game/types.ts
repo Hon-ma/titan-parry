@@ -1,0 +1,123 @@
+export type GameState = 'TITLE' | 'SELECT' | 'MOVIE' | 'BATTLE' | 'PLAYER_DYING' | 'VICTORY' | 'GAMEOVER';
+
+export interface WireTarget {
+  x: number;
+  y: number;
+  type: string;
+}
+
+export interface HitTarget {
+  id: string;
+  x: number;
+  y: number;
+  r: number;
+  mult: number;
+  crit: boolean;
+  postureMult?: number;
+  targetRef?: unknown;
+}
+
+export interface HudInfo {
+  name: string;
+  p2Title: string;
+  hp: number;
+  delayedHp: number;
+  maxHp: number;
+  phase: number;
+  posture?: number;
+  maxPosture?: number;
+}
+
+export interface MovieFlags {
+  landed: boolean;
+  roared: boolean;
+  eyeFlashed: boolean;
+}
+
+export interface BossRecord {
+  cleared: boolean;
+  time: number;
+  rank: 'S' | 'A' | 'B';
+}
+
+export interface PlayerInterface {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: number;
+  hp: number;
+  maxHp: number;
+  slowTimer: number;
+  state: string;
+  invulnTimer: number;
+  attackType?: string;
+  startEngulfed?(boss: BossEntity): void;
+  registerHit(dmg: number, isCrit: boolean): void;
+  receiveAttack(
+    rawDmg: number,
+    knockDir: number,
+    ax: number,
+    ay: number,
+    canParry: boolean,
+    boss: BossEntity | null,
+    onParryCallback?: (() => void) | null
+  ): void;
+}
+
+export interface BossEntity {
+  id: string;
+  name: string;
+  subName: string;
+  stageTheme?: string;
+  phase2Label: string;
+  desc: string;
+  color: string;
+  p2Color: string;
+  maxHp: number;
+  hp: number;
+  delayedHp: number;
+  phase: number;
+  state: string;
+  stateTimer?: number;
+  breathPhase?: number;
+  comboHitsLeft?: number;
+  comboLeft?: number;
+  corePos?: { x: number; y: number; r: number };
+  headPos?: { x: number; y: number; r: number };
+  a?: { x: number; state: string; timer: number };
+  _posture?: number;
+  _maxPosture?: number;
+  _postureDelay?: number;
+  _fatalTaken?: boolean;
+
+  reset(): void;
+  setupMovie?(): void;
+  updateMovie(t: number, flags: MovieFlags): boolean;
+  update(dt: number, player: PlayerInterface): void;
+  draw(ctx: CanvasRenderingContext2D, gameState: GameState, movieTimer: number): void;
+  isDead(): boolean;
+  isDeathDone(): boolean;
+  getFocusX(px: number): number;
+  getHudInfo(): HudInfo;
+  getWireTargets(): WireTarget[];
+  getHitTargets(): HitTarget[];
+  onHit(
+    dmg: number,
+    hitX: number,
+    hitY: number,
+    isCrit: boolean,
+    label?: string | null,
+    targetRef?: unknown,
+    partId?: string
+  ): void;
+  onParried?(knockDir: number): void;
+  onHeavyFlinch?(knockDir: number): void;
+  isFatalReady?(): boolean;
+  getFatalPos?(): { x: number; y: number };
+  addPosture?(amount: number): void;
+  updatePosture?(dt: number): void;
+  onFatalHit?(totalDmg: number): void;
+  onEngulfStruggle?(): void;
+  onEngulfEscape?(brokeOut: boolean, player: PlayerInterface): void;
+}

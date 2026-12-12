@@ -1,0 +1,6 @@
+{
+  "name": "TITAN PARRY",
+  "description": "2Dドット絵 × 立体機動ワイヤー × ジャストパリィ剣戟の高難易度ボスラッシュアクションゲーム",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
