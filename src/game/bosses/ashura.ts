@@ -201,7 +201,12 @@ export const AshuraBoss: BossEntity & {
     return this.state === 'DEAD';
   },
   isDeathDone() {
-    return this.state === 'DEAD' && (this.stateTimer ?? 0) > 95;
+    return this.state === 'DEAD' && (this.stateTimer ?? 0) > 135;
+  },
+  skipPhaseChange() {
+    this.y = GY();
+    this.state = 'IDLE';
+    this.stateTimer = 0;
   },
   getFocusX() {
     return this.x;
@@ -398,9 +403,22 @@ export const AshuraBoss: BossEntity & {
     }
 
     if (this.state === 'DEAD') {
-      this.stateTimer = (this.stateTimer ?? 0) + dt;
+      const prevT = this.stateTimer ?? 0;
+      this.stateTimer = prevT + dt;
+      const curT = this.stateTimer;
       this.y = Math.min(GY(), this.y + 1.5 * dt);
-      if (Math.random() < 0.6) Effects.spawnParticles(this.x + (Math.random() - 0.5) * 40, GY() - 25, '#dd55ff', 5, 3, 2);
+      if (Math.random() < 0.72) Effects.spawnParticles(this.x + (Math.random() - 0.5) * 54, GY() - 25, '#dd55ff', 5, 3.4, 2);
+      if ((prevT < 40 && curT >= 40) || (prevT < 80 && curT >= 80) || (prevT < 114 && curT >= 114)) {
+        const isFinal = curT >= 114;
+        Sound.ultimate(isFinal);
+        Effects.shakeMag = Math.max(Effects.shakeMag, isFinal ? 10 : 5);
+        Effects.addShockwave(this.x, GY() - 24, isFinal ? '#ffffff' : '#ff44ff', isFinal ? 220 : 120, isFinal ? 4 : 2.5);
+        Effects.spawnParticles(this.x, GY() - 24, isFinal ? '#ffe0ff' : '#cc44ff', isFinal ? 40 : 18, 5.2, 2.4);
+        if (isFinal) {
+          Effects.triggerFlash(0.48, '#ee88ff');
+          Effects.triggerZoom(1.12, 18);
+        }
+      }
       return;
     }
 
@@ -426,7 +444,21 @@ export const AshuraBoss: BossEntity & {
       if (p2 && Math.random() < 0.5) this.afterimages.push({ x: this.x, y: this.y, facing: this.facing, alpha: 0.5 });
       if (Math.abs(player.x - this.x) < (p2 ? 100 : 145) || t > 38) this.chooseAttack(player);
     } else if (this.state === 'PHASE_CHANGE') {
-      if (t > 55) {
+      const prevT = t - dt * (p2 ? 1.35 : 1.0);
+      if (t < 64 && Math.random() < 0.8) {
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 60 - (t / 64) * 42;
+        Effects.spawnParticles(this.x + Math.cos(ang) * rad, GY() - 26 + Math.sin(ang) * rad, '#dd55ff', 2, 2.2, 2, -0.02);
+      }
+      if (prevT < 62 && t >= 62) {
+        Sound.eyeFlash();
+        Sound.bossRoar();
+        Effects.triggerZoom(1.14, 24);
+        Effects.shakeMag = 7.5;
+        Effects.addShockwave(this.x, GY() - 24, '#ff66ff', 195, 4);
+        Effects.spawnParticles(this.x, GY() - 24, '#ffffff', 28, 5.2, 2.4);
+      }
+      if (t > 132) {
         this.state = 'IDLE';
         this.stateTimer = 0;
       }

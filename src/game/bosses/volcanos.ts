@@ -439,6 +439,7 @@ export const VolcanosBoss: BossEntity & {
   upperToLocal(ux: number, uy: number): { lx: number; ly: number };
   updateParts(): void;
   updateCape(dt: number): void;
+  updateVisualEffects(dt: number): void;
   isPlayerInFront(player: PlayerInterface, backMargin?: number): boolean;
   chooseAttack(player: PlayerInterface): void;
   finishCombo(player: PlayerInterface): void;
@@ -558,7 +559,17 @@ export const VolcanosBoss: BossEntity & {
   },
 
   isDeathDone() {
-    return this.state === 'DEAD' && (this.stateTimer ?? 0) > 95;
+    return this.state === 'DEAD' && (this.stateTimer ?? 0) > 135;
+  },
+
+  skipPhaseChange() {
+    this.bodyDropY = 0;
+    this.torsoTilt = 0;
+    this.headPitch = 0;
+    this.bodyScaleX = 1;
+    this.bodyScaleY = 1;
+    this.state = 'IDLE';
+    this.stateTimer = 0;
   },
 
   getFocusX() {
@@ -638,58 +649,194 @@ export const VolcanosBoss: BossEntity & {
 
   setupMovie() {
     this.reset();
-    this.jumpY = 300;
-    this.bodyDropY = 34;
-    this.torsoTilt = -0.18;
+    this.x = 724;
+    this.jumpY = 360;
+    this.bodyDropY = 62;
+    this.torsoTilt = -0.26;
+    this.headPitch = 0.24;
+    this.armAngleSword = -2.85;
+    this.swordRot = 0.12;
+    this.armAngleFist = 2.05;
+    this.frontFootX = -16;
+    this.backFootX = 16;
+    this.floorCracks = [];
+    this.groundChunks = [];
+    this.swordTrail = [];
+    this.swordRibbon = [];
     this.updateParts();
+  },
+
+  updateVisualEffects(dt) {
+    for (let i = this.floorCracks.length - 1; i >= 0; i--) {
+      this.floorCracks[i].life += dt;
+      if (this.floorCracks[i].life >= this.floorCracks[i].maxLife) this.floorCracks.splice(i, 1);
+    }
+    for (let i = this.groundChunks.length - 1; i >= 0; i--) {
+      const gc = this.groundChunks[i];
+      gc.x += gc.vx * dt;
+      gc.y += gc.vy * dt;
+      gc.vy += 0.26 * dt;
+      if (gc.y >= GY()) {
+        gc.y = GY();
+        gc.vy *= -0.42;
+        gc.vx *= 0.72;
+      }
+      gc.life += dt;
+      if (gc.life >= gc.maxLife) this.groundChunks.splice(i, 1);
+    }
+    for (let i = this.swordTrail.length - 1; i >= 0; i--) {
+      this.swordTrail[i].life -= dt;
+      if (this.swordTrail[i].life <= 0) this.swordTrail.splice(i, 1);
+    }
+    for (let i = this.swordRibbon.length - 1; i >= 0; i--) {
+      this.swordRibbon[i].life -= dt;
+      if (this.swordRibbon[i].life <= 0) this.swordRibbon.splice(i, 1);
+    }
   },
 
   updateMovie(t, flags) {
     this.breathPhase += 0.035;
-    if (t < 70) {
-      Effects.camX = lerp(Effects.camX, 400, 0.045);
-    } else if (t < 95) {
-      Effects.camX = lerp(Effects.camX, 400, 0.1);
-      this.jumpY = Math.max(0, this.jumpY - 14);
+    this.bodyScaleX = lerp(this.bodyScaleX, 1, 0.14);
+    this.bodyScaleY = lerp(this.bodyScaleY, 1, 0.14);
+
+    if (t < 26) {
+      Effects.camX = lerp(Effects.camX, 420, 0.065);
+      if (t >= 10) {
+        Effects.shakeMag = Math.max(Effects.shakeMag, 1.5);
+        if (Math.random() < 0.75) {
+          Effects.spawnParticles(this.x + (Math.random() - 0.5) * 44, GY() - 4 - Math.random() * 14, '#66ddff', 1, 2.2, 1.6, -0.04);
+        }
+      }
+    } else if (t < 52) {
+      Effects.camX = lerp(Effects.camX, 420, 0.1);
+      this.jumpY = Math.max(0, this.jumpY - 19);
+      if (this.jumpY > 0 && Math.random() < 0.9) {
+        Effects.spawnParticles(this.x + (Math.random() - 0.5) * 38, GY() - this.jumpY - 40, '#66eeff', 2, 2.4, 1.8, -0.08);
+      }
       if (this.jumpY === 0 && !flags.landed) {
         flags.landed = true;
-        this.bodyScaleX = 1.14;
-        this.bodyScaleY = 0.86;
+        this.bodyDropY = 68;
+        this.torsoTilt = -0.3;
+        this.headPitch = 0.34;
+        this.bodyScaleX = 1.18;
+        this.bodyScaleY = 0.82;
         Sound.bossSlam();
-        Effects.shakeMag = 8;
-        Effects.addShockwave(this.x, GY(), '#66ccff', 160, 4);
-        Effects.spawnParticles(this.x, GY(), '#7799bb', 34, 4.5, 2.5, 0.12);
+        Effects.shakeMag = 11;
+        Effects.triggerFlash(0.32, '#66ddff');
+        Effects.triggerZoom(1.07, 14);
+        Effects.addShockwave(this.x, GY(), '#66ccff', 195, 4);
+        Effects.addShockwave(this.swordMidPos.x, GY(), '#ffffff', 115, 2.5);
+        this.spawnGroundDestruction(this.x, false);
+        this.spawnGroundDestruction(this.swordMidPos.x, false);
+        Effects.spawnParticles(this.x, GY() - 4, '#88ddff', 36, 5.0, 2.5, 0.1);
       }
-    } else if (t < 145) {
-      this.bodyDropY = lerp(this.bodyDropY, 0, 0.07);
-      this.torsoTilt = lerp(this.torsoTilt, 0, 0.08);
-      this.bodyScaleX = lerp(this.bodyScaleX, 1, 0.12);
-      this.bodyScaleY = lerp(this.bodyScaleY, 1, 0.12);
-      this.armAngleFist = lerp(this.armAngleFist, 1.88, 0.08);
-      this.armAngleSword = lerp(this.armAngleSword, 1.24, 0.08);
-    } else if (t < 235) {
+    } else if (t < 88) {
+      this.bodyDropY = lerp(this.bodyDropY, 64, 0.12);
+      this.torsoTilt = lerp(this.torsoTilt, -0.26, 0.12);
+      this.headPitch = lerp(this.headPitch, 0.28, 0.12);
+      this.armAngleSword = lerp(this.armAngleSword, -2.85, 0.15);
+      this.swordRot = lerp(this.swordRot, 0.1, 0.15);
+      this.armAngleFist = lerp(this.armAngleFist, 2.02, 0.15);
+      if (Math.random() < 0.45) {
+        Effects.spawnParticles(this.corePos!.x + (Math.random() - 0.5) * 24, this.corePos!.y + (Math.random() - 0.5) * 18, '#55ddff', 1, 1.8, 1.5, -0.04);
+      }
+    } else if (t < 118) {
+      this.bodyDropY = lerp(this.bodyDropY, 4, 0.11);
+      this.torsoTilt = lerp(this.torsoTilt, 0.04, 0.11);
+      this.headPitch = lerp(this.headPitch, 0.08, 0.11);
+      this.armAngleFist = lerp(this.armAngleFist, 1.88, 0.12);
+      if (t === 94) {
+        Sound.swordSwing();
+        Sound.bossStep();
+        Effects.shakeMag = Math.max(Effects.shakeMag, 4.8);
+        this.spawnGroundDestruction(this.swordMidPos.x, false);
+      }
+      if (t >= 92) {
+        this.armAngleSword = lerp(this.armAngleSword, 0.65, 0.15);
+        this.swordRot = lerp(this.swordRot, -0.65, 0.15);
+        if (t < 108) {
+          this.swordTrail.push({ x1: this.swordMidPos.x, y1: this.swordMidPos.y, x2: this.swordTipPos.x, y2: this.swordTipPos.y, life: 9 });
+          this.swordRibbon.push({
+            handX: this.swordHandPos.x,
+            handY: this.swordHandPos.y,
+            midX: this.swordMidPos.x,
+            midY: this.swordMidPos.y,
+            tipX: this.swordTipPos.x,
+            tipY: this.swordTipPos.y,
+            life: 10,
+          });
+        }
+      }
+    } else if (t < 146) {
+      const stepP = Math.min(1, (t - 118) / 22);
+      this.x = lerp(724, 680, stepP);
+      this.frontFootLift = stepP < 1 ? Math.sin(stepP * Math.PI) * 20 : 0;
+      this.frontFootX = lerp(-16, -5, stepP);
+      this.backFootX = lerp(16, 5, stepP);
+      this.bodyDropY = lerp(this.bodyDropY, stepP < 0.9 ? 10 : 0, 0.18);
+      this.torsoTilt = lerp(this.torsoTilt, -0.05, 0.14);
+      this.armAngleSword = lerp(this.armAngleSword, 1.18, 0.12);
+      this.swordRot = lerp(this.swordRot, -0.45, 0.12);
+      if (t === 140) {
+        this.frontFootLift = 0;
+        Sound.bossStep();
+        Effects.shakeMag = Math.max(Effects.shakeMag, 5.2);
+        Effects.addShockwave(this.x - 24, GY(), '#66aadd', 58, 2);
+        Effects.spawnParticles(this.x - 24, GY() - 2, '#7799bb', 14, 3.0, 2);
+      }
+    } else if (t < 196) {
+      this.x = 680;
+      this.frontFootLift = 0;
       if (!flags.eyeFlashed) {
         flags.eyeFlashed = true;
         Sound.eyeFlash();
-        Effects.spawnParticles(this.headPos!.x, this.headPos!.y, '#66ffff', 22, 4.2, 2, 0.02);
+        Effects.spawnParticles(this.headPos!.x, this.headPos!.y, '#66ffff', 24, 4.4, 2, 0.02);
+      }
+      this.armAngleSword = lerp(this.armAngleSword, -1.45, 0.15);
+      this.swordRot = lerp(this.swordRot, 2.75, 0.15);
+      this.armAngleFist = lerp(this.armAngleFist, 2.25, 0.14);
+      this.torsoTilt = lerp(this.torsoTilt, 0.18, 0.12);
+      this.headPitch = lerp(this.headPitch, -0.16, 0.12);
+      if (t < 164) {
+        this.swordTrail.push({ x1: this.swordMidPos.x, y1: this.swordMidPos.y, x2: this.swordTipPos.x, y2: this.swordTipPos.y, life: 9 });
+        this.swordRibbon.push({
+          handX: this.swordHandPos.x,
+          handY: this.swordHandPos.y,
+          midX: this.swordMidPos.x,
+          midY: this.swordMidPos.y,
+          tipX: this.swordTipPos.x,
+          tipY: this.swordTipPos.y,
+          life: 10,
+        });
       }
       if (t >= 165 && !flags.roared) {
         flags.roared = true;
-        this.torsoTilt = 0.2;
-        this.headPitch = 0.18;
+        this.bodyScaleX = 0.92;
+        this.bodyScaleY = 1.1;
         Sound.bossRoar();
-        Effects.shakeMag = 5.5;
-        Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#44ccff', 190, 3);
+        Effects.shakeMag = 8.5;
+        Effects.triggerZoom(1.11, 22);
+        Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#44ccff', 235, 4);
+        Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#ffffff', 135, 2.5);
+        Effects.spawnParticles(this.corePos!.x, this.corePos!.y, '#77eeff', 36, 5.4, 2.4);
       }
-      this.torsoTilt = lerp(this.torsoTilt, 0, 0.06);
-      this.headPitch = lerp(this.headPitch, 0, 0.06);
-      this.bodyDropY = 0;
+      if (t >= 165 && Math.random() < 0.7) {
+        Effects.spawnParticles(this.x + (Math.random() - 0.5) * 90, GY() - 8 - Math.random() * 140, '#66ddff', 1, 2.4, 1.8, -0.06);
+      }
+    } else if (t < 235) {
+      this.torsoTilt = lerp(this.torsoTilt, 0, 0.1);
+      this.headPitch = lerp(this.headPitch, 0, 0.1);
+      this.bodyDropY = lerp(this.bodyDropY, 0, 0.12);
+      this.armAngleSword = lerp(this.armAngleSword, 1.24, 0.11);
+      this.swordRot = lerp(this.swordRot, -0.35, 0.11);
+      this.armAngleFist = lerp(this.armAngleFist, 1.88, 0.11);
     } else if (t < 275) {
       const targetCam = Math.max(0, Math.min(WW() - Const.PW, 220 * 0.55 + this.x * 0.45 - Const.PW / 2));
       Effects.camX = lerp(Effects.camX, targetCam, 0.12);
     } else {
       return true;
     }
+    this.updateVisualEffects(1);
     this.updateCape(1);
     this.updateParts();
     return false;
@@ -1115,15 +1262,28 @@ export const VolcanosBoss: BossEntity & {
     const swMult = this.swordDamageMult();
 
     if (this.state === 'DEAD') {
-      this.stateTimer = (this.stateTimer ?? 0) + dt;
-      this.bodyDropY = Math.min(94, this.stateTimer * 1.15);
-      this.torsoTilt = lerp(this.torsoTilt, -0.45, 0.06);
-      this.headPitch = 0.3;
-      this.armAngleSword = lerp(this.armAngleSword, 2.0, 0.08);
-      this.swordRot = lerp(this.swordRot, 1.45, 0.08);
-      this.armAngleFist = lerp(this.armAngleFist, 2.3, 0.08);
-      if (Math.random() < 0.6) {
-        Effects.spawnParticles(this.x + (Math.random() - 0.5) * 80, GY() - 50 - Math.random() * 90, '#ff8833', 5, 3, 2);
+      const prevT = this.stateTimer ?? 0;
+      this.stateTimer = prevT + dt;
+      const curT = this.stateTimer;
+      this.bodyDropY = Math.min(98, curT * 0.95);
+      this.torsoTilt = lerp(this.torsoTilt, -0.52, 0.06);
+      this.headPitch = 0.35;
+      this.armAngleSword = lerp(this.armAngleSword, 2.05, 0.08);
+      this.swordRot = lerp(this.swordRot, 1.5, 0.08);
+      this.armAngleFist = lerp(this.armAngleFist, 2.35, 0.08);
+      if (Math.random() < 0.72) {
+        Effects.spawnParticles(this.x + (Math.random() - 0.5) * 90, GY() - 35 - Math.random() * 100, '#ff8833', 5, 3.4, 2);
+      }
+      if ((prevT < 42 && curT >= 42) || (prevT < 82 && curT >= 82) || (prevT < 115 && curT >= 115)) {
+        const isFinal = curT >= 115;
+        Sound.bossSlam();
+        Effects.shakeMag = Math.max(Effects.shakeMag, isFinal ? 11 : 5);
+        Effects.addShockwave(this.corePos!.x, this.corePos!.y, isFinal ? '#ffe066' : '#ff5522', isFinal ? 220 : 120, isFinal ? 4 : 2.5);
+        Effects.spawnParticles(this.corePos!.x, this.corePos!.y, isFinal ? '#ffe066' : '#ff6622', isFinal ? 36 : 18, 5, 2.5);
+        if (isFinal) {
+          Effects.triggerFlash(0.45, '#ffaa44');
+          Effects.triggerZoom(1.1, 18);
+        }
       }
       this.updateCape(dt);
       this.updateParts();
@@ -1234,15 +1394,18 @@ export const VolcanosBoss: BossEntity & {
       if (t < 18 && Math.abs(player.x - this.x) < 175) player.vx = (player.x < this.x ? -1 : 1) * 4.5;
       if (Math.floor(t) === 48) {
         this.bodyScaleX = 0.92;
-        this.bodyScaleY = 1.1;
+        this.bodyScaleY = 1.12;
         Sound.bossRoar();
-        Effects.shakeMag = 7;
-        Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#ff4422', 220, 4);
-        Effects.spawnParticles(this.corePos!.x, this.corePos!.y, '#ff5522', 36, 5.5, 2.5);
+        Sound.eyeFlash();
+        Effects.shakeMag = 8;
+        Effects.triggerZoom(1.12, 24);
+        Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#ff4422', 235, 4);
+        Effects.spawnParticles(this.corePos!.x, this.corePos!.y, '#ff5522', 40, 5.8, 2.5);
       }
-      if (t > 88) {
+      if (t > 106) {
         this.bodyDropY = 0;
         this.torsoTilt = 0;
+        this.headPitch = 0;
         this.state = 'IDLE';
         this.stateTimer = 0;
       }
@@ -1473,14 +1636,15 @@ export const VolcanosBoss: BossEntity & {
           this.x = Math.max(70, Math.min(WW() - 70, this.x + this.facing * 2.6 * dt));
         }
         const swingProg = Math.min(1, t / 9);
-        const swingEase = Math.min(1, Math.pow(swingProg, 1.85));
-        this.armAngleSword = lerp(-1.85, -3.96, swingEase);
-        this.swordRot = lerp(3.05, Math.PI / 2, swingEase);
-        this.torsoTilt = lerp(0.2, -0.28, swingEase);
-        this.bodyDropY = lerp(16, 74, swingEase);
-        this.frontFootX = lerp(-12, -26, swingEase);
-        this.backFootX = lerp(12, 22, swingEase);
-        this.armAngleFist = lerp(2.25, 0.95, swingEase);
+        const armEase = Math.min(1, Math.pow(swingProg, 1.35));
+        const bladeEase = Math.min(1, Math.pow(swingProg, 1.15));
+        this.armAngleSword = lerp(-1.85, -3.96, armEase);
+        this.swordRot = lerp(3.05, Math.PI / 2, bladeEase);
+        this.torsoTilt = lerp(0.2, -0.28, armEase);
+        this.bodyDropY = lerp(16, 74, armEase);
+        this.frontFootX = lerp(-12, -26, armEase);
+        this.backFootX = lerp(12, 22, armEase);
+        this.armAngleFist = lerp(2.25, 0.95, armEase);
         this.updateParts();
 
         if (t < 11) {
@@ -1496,11 +1660,11 @@ export const VolcanosBoss: BossEntity & {
           });
         }
 
-        if (t >= 2 && t <= 14 && !this.hitPlayerThisAttack && this.isPlayerInFront(player, -16)) {
+        if (t >= 6 && t <= 13 && !this.hitPlayerThisAttack && this.isPlayerInFront(player, -16)) {
           const hitBlade =
-            pointToSeg(player.x, player.y - 9, this.swordHandPos.x, this.swordHandPos.y, this.swordTipPos.x, this.swordTipPos.y) < 25;
-          const groundImpactHit = t >= 6 && Math.abs(player.x - this.swordMidPos.x) < 90 && player.y > GY() - 38;
-          const closeFront = Math.abs(player.x - this.x) < 56 && (player.x - this.x) * this.facing >= -8 && player.y > GY() - 48;
+            pointToSeg(player.x, player.y - 9, this.swordHandPos.x, this.swordHandPos.y, this.swordTipPos.x, this.swordTipPos.y) < 23;
+          const groundImpactHit = t >= 9 && Math.abs(player.x - this.swordMidPos.x) < 90 && player.y > GY() - 38;
+          const closeFront = t >= 8.5 && Math.abs(player.x - this.x) < 56 && (player.x - this.x) * this.facing >= -8 && player.y > GY() - 48;
           if (hitBlade || groundImpactHit || closeFront) {
             this.hitPlayerThisAttack = true;
             player.receiveAttack(Math.round(40 * swMult), this.facing, this.swordMidPos.x, Math.min(GY() - 10, this.swordMidPos.y), true, this);
@@ -1756,32 +1920,7 @@ export const VolcanosBoss: BossEntity & {
       }
     }
 
-    for (let i = this.floorCracks.length - 1; i >= 0; i--) {
-      this.floorCracks[i].life += dt;
-      if (this.floorCracks[i].life >= this.floorCracks[i].maxLife) this.floorCracks.splice(i, 1);
-    }
-    for (let i = this.groundChunks.length - 1; i >= 0; i--) {
-      const gc = this.groundChunks[i];
-      gc.x += gc.vx * dt;
-      gc.y += gc.vy * dt;
-      gc.vy += 0.26 * dt;
-      if (gc.y >= GY()) {
-        gc.y = GY();
-        gc.vy *= -0.42;
-        gc.vx *= 0.72;
-      }
-      gc.life += dt;
-      if (gc.life >= gc.maxLife) this.groundChunks.splice(i, 1);
-    }
-
-    for (let i = this.swordTrail.length - 1; i >= 0; i--) {
-      this.swordTrail[i].life -= dt;
-      if (this.swordTrail[i].life <= 0) this.swordTrail.splice(i, 1);
-    }
-    for (let i = this.swordRibbon.length - 1; i >= 0; i--) {
-      this.swordRibbon[i].life -= dt;
-      if (this.swordRibbon[i].life <= 0) this.swordRibbon.splice(i, 1);
-    }
+    this.updateVisualEffects(dt);
     for (let i = this.swordWaves.length - 1; i >= 0; i--) {
       const sw = this.swordWaves[i];
       sw.x += sw.vx * dt;
@@ -1886,6 +2025,18 @@ export const VolcanosBoss: BossEntity & {
       ctx.globalAlpha = Math.max(0, 1 - gc.life / gc.maxLife);
       ctx.fillStyle = gc.color;
       ctx.fillRect(Math.round(gc.x - gc.size / 2), Math.round(gc.y - gc.size), gc.size, gc.size);
+      ctx.restore();
+    }
+
+    if (gameState === 'MOVIE' && movieTimer >= 8 && movieTimer <= 48) {
+      const prog = movieTimer < 26 ? (movieTimer - 8) / 18 : 1 - (movieTimer - 26) / 22;
+      const beamW = Math.round(10 + prog * 32);
+      ctx.save();
+      ctx.fillStyle = `rgba(68, 204, 255, ${0.18 * prog})`;
+      ctx.fillRect(bx - beamW, 0, beamW * 2, gy);
+      ctx.fillStyle = `rgba(180, 245, 255, ${0.32 * prog})`;
+      ctx.fillRect(bx - Math.round(beamW * 0.35), 0, Math.round(beamW * 0.7), gy);
+      BossUtil.drawDangerZone(ctx, bx, gy, 140, 10, Math.min(1, prog));
       ctx.restore();
     }
 
@@ -2001,8 +2152,13 @@ export const VolcanosBoss: BossEntity & {
     const haloY = haloLoc.ly;
     ctx.save();
     ctx.translate(haloLoc.lx, haloY);
-    const haloAng = performance.now() * (this.phase === 2 ? 0.0018 : 0.0008);
-    const haloScale = this.state === 'PHASE_CHANGE' ? 1.18 : this.state === 'STAGGER' ? 0.82 : 1.0;
+    const haloAng = performance.now() * (this.phase === 2 ? 0.0018 : gameState === 'MOVIE' && movieTimer >= 150 ? 0.0022 : 0.0008);
+    const haloScale =
+      this.state === 'PHASE_CHANGE' || (gameState === 'MOVIE' && movieTimer >= 165 && movieTimer <= 205)
+        ? 1.18
+        : this.state === 'STAGGER'
+          ? 0.82
+          : 1.0;
     ctx.scale(haloScale, haloScale);
     ctx.strokeStyle = this.phase === 2 ? 'rgba(255, 70, 30, 0.55)' : 'rgba(70, 190, 255, 0.4)';
     ctx.lineWidth = 2;
@@ -2049,7 +2205,12 @@ export const VolcanosBoss: BossEntity & {
     // 周回する魔法石板
     for (let i = 0; i < 4; i++) {
       const ang = performance.now() * (this.phase === 2 ? 0.0018 : 0.001) + (i * Math.PI) / 2;
-      const rad = this.state === 'STAGGER' ? 68 : this.state === 'PHASE_CHANGE' ? 112 : 90;
+      const rad =
+        this.state === 'STAGGER'
+          ? 68
+          : this.state === 'PHASE_CHANGE' || (gameState === 'MOVIE' && movieTimer >= 165 && movieTimer <= 205)
+            ? 112
+            : 90;
       ctx.drawImage(sp.tablet, Math.round(haloLoc.lx + Math.cos(ang) * rad - 11), Math.round(haloY + Math.sin(ang * 2) * 14 - 18));
     }
 
@@ -2088,6 +2249,11 @@ export const VolcanosBoss: BossEntity & {
     const drawSwordArmAndBlade = () => {
       this.drawArm(ctx, sp, sSX, sSY, swHX, swHY, false);
       ctx.save();
+      if (gameState === 'MOVIE' && movieTimer >= 42 && movieTimer <= 96) {
+        ctx.beginPath();
+        ctx.rect(-400, -400, 800, 400 + gy + 2);
+        ctx.clip();
+      }
       ctx.translate(Math.round(swHX), Math.round(swHY));
       ctx.rotate(this.swordRot);
       ctx.drawImage(sp.greatsword, -23, -16);
@@ -2131,7 +2297,8 @@ export const VolcanosBoss: BossEntity & {
       ctx.restore();
     };
 
-    // 2. 剣を背後に構えている時だけ剣腕・大剣を胴体の奥に描く
+    // 2. 剣なし側の腕は常に胴体の奥、剣腕は背後に構えている時だけ胴体の奥に描く
+    drawFistArmAndPauldron();
     if (!swordInFront) {
       drawSwordArmAndBlade();
     }
@@ -2180,10 +2347,14 @@ export const VolcanosBoss: BossEntity & {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(-7, -2, 7, 2);
 
-    if (gameState === 'MOVIE' && movieTimer >= 145 && movieTimer <= 178) {
-      const len = 36 - Math.abs(movieTimer - 160) * 1.5;
+    if (
+      (gameState === 'MOVIE' && movieTimer >= 145 && movieTimer <= 178) ||
+      (gameState === 'PHASE_MOVIE' && movieTimer >= 46 && movieTimer <= 78)
+    ) {
+      const centerT = gameState === 'PHASE_MOVIE' ? 62 : 160;
+      const len = 36 - Math.abs(movieTimer - centerT) * 1.5;
       if (len > 2) {
-        ctx.fillStyle = '#aaffff';
+        ctx.fillStyle = gameState === 'PHASE_MOVIE' ? '#ff9977' : '#aaffff';
         ctx.fillRect(-4 - len, -2, len * 2, 2);
         ctx.fillRect(-5, -1 - len * 0.6, 2, len * 1.2);
       }
@@ -2191,15 +2362,11 @@ export const VolcanosBoss: BossEntity & {
     ctx.restore();
     ctx.restore();
 
-    // 5. 剣攻撃・振り下ろし時は左鉄拳腕を奥に、剣腕＆大剣を最前面に描画して脇抜けを防ぐ
+    // 5. 剣腕・大剣（手前時）および剣側肩当てを最前面に描画
     if (swordInFront) {
-      drawFistArmAndPauldron();
       drawSwordArmAndBlade();
-      drawSwordPauldron();
-    } else {
-      drawSwordPauldron();
-      drawFistArmAndPauldron();
     }
+    drawSwordPauldron();
     ctx.restore();
 
     if (this.state === 'WINDUP' && this.currentPattern !== 'METEOR_DROP') {

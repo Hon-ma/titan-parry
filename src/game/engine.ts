@@ -244,6 +244,99 @@ export class GameEngine {
       return;
     }
 
+    if (this.state === 'PHASE_MOVIE') {
+      if (E.impactFrames > 0) E.impactFrames--;
+      if (E.hitStop > 0) {
+        E.hitStop--;
+        E.shakeMag *= 0.88;
+        E.updateZoom();
+        I.endFrame();
+        return;
+      }
+      if (E.slowMoTimer > 0) {
+        E.slowMoTimer--;
+        if (E.slowMoTimer === 0) E.timeScale = 1.0;
+      }
+
+      const dt = E.timeScale;
+      const now = performance.now();
+      this.movieTimer++;
+      I.recordDirection(Player.facing, now);
+      Player.invulnTimer = 999;
+      Player.slowTimer = 0;
+      Player.update(dt, now, this.boss, { allowAttack: false });
+      this.boss.update(dt, Player);
+      BossUtil.updateGenericPosture(this.boss, dt);
+      const bossFocus = this.boss.getFocusX(Player.x);
+      let targetCam = Math.max(
+        0,
+        Math.min(Const.WORLD_W - Const.PW, bossFocus * 0.72 + Player.x * 0.28 - Const.PW / 2)
+      );
+      const minCamForPlayer = Math.max(0, Player.x - Const.PW + 58);
+      const maxCamForPlayer = Math.max(0, Math.min(Const.WORLD_W - Const.PW, Player.x - 58));
+      if (minCamForPlayer <= maxCamForPlayer) {
+        targetCam = Math.max(minCamForPlayer, Math.min(maxCamForPlayer, targetCam));
+      }
+      E.camX = BossUtil.lerp(E.camX, targetCam, 0.14 * dt);
+      E.updateAmbient();
+      E.update(dt);
+      I.updateBuffer(dt);
+
+      const phaseEnded = this.boss.state !== 'PHASE_CHANGE' && this.boss.state !== 'SPLITTING';
+      if (phaseEnded || (this.movieTimer > 15 && I.wasPressed('skip'))) {
+        if (!phaseEnded) {
+          this.boss.skipPhaseChange?.();
+        }
+        Player.invulnTimer = 35;
+        E.zoom = 1.0;
+        E.targetZoom = 1.0;
+        I.clearAll();
+        this.state = 'BATTLE';
+      }
+      I.endFrame();
+      return;
+    }
+
+    if (this.state === 'DEATH_MOVIE') {
+      if (E.impactFrames > 0) E.impactFrames--;
+      if (E.hitStop > 0) {
+        E.hitStop--;
+        E.shakeMag *= 0.88;
+        E.updateZoom();
+        I.endFrame();
+        return;
+      }
+      if (E.slowMoTimer > 0) {
+        E.slowMoTimer--;
+        if (E.slowMoTimer === 0) E.timeScale = 1.0;
+      }
+
+      const dt = E.timeScale;
+      this.movieTimer++;
+      this.settlePlayerForMovie(dt);
+      this.boss.update(dt, Player);
+      const targetCam = Math.max(0, Math.min(Const.WORLD_W - Const.PW, this.boss.getFocusX(Player.x) - Const.PW / 2));
+      E.camX = BossUtil.lerp(E.camX, targetCam, 0.09 * Math.max(0.45, dt));
+      E.updateAmbient();
+      E.update(dt);
+
+      if (this.boss.isDeathDone() || (this.movieTimer > 20 && I.wasPressed('skip'))) {
+        E.timeScale = 1.0;
+        E.slowMoTimer = 0;
+        E.zoom = 1.0;
+        E.targetZoom = 1.0;
+        let rank: 'S' | 'A' | 'B' = 'B';
+        if (this.battleTime < 90 && Player.hp >= 60) rank = 'S';
+        else if (this.battleTime < 130) rank = 'A';
+        this.saveRecord(rank);
+        I.clearAll();
+        this.endOverlayTimer = 0;
+        this.state = 'VICTORY';
+      }
+      I.endFrame();
+      return;
+    }
+
     if (this.state === 'PLAYER_DYING') {
       if (E.impactFrames > 0) E.impactFrames--;
       if (E.hitStop > 0) {
@@ -326,17 +419,65 @@ export class GameEngine {
     E.update(dt);
     I.updateBuffer(dt);
 
-    if (this.boss.isDeathDone()) {
-      let rank: 'S' | 'A' | 'B' = 'B';
-      if (this.battleTime < 90 && Player.hp >= 60) rank = 'S';
-      else if (this.battleTime < 130) rank = 'A';
-      this.saveRecord(rank);
+    if (this.boss.isDead()) {
+      this.state = 'DEATH_MOVIE';
+      this.movieTimer = 0;
+      Player.invulnTimer = 999;
+      if (Player.state === 'ENGULFED') Player.state = Player.grounded ? 'IDLE' : 'JUMP';
       I.clearAll();
-      this.endOverlayTimer = 0;
-      this.state = 'VICTORY';
+    } else if (this.boss.state === 'PHASE_CHANGE' || this.boss.state === 'SPLITTING') {
+      this.state = 'PHASE_MOVIE';
+      this.movieTimer = 0;
+      Player.invulnTimer = 999;
+      if (Player.state === 'ENGULFED' || Player.state === 'ATTACK' || Player.state === 'CHARGE' || Player.state === 'PARRY') {
+        Player.state = Player.grounded ? 'IDLE' : 'JUMP';
+        Player.stateTimer = 0;
+        Player.chargeTime = 0;
+        Player.chargeLevel = 1;
+      }
+      I.clearAll();
     }
 
     I.endFrame();
+  }
+
+  private settlePlayerForMovie(dt: number) {
+    Player.invulnTimer = 999;
+    Player.slowTimer = 0;
+    Player.vx *= Math.pow(0.75, dt);
+    if (!Player.grounded) {
+      Player.vy += 0.27 * dt;
+      Player.y += Player.vy * dt;
+      if (Player.y >= Const.GROUND_Y) {
+        Player.y = Const.GROUND_Y;
+        Player.vy = 0;
+        Player.grounded = true;
+        Player.state = 'IDLE';
+      }
+    } else {
+      Player.state = 'IDLE';
+    }
+    Player.x = Math.max(18, Math.min(Const.WORLD_W - 18, Player.x + Player.vx * dt));
+    for (let i = Player.afterimages.length - 1; i >= 0; i--) {
+      Player.afterimages[i].alpha -= 0.1 * dt;
+      if (Player.afterimages[i].alpha <= 0) Player.afterimages.splice(i, 1);
+    }
+    let prevX = Player.x - Player.facing * 2;
+    let prevY = Player.y - 13;
+    for (let i = 0; i < Player.scarf.length; i++) {
+      const s = Player.scarf[i];
+      s.x += -Player.facing * 0.65;
+      s.y += Math.sin(performance.now() * 0.015 + i * 0.8) * 0.35 + 0.15;
+      const dx = s.x - prevX;
+      const dy = s.y - prevY;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d > 2.6) {
+        s.x = prevX + (dx / d) * 2.6;
+        s.y = prevY + (dy / d) * 2.6;
+      }
+      prevX = s.x;
+      prevY = s.y;
+    }
   }
 
   draw() {
@@ -415,7 +556,13 @@ export class GameEngine {
       }
     }
 
-    if (this.state === 'BATTLE' || this.state === 'MOVIE' || this.state === 'PLAYER_DYING') {
+    if (
+      this.state === 'BATTLE' ||
+      this.state === 'MOVIE' ||
+      this.state === 'PHASE_MOVIE' ||
+      this.state === 'DEATH_MOVIE' ||
+      this.state === 'PLAYER_DYING'
+    ) {
       this.drawAnchors(ctx);
       this.boss.draw(ctx, this.state, this.movieTimer);
       if (this.state === 'BATTLE' && BossUtil.isFatalReady(this.boss)) {
@@ -466,7 +613,9 @@ export class GameEngine {
 
     if (this.state === 'TITLE') this.drawTitleOverlay();
     else if (this.state === 'SELECT') this.drawSelectOverlay();
-    else if (this.state === 'MOVIE') this.drawMovieOverlay();
+    else if (this.state === 'MOVIE') this.drawMovieOverlay('INTRO');
+    else if (this.state === 'PHASE_MOVIE') this.drawMovieOverlay('PHASE2');
+    else if (this.state === 'DEATH_MOVIE') this.drawMovieOverlay('DEATH');
     else {
       this.drawHUD(cx);
       if (this.state === 'PLAYER_DYING') {
@@ -514,7 +663,7 @@ export class GameEngine {
   }
 
   private drawAnchors(ctx: CanvasRenderingContext2D) {
-    const best = this.state === 'BATTLE' ? Player.getBestWireTarget(this.boss) : null;
+    const best = this.state === 'BATTLE' || this.state === 'PHASE_MOVIE' ? Player.getBestWireTarget(this.boss) : null;
     const theme = this.boss && this.boss.stageTheme ? this.boss.stageTheme : 'ruins';
     const isUrban = theme === 'urban_ruins';
     const isDesert = theme === 'scorching_desert';
@@ -678,26 +827,66 @@ export class GameEngine {
     dCtx.fillText('← / → で選択   |   [SPACE] または [ENTER] で出撃！   |   [ESC] でタイトルへ', W / 2, 658);
   }
 
-  private drawMovieOverlay() {
+  private drawMovieOverlay(mode: 'INTRO' | 'PHASE2' | 'DEATH') {
     const dCtx = this.dCtx;
     const W = this.dispCanvas.width;
     const H = this.dispCanvas.height;
     const mt = this.movieTimer;
     let barH = 88;
-    if (mt < 20) barH = (mt / 20) * 88;
-    else if (mt > 220) barH = Math.max(0, (1 - (mt - 220) / 30) * 88);
+    if (mode === 'INTRO') {
+      if (mt < 20) barH = (mt / 20) * 88;
+      else if (mt > 220) barH = Math.max(0, (1 - (mt - 220) / 30) * 88);
+    } else {
+      if (mt < 14) barH = (mt / 14) * 88;
+    }
     dCtx.fillStyle = '#000000';
     dCtx.fillRect(0, 0, W, barH);
     dCtx.fillRect(0, H - barH, W, barH);
 
-    if (mt >= 135 && mt <= 220) {
-      const alpha = mt < 150 ? (mt - 135) / 15 : mt > 200 ? (220 - mt) / 20 : 1;
+    const showBanner =
+      mode === 'INTRO'
+        ? mt >= 135 && mt <= 220
+        : mode === 'PHASE2'
+          ? mt >= 24 && mt <= 112
+          : false;
+
+    if (showBanner) {
+      const alpha =
+        mode === 'INTRO'
+          ? mt < 150
+            ? (mt - 135) / 15
+            : mt > 200
+              ? (220 - mt) / 20
+              : 1
+          : mode === 'PHASE2'
+            ? mt < 36
+              ? (mt - 24) / 12
+              : mt > 96
+                ? (112 - mt) / 16
+                : 1
+            : mt < 56
+              ? (mt - 42) / 14
+              : mt > 116
+                ? (132 - mt) / 16
+                : 1;
+
+      const accent =
+        mode === 'INTRO' ? this.boss.color : mode === 'PHASE2' ? this.boss.p2Color : '#ffe055';
+      const subText =
+        mode === 'INTRO'
+          ? `${this.boss.subName} AWAKENED`
+          : mode === 'PHASE2'
+            ? 'PHASE 2 : AWAKENING'
+            : 'COLOSSUS FALLEN';
+      const mainText =
+        mode === 'PHASE2' ? this.boss.phase2Label || `${this.boss.name} 第2形態` : this.boss.name;
+
       dCtx.save();
-      dCtx.globalAlpha = alpha;
+      dCtx.globalAlpha = Math.max(0, Math.min(1, alpha));
       dCtx.textAlign = 'center';
-      dCtx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+      dCtx.fillStyle = 'rgba(0, 0, 0, 0.62)';
       dCtx.fillRect(0, H / 2 - 64, W, 128);
-      dCtx.strokeStyle = this.boss.color;
+      dCtx.strokeStyle = accent;
       dCtx.lineWidth = 2;
       dCtx.beginPath();
       dCtx.moveTo(W * 0.25, H / 2 - 64);
@@ -706,12 +895,12 @@ export class GameEngine {
       dCtx.lineTo(W * 0.75, H / 2 + 64);
       dCtx.stroke();
 
-      dCtx.fillStyle = this.boss.color;
+      dCtx.fillStyle = accent;
       dCtx.font = 'bold 18px sans-serif';
-      dCtx.fillText(`${this.boss.subName} AWAKENED`, W / 2, H / 2 - 22);
+      dCtx.fillText(subText, W / 2, H / 2 - 22);
       dCtx.fillStyle = '#ffffff';
-      dCtx.font = 'bold 44px sans-serif';
-      dCtx.fillText(this.boss.name, W / 2, H / 2 + 32);
+      dCtx.font = 'bold 40px sans-serif';
+      dCtx.fillText(mainText, W / 2, H / 2 + 30);
       dCtx.restore();
     }
     dCtx.fillStyle = 'rgba(255,255,255,0.55)';

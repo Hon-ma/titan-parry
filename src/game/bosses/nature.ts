@@ -169,7 +169,17 @@ export const NatureBoss: BossEntity & {
     return this.state === 'DEAD';
   },
   isDeathDone() {
-    return this.state === 'DEAD' && (this.stateTimer ?? 0) > 95;
+    return this.state === 'DEAD' && (this.stateTimer ?? 0) > 135;
+  },
+  skipPhaseChange() {
+    this.a.x = Math.min(WW() - 120, this.a.x + 60);
+    this.b.x = Math.max(120, this.a.x - 240);
+    this.b.y = 115;
+    this.state = 'BATTLE';
+    this.a.state = 'IDLE';
+    this.a.timer = 15;
+    this.b.state = 'IDLE';
+    this.b.timer = 30;
   },
   getFocusX(px) {
     if (!this.b.active) return this.a.x;
@@ -341,19 +351,44 @@ export const NatureBoss: BossEntity & {
     if (this.delayedHp > this.hp) this.delayedHp = Math.max(this.hp, this.delayedHp - 5.2 * dt);
 
     if (this.state === 'DEAD') {
-      this.stateTimer = (this.stateTimer ?? 0) + dt;
-      this.a.y = Math.min(GY() + 40, this.a.y + 0.6 * dt);
-      if (this.b.active) this.b.y = Math.min(GY() - 10, this.b.y + 1.5 * dt);
-      if (Math.random() < 0.6) Effects.spawnParticles(this.a.x + (Math.random() - 0.5) * 60, GY() - 40, '#66ffaa', 5, 3, 2);
+      const prevT = this.stateTimer ?? 0;
+      this.stateTimer = prevT + dt;
+      const curT = this.stateTimer;
+      this.a.y = Math.min(GY() + 48, this.a.y + 0.55 * dt);
+      if (this.b.active) this.b.y = Math.min(GY() - 8, this.b.y + 1.35 * dt);
+      if (Math.random() < 0.75) Effects.spawnParticles(this.a.x + (Math.random() - 0.5) * 70, GY() - 40, '#66ffaa', 5, 3.2, 2);
+      if ((prevT < 42 && curT >= 42) || (prevT < 82 && curT >= 82) || (prevT < 114 && curT >= 114)) {
+        const isFinal = curT >= 114;
+        Sound.magicCast();
+        Effects.shakeMag = Math.max(Effects.shakeMag, isFinal ? 9 : 4.5);
+        Effects.addShockwave(this.a.x, GY() - 56, isFinal ? '#ffe066' : '#55ffaa', isFinal ? 210 : 120, isFinal ? 4 : 2.5);
+        Effects.spawnParticles(this.a.x, GY() - 56, isFinal ? '#ffe066' : '#66ffaa', isFinal ? 36 : 16, 4.8, 2.4);
+        if (isFinal) {
+          Effects.triggerFlash(0.4, '#88ffbb');
+          Effects.triggerZoom(1.1, 18);
+        }
+      }
       return;
     }
 
     if (this.state === 'SPLITTING') {
+      const prevS = this.splitTimer;
       this.splitTimer += dt;
       this.a.x = lerp(this.a.x, Math.min(WW() - 120, this.a.x + 2.2), 0.08 * dt);
       this.b.x = lerp(this.b.x, Math.max(120, this.a.x - 240), 0.08 * dt);
       this.b.y = lerp(this.b.y, 115, 0.1 * dt);
-      if (this.splitTimer > 55) {
+      if (Math.random() < 0.65) {
+        Effects.spawnParticles(this.b.x + (Math.random() - 0.5) * 40, this.b.y + (Math.random() - 0.5) * 40, '#55eeff', 2, 2.8, 2);
+      }
+      if (prevS < 44 && this.splitTimer >= 44) {
+        Sound.bossRoar();
+        Sound.magicCast();
+        Effects.triggerZoom(1.1, 22);
+        Effects.shakeMag = 6.5;
+        Effects.addShockwave(this.b.x, this.b.y, '#55eeff', 155, 3);
+        Effects.addShockwave(this.a.x, GY() - 60, '#55ff99', 165, 3);
+      }
+      if (this.splitTimer > 105) {
         this.state = 'BATTLE';
         this.a.state = 'IDLE';
         this.a.timer = 15;

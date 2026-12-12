@@ -17,19 +17,23 @@ let bldPillar: HTMLCanvasElement | null = null;
 let bldWall: HTMLCanvasElement | null = null;
 let bldSign: HTMLCanvasElement | null = null;
 let miniSpr: HTMLCanvasElement | null = null;
-let globSpr: HTMLCanvasElement | null = null;
+let lobOrbSpr: HTMLCanvasElement | null = null;
+let manholeSpr: HTMLCanvasElement | null = null;
+let manholeRimSpr: HTMLCanvasElement | null = null;
 
 function ensureSprites() {
   if (domesP1) return;
 
+  const p2Shades = [
+    [14, 62, 42],
+    [28, 128, 76],
+    [54, 198, 112],
+    [135, 245, 175],
+  ];
+
   const makeDome = (w: number, h: number, p2: boolean, frame: number) => {
     const shades = p2
-      ? [
-          [14, 62, 42],
-          [28, 128, 76],
-          [54, 198, 112],
-          [135, 245, 175],
-        ]
+      ? p2Shades
       : [
           [14, 58, 56],
           [26, 116, 108],
@@ -189,17 +193,20 @@ function ensureSprites() {
     }
   );
 
-  globSpr = PixelArt.buildPart(
-    22,
-    20,
+  lobOrbSpr = PixelArt.buildPart(
+    38,
+    36,
     (x, y) => {
-      const cx = x - 11;
-      const cy = y - 10;
-      const wob = Math.sin(x * 0.6 + y * 0.4) * 0.8;
+      const cx = x - 19;
+      const cy = y - 18;
+      const ang = Math.atan2(cy, cx);
+      const wob = Math.sin(ang * 4 + 0.6) * 1.4 + Math.cos(ang * 3 - 0.5) * 1.0;
       const d = Math.hypot(cx, cy) + wob;
-      if (d <= 7.5) {
-        if (d < 2.6 && cx < 1 && cy < 1) return { type: 'GLOW', bright: true };
-        return { shade: 0.92 - d / 10, alpha: 220 };
+      if (d <= 14.5) {
+        const b1 = Math.hypot(cx + 5, cy + 5);
+        const b2 = Math.hypot(cx - 5, cy + 2);
+        if (b1 < 3.4 || (b2 > 2 && b2 < 4)) return { type: 'GLOW', bright: true };
+        return { shade: 0.94 - d / 17, alpha: 226 };
       }
       return null;
     },
@@ -212,6 +219,55 @@ function ensureSprites() {
       ],
       brightCol: [235, 255, 245],
       outlineCol: [8, 34, 24],
+    }
+  );
+
+  manholeSpr = PixelArt.buildPart(
+    58,
+    12,
+    (x, y) => {
+      if (x >= 2 && x <= 55 && y >= 2 && y <= 9) {
+        if (y === 2 || y === 9) return { shade: 0.8 };
+        if ((x === 14 || x === 43) && y >= 4 && y <= 7) return { shade: 0.92 };
+        if (x % 6 === 0 && y >= 4 && y <= 7) return { shade: 0.14 };
+        if ((x + y) % 8 < 2) return { shade: 0.65 };
+        return { shade: 0.44 - (y - 5) * 0.05 };
+      }
+      return null;
+    },
+    {
+      shades: [
+        [24, 28, 34],
+        [46, 54, 62],
+        [72, 82, 94],
+        [114, 126, 140],
+      ],
+      outlineCol: [10, 14, 18],
+    }
+  );
+
+  manholeRimSpr = PixelArt.buildPart(
+    74,
+    14,
+    (x, y) => {
+      if (x >= 1 && x <= 72 && y >= 3 && y <= 12) {
+        const innerX = x >= 11 && x <= 62;
+        const innerY = y >= 5 && y <= 10;
+        if (innerX && innerY) return { shade: 0.06 };
+        if (y === 3 || y === 4) return { shade: 0.85 };
+        if (x % 10 === 0 && y >= 4 && y <= 9) return { shade: 0.35 };
+        return { shade: 0.56 - (y - 4) * 0.04 };
+      }
+      return null;
+    },
+    {
+      shades: [
+        [10, 14, 18],
+        [38, 44, 52],
+        [66, 76, 86],
+        [98, 110, 124],
+      ],
+      outlineCol: [6, 8, 12],
     }
   );
 }
@@ -232,8 +288,12 @@ interface SlimeProjectile {
   y: number;
   vx: number;
   vy: number;
+  targetX?: number;
+  flightTime?: number;
+  totalFlight?: number;
   kind: 'glob' | 'sign' | 'pillar';
   reflected: boolean;
+  unblockable?: boolean;
   life: number;
   rot: number;
   grav: number;
@@ -247,6 +307,7 @@ interface MiniSlime {
   vy: number;
   reflected: boolean;
   reflectKind?: 'parry' | 'smash';
+  trail?: Array<{ x: number; y: number }>;
   life: number;
   phase: number;
 }
@@ -270,12 +331,14 @@ interface AcidChunk {
   maxLife: number;
 }
 
-interface FallingWall {
-  x: number;
-  y: number;
-  vy: number;
+interface SkyDropState {
+  active: boolean;
+  safeSide: 'LEFT' | 'RIGHT';
+  safeWidth: number;
   timer: number;
-  hitDone: boolean;
+  maxTimer: number;
+  dropX: number;
+  impacted: boolean;
 }
 
 interface Puddle {
@@ -304,6 +367,18 @@ interface SplitPincerState {
   mergeX: number;
   halfW: number;
   halfH: number;
+}
+
+interface IntroMovieState {
+  lidX: number;
+  lidY: number;
+  lidVx: number;
+  lidVy: number;
+  lidRot: number;
+  lidBounced: boolean;
+  geyserH: number;
+  spillW: number;
+  coreRiseT: number;
 }
 
 function makeBubbles(): GelBubble[] {
@@ -336,14 +411,18 @@ export const SlimeBoss: BossEntity & {
   radiusY: number;
   squashX: number;
   squashY: number;
+  bodyTilt: number;
+  slidePuddleStep: number;
+  titanDropCooldown: number;
   attackTargetX: number;
   engulfFlash: number;
+  introMovie: IntroMovieState;
   pincer: SplitPincerState;
+  skyDrop: SkyDropState;
   absorbedBuildings: AbsorbedItem[];
   absorbAnimItems: AbsorbedItem[];
   projectiles: SlimeProjectile[];
   miniSlimes: MiniSlime[];
-  fallingWalls: FallingWall[];
   puddles: Puddle[];
   floorCracks: FloorCrack[];
   acidChunks: AcidChunk[];
@@ -389,8 +468,22 @@ export const SlimeBoss: BossEntity & {
   radiusY: 118,
   squashX: 1.0,
   squashY: 1.0,
+  bodyTilt: 0,
+  slidePuddleStep: 0,
+  titanDropCooldown: 0,
   attackTargetX: 520,
   engulfFlash: 0,
+  introMovie: {
+    lidX: 660,
+    lidY: 235,
+    lidVx: 0,
+    lidVy: 0,
+    lidRot: 0,
+    lidBounced: false,
+    geyserH: 0,
+    spillW: 0,
+    coreRiseT: 0,
+  },
   corePos: { x: 660, y: 170, r: 22 },
   pincer: {
     active: false,
@@ -403,11 +496,19 @@ export const SlimeBoss: BossEntity & {
     halfW: 112,
     halfH: 96,
   },
+  skyDrop: {
+    active: false,
+    safeSide: 'LEFT',
+    safeWidth: 145,
+    timer: 0,
+    maxTimer: 140,
+    dropX: 540,
+    impacted: false,
+  },
   absorbedBuildings: [],
   absorbAnimItems: [],
   projectiles: [],
   miniSlimes: [],
-  fallingWalls: [],
   puddles: [],
   floorCracks: [],
   acidChunks: [],
@@ -420,7 +521,7 @@ export const SlimeBoss: BossEntity & {
     return this.state === 'DEAD';
   },
   isDeathDone() {
-    return this.state === 'DEAD' && (this.stateTimer ?? 0) > 95;
+    return this.state === 'DEAD' && (this.stateTimer ?? 0) > 135;
   },
   getFocusX() {
     return this.x;
@@ -454,6 +555,8 @@ export const SlimeBoss: BossEntity & {
       this.posture = 0;
       this.fatalTaken = false;
       this.pincer.active = false;
+      this.skyDrop.active = false;
+      this.bodyTilt = 0;
       this.state = 'STAGGER';
       this.stateTimer = 0;
       this.isParryable = false;
@@ -481,7 +584,7 @@ export const SlimeBoss: BossEntity & {
     this.fatalTaken = true;
     this.posture = 0;
     if (this.state === 'STAGGER') {
-      this.stateTimer = Math.max(this.stateTimer ?? 0, 86);
+      this.stateTimer = Math.max(this.stateTimer ?? 0, this.phase === 2 ? 120 : 86);
     }
   },
 
@@ -564,8 +667,22 @@ export const SlimeBoss: BossEntity & {
     this.radiusY = 118;
     this.squashX = 1;
     this.squashY = 1;
+    this.bodyTilt = 0;
+    this.slidePuddleStep = 0;
+    this.titanDropCooldown = 0;
     this.attackTargetX = 520;
     this.engulfFlash = 0;
+    this.introMovie = {
+      lidX: 660,
+      lidY: GY() - 3,
+      lidVx: 0,
+      lidVy: 0,
+      lidRot: 0,
+      lidBounced: false,
+      geyserH: 0,
+      spillW: 0,
+      coreRiseT: 0,
+    };
     this.pincer = {
       active: false,
       ax: 660,
@@ -577,11 +694,19 @@ export const SlimeBoss: BossEntity & {
       halfW: 112,
       halfH: 96,
     };
+    this.skyDrop = {
+      active: false,
+      safeSide: 'LEFT',
+      safeWidth: 145,
+      timer: 0,
+      maxTimer: 140,
+      dropX: 540,
+      impacted: false,
+    };
     this.absorbedBuildings = [];
     this.absorbAnimItems = [];
     this.projectiles = [];
     this.miniSlimes = [];
-    this.fallingWalls = [];
     this.puddles = [];
     this.floorCracks = [];
     this.acidChunks = [];
@@ -598,46 +723,168 @@ export const SlimeBoss: BossEntity & {
 
   setupMovie() {
     this.reset();
-    this.radiusX = 34;
-    this.radiusY = 32;
-    this.jumpY = 240;
+    this.radiusX = 16;
+    this.radiusY = 8;
+    this.jumpY = 0;
+    this.introMovie = {
+      lidX: this.x,
+      lidY: GY() - 3,
+      lidVx: 0,
+      lidVy: 0,
+      lidRot: 0,
+      lidBounced: false,
+      geyserH: 0,
+      spillW: 0,
+      coreRiseT: 0,
+    };
+    this.updateCore();
+  },
+
+  skipPhaseChange() {
+    for (const item of this.absorbAnimItems) {
+      this.absorbedBuildings.push({
+        ox: (Math.random() - 0.5) * 124,
+        oy: -38 - Math.random() * 90,
+        rot: item.rot,
+        type: item.type,
+        phase: Math.random() * 6.28,
+        meltSeed: Math.random() * 10,
+      });
+    }
+    this.absorbAnimItems = [];
+    this.radiusX = 156;
+    this.radiusY = 164;
+    this.squashX = 1;
+    this.squashY = 1;
+    this.state = 'IDLE';
+    this.stateTimer = 0;
     this.updateCore();
   },
 
   updateMovie(t, flags) {
-    this.wobblePhase += 0.08;
+    this.wobblePhase += 0.085;
     for (const b of this.bubbles) {
       b.ny -= b.speed;
       if (b.ny < 0.08) b.ny = 0.88;
     }
-    if (t < 65) Effects.camX = lerp(Effects.camX, 380, 0.05);
-    else if (t < 95) {
-      Effects.camX = lerp(Effects.camX, 380, 0.1);
-      this.jumpY = Math.max(0, this.jumpY - 12);
-      if (this.jumpY === 0 && !flags.landed) {
-        flags.landed = true;
-        this.squashX = 1.38;
-        this.squashY = 0.65;
-        this.spawnGroundCrackAndChunks(this.x, 18);
-        Sound.slimeSquish();
-        Sound.bossSlam();
-        Effects.shakeMag = 6;
-        Effects.addShockwave(this.x, GY(), '#33eeaa', 140, 3);
-        Effects.spawnParticles(this.x, GY() - 10, '#44ffbb', 28, 4.5, 2);
+    for (let i = this.floorCracks.length - 1; i >= 0; i--) {
+      this.floorCracks[i].life += 1;
+      if (this.floorCracks[i].life >= this.floorCracks[i].maxLife) this.floorCracks.splice(i, 1);
+    }
+    for (let i = this.acidChunks.length - 1; i >= 0; i--) {
+      const c = this.acidChunks[i];
+      c.x += c.vx;
+      c.y += c.vy;
+      c.vy += 0.25;
+      c.life += 1;
+      if (c.y >= GY()) {
+        c.y = GY();
+        c.vy *= -0.28;
+        c.vx *= 0.65;
       }
-    } else if (t < 175) {
-      this.squashX = lerp(this.squashX, 1, 0.12);
-      this.squashY = lerp(this.squashY, 1, 0.12);
-      this.radiusX = lerp(this.radiusX, 108, 0.08);
-      this.radiusY = lerp(this.radiusY, 118, 0.08);
-      if (t === 150 && !flags.roared) {
+      if (c.life >= c.maxLife) this.acidChunks.splice(i, 1);
+    }
+
+    const im = this.introMovie;
+    if (t < 46) {
+      Effects.camX = lerp(Effects.camX, 380, 0.06);
+      if (t === 20 || t === 33) {
+        im.lidVy = t === 20 ? -2.9 : -3.8;
+        Sound.bossStep();
+        Effects.shakeMag = Math.max(Effects.shakeMag, t === 20 ? 2.5 : 3.8);
+        for (let k = 0; k < 5; k++) {
+          this.acidChunks.push({
+            x: this.x + (k % 2 === 0 ? -24 : 24),
+            y: GY() - 4,
+            vx: (k % 2 === 0 ? -1 : 1) * (1.8 + Math.random() * 2.2),
+            vy: -1.4 - Math.random() * 2.0,
+            size: 2,
+            color: '#44ffbb',
+            life: 0,
+            maxLife: 24,
+          });
+        }
+      }
+      if (t > 14) {
+        im.lidY += im.lidVy;
+        im.lidVy += 0.45;
+        if (im.lidY >= GY() - 3) {
+          im.lidY = GY() - 3;
+          im.lidVy = 0;
+        }
+        if (Math.random() < 0.4) {
+          this.acidChunks.push({
+            x: this.x + (Math.random() < 0.5 ? -26 : 26),
+            y: GY() - 3,
+            vx: (Math.random() - 0.5) * 3.0,
+            vy: -1.2 - Math.random() * 1.8,
+            size: 2,
+            color: '#66ffcc',
+            life: 0,
+            maxLife: 20,
+          });
+        }
+      }
+    } else if (t < 100) {
+      Effects.camX = lerp(Effects.camX, 380, 0.08);
+      if (!flags.landed) {
+        flags.landed = true;
+        im.lidVx = -1.9;
+        im.lidVy = -11.4;
+        Sound.bossSlam();
+        Sound.slimeSquish();
+        Effects.shakeMag = 8;
+        Effects.addShockwave(this.x, GY(), '#33eeaa', 150, 3);
+        Effects.spawnParticles(this.x, GY() - 8, '#44ffbb', 30, 4.8, 2);
+        this.spawnGroundCrackAndChunks(this.x, 22);
+      }
+      const p = clamp((t - 46) / 34, 0, 1);
+      im.geyserH = Math.sin(p * Math.PI * 0.78) * 104;
+      im.spillW = lerp(im.spillW, 130, 0.08);
+      if (Math.random() < 0.78) {
+        this.acidChunks.push({
+          x: this.x + (Math.random() - 0.5) * 34,
+          y: GY() - im.geyserH * (0.4 + Math.random() * 0.6),
+          vx: (Math.random() - 0.5) * 5.2,
+          vy: -2.2 - Math.random() * 3.4,
+          size: Math.random() < 0.35 ? 4 : 3,
+          color: Math.random() < 0.5 ? '#44ffbb' : '#aaffee',
+          life: 0,
+          maxLife: 32,
+        });
+      }
+      if (t === 74) Sound.slimeSquish();
+    } else if (t < 168) {
+      Effects.camX = lerp(Effects.camX, 380, 0.08);
+      const p = clamp((t - 100) / 65, 0, 1);
+      im.geyserH = lerp(im.geyserH, 0, 0.14);
+      im.spillW = lerp(im.spillW, 218, 0.08);
+      im.coreRiseT = clamp((t - 115) / 42, 0, 1);
+      this.radiusX = lerp(28, 108, p);
+      this.radiusY = lerp(14, 118, p);
+      this.squashX = 1 + Math.sin(t * 0.3) * 0.14 * (1 - p * 0.65);
+      this.squashY = 1 - Math.sin(t * 0.3) * 0.14 * (1 - p * 0.65);
+      if (t === 116 || t === 142) {
+        Sound.slimeSquish();
+      }
+      if (t >= 165 && !flags.roared) {
         flags.roared = true;
+        this.radiusX = 108;
+        this.radiusY = 118;
+        this.squashX = 1.26;
+        this.squashY = 0.8;
         Sound.slimeSquish();
         Sound.bossRoar();
-        Effects.shakeMag = 5;
-        Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#33eeaa', 175, 3);
+        Effects.shakeMag = 6.5;
+        Effects.triggerZoom(1.08, 16);
+        Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#33eeaa', 190, 3);
       }
     } else if (t < 245) {
+      im.geyserH = 0;
+      im.spillW = lerp(im.spillW, 0, 0.12);
+      im.coreRiseT = 1;
+      this.squashX = lerp(this.squashX, 1, 0.12);
+      this.squashY = lerp(this.squashY, 1, 0.12);
       const targetCam = clamp(220 * 0.65 + this.x * 0.35 - Const.PW / 2, 0, WW() - Const.PW);
       Effects.camX = lerp(Effects.camX, targetCam, 0.1);
     } else {
@@ -645,7 +892,31 @@ export const SlimeBoss: BossEntity & {
       this.radiusY = 118;
       this.squashX = 1;
       this.squashY = 1;
+      this.updateCore();
       return true;
+    }
+
+    if (t >= 46) {
+      if (!im.lidBounced || Math.abs(im.lidVy) > 0.2 || im.lidY < GY() - 3) {
+        im.lidX += im.lidVx;
+        im.lidY += im.lidVy;
+        im.lidVy += 0.32;
+        im.lidRot += im.lidBounced ? 0.06 : 0.18;
+        if (im.lidY >= GY() - 3) {
+          im.lidY = GY() - 3;
+          if (!im.lidBounced) {
+            im.lidBounced = true;
+            im.lidVy = -3.4;
+            im.lidVx *= 0.55;
+            Sound.guard();
+            Effects.spawnParticles(im.lidX, GY() - 2, '#aaccdd', 8, 2.4, 1.5);
+          } else {
+            im.lidVy = 0;
+            im.lidVx = 0;
+            im.lidRot = Math.round(im.lidRot / Math.PI) * Math.PI;
+          }
+        }
+      }
     }
     this.updateCore();
     return false;
@@ -664,6 +935,7 @@ export const SlimeBoss: BossEntity & {
   },
 
   getWireTargets() {
+    if (this.skyDrop.active || this.jumpY > 180) return [];
     return [
       { x: this.corePos!.x, y: this.corePos!.y, type: 'BOSS_CORE' },
       { x: this.x, y: GY() - this.jumpY - this.radiusY * this.squashY + 12, type: 'BOSS_HEAD' },
@@ -671,7 +943,7 @@ export const SlimeBoss: BossEntity & {
   },
 
   getHitTargets() {
-    if (this.jumpY > 95) return [];
+    if (this.jumpY > 95 || this.skyDrop.active) return [];
     if (this.pincer.active) {
       return [
         {
@@ -681,7 +953,7 @@ export const SlimeBoss: BossEntity & {
           r: this.pincer.halfW * 0.45,
           mult: 1.0,
           crit: false,
-          postureMult: 1.2,
+          postureMult: 0.12,
         },
         {
           id: 'BODY_R',
@@ -690,7 +962,7 @@ export const SlimeBoss: BossEntity & {
           r: this.pincer.halfW * 0.45,
           mult: 1.0,
           crit: false,
-          postureMult: 1.2,
+          postureMult: 0.12,
         },
       ];
     }
@@ -717,7 +989,7 @@ export const SlimeBoss: BossEntity & {
         r: this.corePos!.r + 6,
         mult: 1.2,
         crit: false,
-        postureMult: 1.55,
+        postureMult: 0.25,
       },
       {
         id: 'BODY_L',
@@ -726,7 +998,7 @@ export const SlimeBoss: BossEntity & {
         r: curW * 0.44,
         mult: 1.0,
         crit: false,
-        postureMult: 1.05,
+        postureMult: 0.12,
       },
       {
         id: 'BODY_R',
@@ -735,7 +1007,7 @@ export const SlimeBoss: BossEntity & {
         r: curW * 0.44,
         mult: 1.0,
         crit: false,
-        postureMult: 1.05,
+        postureMult: 0.12,
       },
     ];
   },
@@ -815,7 +1087,7 @@ export const SlimeBoss: BossEntity & {
       Sound.slimeSquish();
       Effects.spawnParticles(hitX, hitY, '#88ffcc', 12, 3.8, 2);
       Effects.spawnFloatingText(hitX + (Math.random() - 0.5) * 14, hitY - 12, text, '#88ffbb', 21);
-      const bonusPosture = partId === 'CORE' ? 18 : 10;
+      const bonusPosture = partId === 'CORE' ? 6 : 2;
       this.addPosture!(bonusPosture);
     } else {
       const hitCore = partId === 'CORE';
@@ -841,6 +1113,8 @@ export const SlimeBoss: BossEntity & {
       this.isParryable = false;
       this.isUnblockable = false;
       this.pincer.active = false;
+      this.skyDrop.active = false;
+      this.bodyTilt = 0;
       this.jumpY = 0;
       this.miniSlimes = [];
       this.maxPosture = 155;
@@ -863,6 +1137,8 @@ export const SlimeBoss: BossEntity & {
       this.state = 'DEAD';
       this.stateTimer = 0;
       this.pincer.active = false;
+      this.skyDrop.active = false;
+      this.bodyTilt = 0;
       this.jumpY = 0;
       Effects.triggerSlowMo(50, 0.25);
       Effects.triggerFlash(0.7, '#ffffff');
@@ -885,6 +1161,8 @@ export const SlimeBoss: BossEntity & {
         this.x = clamp(this.pincer.mergeX, 145, WW() - 145);
         this.pincer.active = false;
       }
+      this.skyDrop.active = false;
+      this.bodyTilt = 0;
       this.state = 'RECOVER';
       this.stateTimer = 0;
       this.isParryable = false;
@@ -900,23 +1178,33 @@ export const SlimeBoss: BossEntity & {
     this.facing = player.x < this.x ? -1 : 1;
     this.hitPlayerThisAttack = false;
     this.pincer.active = false;
+    this.skyDrop.active = false;
+    this.bodyTilt = 0;
+    this.slidePuddleStep = 0;
+    if (this.titanDropCooldown > 0) this.titanDropCooldown--;
     const dist = Math.abs(player.x - this.x);
     const p2 = this.phase === 2;
     let pool: string[] = [];
 
     if (dist <= 185) {
-      pool.push('SLIME_SLIDE', 'ENGULF_TRAP', 'PRESSURE_BURST', 'SPLIT_PINCER', 'MINI_GEL_RUSH');
+      if (!p2) pool.push('SLIME_SLIDE');
+      pool.push('ENGULF_TRAP', 'PRESSURE_BURST', 'SPLIT_PINCER', 'MINI_GEL_RUSH');
     } else if (dist <= 350) {
+      if (!p2) pool.push('SLIME_SLIDE');
       pool.push('SPLIT_PINCER', 'BOUND_PRESS', 'MINI_GEL_RUSH', 'ENGULF_TRAP', 'SLIME_LOB');
     } else {
+      if (!p2) pool.push('SLIME_SLIDE');
       pool.push('SLIME_LOB', 'MINI_GEL_RUSH', 'SPLIT_PINCER');
     }
 
     if (p2) {
       if (dist <= 250) {
-        pool.push('DEBRIS_MAELSTROM', 'BUILDING_CRASH', 'MINI_GEL_RUSH');
+        pool.push('DEBRIS_MAELSTROM', 'MINI_GEL_RUSH');
       } else {
-        pool.push('RUBBLE_REGURGITATE', 'BUILDING_CRASH');
+        pool.push('RUBBLE_REGURGITATE', 'SLIME_LOB');
+      }
+      if (this.titanDropCooldown <= 0) {
+        pool.push('TITAN_DROP_SLAM');
       }
     }
 
@@ -928,7 +1216,7 @@ export const SlimeBoss: BossEntity & {
     this.stateTimer = 0;
     this.attackTargetX = clamp(player.x, 110, WW() - 110);
 
-    this.isUnblockable = ['ENGULF_TRAP', 'PRESSURE_BURST', 'BOUND_PRESS', 'BUILDING_CRASH'].includes(pick);
+    this.isUnblockable = ['ENGULF_TRAP', 'PRESSURE_BURST', 'BOUND_PRESS', 'TITAN_DROP_SLAM'].includes(pick);
     this.isParryable = !this.isUnblockable;
     this.comboHitsLeft = pick === 'DEBRIS_MAELSTROM' ? (p2 ? 3 : 2) : pick === 'BOUND_PRESS' ? 2 : 1;
 
@@ -945,6 +1233,18 @@ export const SlimeBoss: BossEntity & {
         mergeX: center,
         halfW: p2 ? 156 : 112,
         halfH: p2 ? 114 : 86,
+      };
+    } else if (pick === 'TITAN_DROP_SLAM') {
+      this.titanDropCooldown = 4;
+      const safeSide: 'LEFT' | 'RIGHT' = Math.random() < 0.5 ? 'LEFT' : 'RIGHT';
+      this.skyDrop = {
+        active: false,
+        safeSide,
+        safeWidth: 145,
+        timer: 0,
+        maxTimer: 140,
+        dropX: safeSide === 'LEFT' ? 540 : 420,
+        impacted: false,
       };
     }
 
@@ -989,21 +1289,48 @@ export const SlimeBoss: BossEntity & {
     const spd = p2 ? 1.14 : 1.0;
 
     if (this.state === 'DEAD') {
-      this.stateTimer = (this.stateTimer ?? 0) + dt;
-      this.squashX = lerp(this.squashX, 1.8, 0.05);
-      this.squashY = lerp(this.squashY, 0.2, 0.05);
-      if (Math.random() < 0.6) {
-        Effects.spawnParticles(this.x + (Math.random() - 0.5) * 140, GY() - 30 - Math.random() * 80, '#44ffaa', 5, 3, 2);
+      const prevT = this.stateTimer ?? 0;
+      this.stateTimer = prevT + dt;
+      const t = this.stateTimer;
+      this.squashX = lerp(this.squashX, 2.15, 0.045 * dt);
+      this.squashY = lerp(this.squashY, 0.14, 0.045 * dt);
+      if (Math.random() < 0.65) {
+        Effects.spawnParticles(
+          this.x + (Math.random() - 0.5) * 165,
+          GY() - 16 - Math.random() * 68,
+          p2 ? '#55ff88' : '#44ffaa',
+          5,
+          3.2,
+          2
+        );
+      }
+      if (prevT < 48 && t >= 48) {
+        Sound.slimeSquish();
+        Effects.shakeMag = Math.max(Effects.shakeMag, 5);
+        Effects.addShockwave(this.x, GY() - 24, p2 ? '#55ff88' : '#33eeaa', 155, 3);
+        this.spawnGroundCrackAndChunks(this.x, 16);
+      }
+      if (prevT < 112 && t >= 112) {
+        Sound.bossSlam();
+        Sound.slimeSquish();
+        Effects.triggerZoom(1.1, 18);
+        Effects.triggerFlash(0.45, '#bbffdd');
+        Effects.shakeMag = Math.max(Effects.shakeMag, 8);
+        Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#ffe066', 235, 4);
+        Effects.spawnParticles(this.corePos!.x, this.corePos!.y, '#ffe066', 32, 5.2, 2.4);
       }
       this.updateCore();
       return;
     }
 
-    this.stateTimer = (this.stateTimer ?? 0) + dt * spd;
+    const prevT = this.stateTimer ?? 0;
+    this.stateTimer = prevT + dt * spd;
     const t = this.stateTimer;
 
     if (this.state === 'IDLE') {
       this.pincer.active = false;
+      this.skyDrop.active = false;
+      this.bodyTilt = lerp(this.bodyTilt, 0, 0.2);
       this.squashX = lerp(this.squashX, 1 + Math.sin(this.wobblePhase) * 0.04, 0.14);
       this.squashY = lerp(this.squashY, 1 - Math.sin(this.wobblePhase) * 0.04, 0.14);
       this.jumpY *= 0.85;
@@ -1060,8 +1387,10 @@ export const SlimeBoss: BossEntity & {
       this.squashX = lerp(this.squashX, 1, 0.1);
       this.squashY = lerp(this.squashY, 1, 0.1);
 
-      if (Math.floor(t) === 90) {
+      if (prevT < 90 && t >= 90) {
         Sound.bossRoar();
+        Effects.triggerZoom(1.1, 24);
+        Effects.shakeMag = Math.max(Effects.shakeMag, 7);
         Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#55ff88', 210, 4);
         Effects.spawnFloatingText(this.x, GY() - 200, 'PHASE 2: 廃墟吸収・超巨大化！！', '#66ff88', 32);
       }
@@ -1077,7 +1406,7 @@ export const SlimeBoss: BossEntity & {
       this.squashY = lerp(this.squashY, 0.64, 0.15);
       this.vx *= 0.85;
       this.x = clamp(this.x + this.vx * dt, 145, WW() - 145);
-      if (t > 118) {
+      if (t > (p2 ? 154 : 118)) {
         this.state = 'IDLE';
         this.stateTimer = 0;
       }
@@ -1090,7 +1419,8 @@ export const SlimeBoss: BossEntity & {
         if (t >= 25) {
           this.state = 'ATTACK';
           this.stateTimer = 0;
-          this.vx = this.facing * (p2 ? 13.4 : 11.4);
+          this.slidePuddleStep = 0;
+          this.vx = this.facing * 14.5;
           Sound.slimeSquish();
           Sound.swordSwing();
           this.spawnGroundCrackAndChunks(this.x, 12);
@@ -1156,8 +1486,8 @@ export const SlimeBoss: BossEntity & {
             this.puddles.push({
               x: clamp(this.x + k * (this.radiusX + 24), 46, WW() - 46),
               halfW: 25,
-              life: 110,
-              maxLife: 110,
+              life: 270,
+              maxLife: 270,
               phase: Math.random() * 6,
             });
           }
@@ -1198,69 +1528,99 @@ export const SlimeBoss: BossEntity & {
           const spawnX = this.x + this.facing * (this.radiusX * 0.38);
           const spawnY = this.corePos!.y - 16;
           const count = p2 ? 3 : 2;
+          const grav = 0.19;
           for (let k = 0; k < count; k++) {
-            const spread = (k - (count - 1) / 2) * 76;
-            const targetX = clamp(player.x + spread, 48, WW() - 48);
-            const flightFrames = 48 + k * 9;
+            const spread = (k - (count - 1) / 2) * 86;
+            const targetX = clamp(player.x + spread, 56, WW() - 56);
+            const flightFrames = 74 + k * 14;
             const vx = (targetX - spawnX) / flightFrames;
-            const vy = (GY() - 8 - spawnY - 0.5 * 0.12 * flightFrames * flightFrames) / flightFrames;
+            const vy = (GY() - 10 - spawnY - 0.5 * grav * flightFrames * flightFrames) / flightFrames;
             this.projectiles.push({
               x: spawnX,
               y: spawnY,
               vx,
               vy,
+              targetX,
+              flightTime: 0,
+              totalFlight: flightFrames,
               kind: 'glob',
               reflected: false,
-              life: 185,
+              life: 260,
               rot: 0,
-              grav: 0.12,
+              grav,
               bouncesLeft: 0,
             });
           }
         }
       } else if (pat === 'RUBBLE_REGURGITATE') {
-        this.squashX = lerp(this.squashX, 0.9, 0.14);
-        this.squashY = lerp(this.squashY, 1.15, 0.14);
-        if (t >= 26) {
+        this.bodyTilt = lerp(this.bodyTilt, -this.facing * 0.30, 0.14);
+        this.squashX = lerp(this.squashX, 1.14, 0.14);
+        this.squashY = lerp(this.squashY, 0.86, 0.14);
+        if (Math.random() < 0.55) {
+          Effects.spawnParticles(
+            this.corePos!.x - this.facing * 24 + (Math.random() - 0.5) * 26,
+            this.corePos!.y + (Math.random() - 0.5) * 20,
+            '#88ffaa',
+            1,
+            2.2,
+            1.8
+          );
+        }
+        if (t >= 42) {
           this.state = 'ATTACK';
           this.stateTimer = 0;
+          this.bodyTilt = this.facing * 0.22;
+          this.squashX = 0.88;
+          this.squashY = 1.16;
           Sound.slimeSquish();
-          const spawnX = this.x + this.facing * (this.radiusX * 0.4);
-          const spawnY = this.corePos!.y - 10;
+          Sound.bossRoar();
+          const spawnX = this.x + this.facing * (this.radiusX * 0.42);
+          const spawnY = this.corePos!.y - 12;
           const kinds: ('pillar' | 'sign')[] = ['pillar', 'sign', 'pillar'];
+          const redIdx = Math.floor(Math.random() * 3);
+          const grav = 0.105;
           for (let k = 0; k < 3; k++) {
-            const targetX = clamp(player.x - this.facing * (25 + k * 48), 50, WW() - 50);
-            const flightFrames = 28 + k * 9;
+            const targetX = clamp(player.x - this.facing * (18 + k * 56), 55, WW() - 55);
+            const flightFrames = 84 + k * 24;
             const vx = (targetX - spawnX) / flightFrames;
-            const vy = (GY() - 12 - spawnY - 0.5 * 0.14 * flightFrames * flightFrames) / flightFrames;
+            const vy = (GY() - spawnY - 0.5 * grav * flightFrames * flightFrames) / flightFrames;
             this.projectiles.push({
               x: spawnX,
               y: spawnY,
               vx,
               vy,
+              targetX,
+              flightTime: 0,
+              totalFlight: flightFrames,
               kind: kinds[k],
               reflected: false,
-              life: 185,
+              unblockable: k === redIdx,
+              life: 380,
               rot: 0,
-              grav: 0.14,
+              grav,
               bouncesLeft: 2,
             });
           }
         }
-      } else if (pat === 'BUILDING_CRASH') {
-        this.attackTargetX = lerp(this.attackTargetX, clamp(player.x, 70, WW() - 70), 0.15 * dt);
-        this.squashX = lerp(this.squashX, 0.78, 0.16);
-        this.squashY = lerp(this.squashY, 1.32, 0.16);
-        if (t >= 28) {
+      } else if (pat === 'TITAN_DROP_SLAM') {
+        this.squashX = lerp(this.squashX, 1.56, 0.18);
+        this.squashY = lerp(this.squashY, 0.42, 0.18);
+        if (Math.random() < 0.7) {
+          Effects.spawnParticles(this.x + (Math.random() - 0.5) * this.radiusX, GY() - 8, '#ff5544', 1, 2.6, 2);
+        }
+        if (t >= 26) {
           this.state = 'ATTACK';
           this.stateTimer = 0;
-          this.squashX = 1.24;
-          this.squashY = 0.78;
+          this.skyDrop.active = true;
+          this.skyDrop.timer = 0;
+          this.skyDrop.impacted = false;
+          this.vy = 24;
+          this.squashX = 0.72;
+          this.squashY = 1.38;
           Sound.bossSlam();
-          this.spawnGroundCrackAndChunks(this.x, 12);
-          this.fallingWalls.push({ x: this.attackTargetX, y: -90, vy: 0, timer: 0, hitDone: false });
-          const secondX = clamp(player.x + (Math.random() < 0.5 ? -84 : 84), 70, WW() - 70);
-          this.fallingWalls.push({ x: secondX, y: -90, vy: 0, timer: -14, hitDone: false });
+          Sound.bossRoar();
+          Effects.shakeMag = Math.max(Effects.shakeMag, 7.5);
+          this.spawnGroundCrackAndChunks(this.x, 16, '#ff4444');
         }
       } else if (pat === 'DEBRIS_MAELSTROM') {
         this.squashX = lerp(this.squashX, 1.14, 0.14);
@@ -1275,39 +1635,41 @@ export const SlimeBoss: BossEntity & {
       const pat = this.currentPattern;
 
       if (pat === 'SLIME_SLIDE') {
-        this.squashX = lerp(this.squashX, 1.48, 0.22);
-        this.squashY = lerp(this.squashY, 0.62, 0.22);
+        this.squashX = lerp(this.squashX, 1.52, 0.22);
+        this.squashY = lerp(this.squashY, 0.58, 0.22);
         this.x = clamp(this.x + this.vx * dt, 120, WW() - 120);
-        this.vx *= Math.pow(0.92, dt);
-        if (t < 15 && Math.random() < 0.65) {
+        this.vx *= Math.pow(0.955, dt);
+        if (t < 24 && Math.random() < 0.72) {
           this.acidChunks.push({
             x: this.x - this.facing * 45,
             y: GY() - 6,
-            vx: -this.facing * (1.2 + Math.random() * 2),
+            vx: -this.facing * (1.2 + Math.random() * 2.2),
             vy: -1.4 - Math.random() * 1.8,
             size: 3,
-            color: p2 ? '#55ff88' : '#44ffbb',
+            color: '#44ffbb',
             life: 0,
             maxLife: 24,
           });
         }
-        if (Math.floor(t) === 6 || Math.floor(t) === 12) {
+        const nextPuddleT = (this.slidePuddleStep + 1) * 6;
+        if (this.slidePuddleStep < 4 && t >= nextPuddleT) {
+          this.slidePuddleStep++;
           this.puddles.push({
-            x: clamp(this.x, 42, WW() - 42),
-            halfW: 18,
-            life: 80,
-            maxLife: 80,
+            x: clamp(this.x - this.facing * 24, 42, WW() - 42),
+            halfW: 24,
+            life: 285,
+            maxLife: 285,
             phase: Math.random() * 6,
           });
         }
-        if (t >= 2 && t <= 16 && !this.hitPlayerThisAttack) {
-          const hitR = this.radiusX * 1.22;
+        if (t >= 2 && t <= 24 && !this.hitPlayerThisAttack) {
+          const hitR = this.radiusX * 1.24;
           if (Math.abs(player.x - this.x) < hitR && player.y > GY() - 58) {
             this.hitPlayerThisAttack = true;
             player.receiveAttack(36, this.facing, this.x + this.facing * 35, GY() - 24, true, this);
           }
         }
-        if (t >= 22) {
+        if (t >= 28) {
           this.state = 'RECOVER';
           this.stateTimer = 0;
         }
@@ -1380,10 +1742,11 @@ export const SlimeBoss: BossEntity & {
           this.squashY = 0.62;
           Sound.bossSlam();
           Sound.slimeSquish();
-          Effects.triggerHitStop(6, 7);
+          Effects.triggerHitStop(7, 11);
+          Effects.shakeMag = Math.max(Effects.shakeMag, 12.5);
           const hitR = this.radiusX + 30;
-          Effects.addShockwave(this.x, GY(), '#44ffaa', hitR, 3);
-          this.spawnGroundCrackAndChunks(this.x, 18);
+          Effects.addShockwave(this.x, GY(), '#44ffaa', hitR + 18, 4);
+          this.spawnGroundCrackAndChunks(this.x, 22);
           this.spawnMiniSwarm(2, this.x);
           if (!this.hitPlayerThisAttack && Math.abs(player.x - this.x) < hitR && player.y > GY() - 42) {
             this.hitPlayerThisAttack = true;
@@ -1400,6 +1763,65 @@ export const SlimeBoss: BossEntity & {
           } else {
             this.state = 'RECOVER';
             this.stateTimer = 0;
+          }
+        }
+      } else if (pat === 'TITAN_DROP_SLAM') {
+        const sd = this.skyDrop;
+        if (sd.timer < sd.maxTimer) {
+          this.jumpY = Math.min(390, this.jumpY + 26 * dt);
+          sd.timer += dt;
+          this.squashX = 0.78;
+          this.squashY = 1.28;
+        } else if (!sd.impacted) {
+          this.x = sd.dropX;
+          this.jumpY = Math.max(0, this.jumpY - 40 * dt);
+          this.squashX = 0.76;
+          this.squashY = 1.32;
+
+          // 落下中の巨体当たり判定
+          const bodyTop = GY() - this.jumpY - this.radiusY * this.squashY;
+          const bodyBottom = GY() - this.jumpY;
+          if (
+            !this.hitPlayerThisAttack &&
+            Math.abs(player.x - this.x) < this.radiusX * 0.92 &&
+            player.y > bodyTop &&
+            player.y - 24 < bodyBottom
+          ) {
+            this.hitPlayerThisAttack = true;
+            player.receiveAttack(44, player.x < this.x ? -1 : 1, this.x, bodyBottom - 20, false, this);
+          }
+
+          if (this.jumpY <= 0) {
+            this.jumpY = 0;
+            sd.impacted = true;
+            sd.active = false;
+            this.squashX = 1.65;
+            this.squashY = 0.40;
+            this.updateCore();
+            Sound.bossSlam();
+            Sound.slimeSquish();
+            Effects.triggerHitStop(10, 14);
+            Effects.shakeMag = Math.max(Effects.shakeMag, 15);
+            Effects.triggerZoom(1.12, 16);
+            Effects.triggerFlash(0.4, '#ff5544');
+            Effects.addShockwave(this.x, GY(), '#ff4433', 260, 4);
+            Effects.addShockwave(this.x, GY(), '#55ff88', 150, 3);
+            this.spawnGroundCrackAndChunks(this.x, 24, '#ff5544');
+            this.spawnGroundCrackAndChunks(clamp(this.x - 190, 40, WW() - 40), 10, '#ff5544');
+            this.spawnGroundCrackAndChunks(clamp(this.x + 190, 40, WW() - 40), 10, '#ff5544');
+
+            const inDanger = sd.safeSide === 'LEFT' ? player.x > sd.safeWidth : player.x < WW() - sd.safeWidth;
+            if (!this.hitPlayerThisAttack && inDanger && player.y > GY() - 135) {
+              this.hitPlayerThisAttack = true;
+              player.receiveAttack(46, player.x < this.x ? -1 : 1, this.x, GY() - 32, false, this);
+            }
+
+            Effects.spawnFloatingText(this.corePos!.x, this.corePos!.y - 24, '超質量反動！体幹 -50', '#ffe055', 22);
+            this.addPosture!(50);
+            if (this.state === 'ATTACK') {
+              this.state = 'RECOVER';
+              this.stateTimer = -16;
+            }
           }
         }
       } else if (pat === 'DEBRIS_MAELSTROM') {
@@ -1424,15 +1846,18 @@ export const SlimeBoss: BossEntity & {
           }
         }
       } else {
-        if (t >= 16) {
+        this.bodyTilt = lerp(this.bodyTilt, 0, 0.14);
+        if (t >= 20) {
           this.state = 'RECOVER';
           this.stateTimer = 0;
         }
       }
     } else if (this.state === 'RECOVER') {
       this.pincer.active = false;
+      this.skyDrop.active = false;
       this.isParryable = false;
       this.isUnblockable = false;
+      this.bodyTilt = lerp(this.bodyTilt, 0, 0.2);
       this.squashX = lerp(this.squashX, 1, 0.15);
       this.squashY = lerp(this.squashY, 1, 0.15);
       if (t > (p2 ? 22 : 28)) {
@@ -1446,57 +1871,84 @@ export const SlimeBoss: BossEntity & {
       const b = this.projectiles[i];
       b.x += b.vx * dt;
       b.y += b.vy * dt;
-      if (!b.reflected) b.vy += b.grav * dt;
+      if (!b.reflected) {
+        b.vy += b.grav * dt;
+        b.flightTime = (b.flightTime ?? 0) + dt;
+      }
       b.life -= dt;
-      b.rot += (b.kind === 'glob' ? 0.06 : 0.13) * dt;
-      const r = b.kind === 'pillar' ? 18 : 14;
+      b.rot += (b.kind === 'glob' ? 0.045 : 0.085) * dt;
+      const r = b.kind === 'pillar' ? 18 : b.kind === 'glob' ? 22 : 14;
       if (!b.reflected) {
         if (Math.hypot(player.x - b.x, player.y - 10 - b.y) < r) {
-          player.receiveAttack(b.kind === 'pillar' ? 38 : b.kind === 'sign' ? 30 : 22, b.vx > 0 ? 1 : -1, b.x, b.y, true, this, () => {
-            b.reflected = true;
-            const dx = this.corePos!.x - b.x;
-            const dy = this.corePos!.y - b.y;
-            const d = Math.hypot(dx, dy) || 1;
-            b.vx = (dx / d) * 8.8;
-            b.vy = (dy / d) * 8.8;
-            Effects.spawnFloatingText(player.x, player.y - 32, 'PARRY RETURN!!', '#55ffaa', 22);
-          });
+          const canParry = !b.unblockable;
+          player.receiveAttack(
+            b.kind === 'pillar' ? 38 : b.kind === 'sign' ? 30 : 24,
+            b.vx > 0 ? 1 : -1,
+            b.x,
+            b.y,
+            canParry,
+            this,
+            canParry
+              ? () => {
+                  b.reflected = true;
+                  const dx = this.corePos!.x - b.x;
+                  const dy = this.corePos!.y - b.y;
+                  const d = Math.hypot(dx, dy) || 1;
+                  b.vx = (dx / d) * 8.8;
+                  b.vy = (dy / d) * 8.8;
+                  Effects.spawnFloatingText(player.x, player.y - 32, 'PARRY RETURN!!', '#55ffaa', 22);
+                }
+              : undefined
+          );
           if (!b.reflected) {
-            Effects.spawnParticles(b.x, b.y, '#44ffaa', 10, 3, 2);
+            Effects.spawnParticles(b.x, b.y, b.unblockable ? '#ff4444' : '#44ffaa', 12, 3.2, 2);
             this.projectiles.splice(i, 1);
             continue;
           }
         }
       } else if (Math.hypot(b.x - this.corePos!.x, b.y - this.corePos!.y) < this.corePos!.r + 28) {
-        const d = b.kind === 'pillar' ? 280 : 210;
+        const d = b.kind === 'pillar' ? 280 : b.kind === 'glob' ? 240 : 210;
+        const pos = b.kind === 'glob' ? 45 : 62;
         player.registerHit(d, true);
         this.onHit(d, b.x, b.y, true, `コア貫通 ${d}!!`);
-        this.addPosture!(62);
+        this.addPosture!(pos);
         this.projectiles.splice(i, 1);
         continue;
       }
 
       if (b.y >= GY() && !b.reflected && b.bouncesLeft > 0) {
         b.y = GY() - 2;
-        b.vy = -4.6;
+        b.vy = b.kind === 'glob' ? -4.6 : -4.0;
+        if (b.kind !== 'glob') b.vx *= 0.86;
         b.bouncesLeft--;
-        Sound.bossStep();
-        this.spawnGroundCrackAndChunks(b.x, 5);
+        if (b.kind === 'glob') {
+          Sound.bossStep();
+          this.spawnGroundCrackAndChunks(b.x, 5);
+        } else {
+          const nextT = (-b.vy + Math.sqrt(b.vy * b.vy + 4 * b.grav)) / b.grav;
+          b.flightTime = 0;
+          b.totalFlight = nextT;
+          b.targetX = clamp(b.x + b.vx * nextT, 18, WW() - 18);
+          Sound.bossSlam();
+          Effects.shakeMag = Math.max(Effects.shakeMag, 3.2);
+          this.spawnGroundCrackAndChunks(b.x, 8, b.unblockable ? '#ff4444' : undefined);
+        }
       } else if (b.y >= GY() || b.life <= 0 || b.x < 10 || b.x > WW() - 10) {
         if (b.y >= GY() && !b.reflected && b.kind === 'glob') {
           Sound.slimeSquish();
           this.puddles.push({
-            x: clamp(b.x, 42, WW() - 42),
-            halfW: 20,
-            life: 85,
-            maxLife: 85,
+            x: clamp(b.x, 46, WW() - 46),
+            halfW: 36,
+            life: 300,
+            maxLife: 300,
             phase: Math.random() * 6,
           });
+          this.spawnGroundCrackAndChunks(b.x, 8);
           if (Math.random() < 0.45 && this.miniSlimes.length < 12) {
             this.spawnMiniSwarm(1, b.x);
           }
         }
-        Effects.spawnParticles(b.x, Math.min(GY(), b.y), '#44ffaa', 8, 2.5, 2);
+        Effects.spawnParticles(b.x, Math.min(GY(), b.y), b.unblockable ? '#ff4444' : '#44ffaa', 10, 2.8, 2);
         this.projectiles.splice(i, 1);
       }
     }
@@ -1521,6 +1973,21 @@ export const SlimeBoss: BossEntity & {
       }
       m.life -= dt;
       m.phase += 0.22 * dt;
+      if (m.reflected) {
+        if (!m.trail) m.trail = [];
+        m.trail.push({ x: m.x, y: m.y });
+        if (m.trail.length > 6) m.trail.shift();
+        if (Math.random() < 0.75) {
+          Effects.spawnParticles(
+            m.x,
+            m.y - 8,
+            m.reflectKind === 'parry' ? '#55ffff' : '#ffe066',
+            1,
+            2.2,
+            1.8
+          );
+        }
+      }
       if (!m.reflected && m.y >= GY()) {
         m.y = GY();
         m.vy = -3.8 - Math.random() * 1.6;
@@ -1535,12 +2002,27 @@ export const SlimeBoss: BossEntity & {
           if (isHeavySwing) {
             m.reflected = true;
             m.reflectKind = 'smash';
+            m.trail = [{ x: m.x, y: m.y }];
             const dx = this.corePos!.x - m.x;
             const dy = this.corePos!.y - m.y;
             const d = Math.hypot(dx, dy) || 1;
             m.vx = (dx / d) * 9.2;
             m.vy = (dy / d) * 9.2;
-            Sound.hit(false);
+            Sound.hit(true);
+            Sound.select();
+            Effects.triggerHitStop(3, 2);
+            Effects.addShockwave(m.x, m.y - 8, '#ffe066', 30, 2);
+            const aim = Math.atan2(dy, dx);
+            for (let s = 0; s < 3; s++) {
+              Effects.addSparkLine(
+                m.x,
+                m.y - 8,
+                aim + (s - 1) * 0.42,
+                18 + Math.random() * 10,
+                s === 1 ? '#ffffff' : '#ffe066'
+              );
+            }
+            Effects.spawnParticles(m.x, m.y - 8, '#ffe066', 8, 3.8, 2);
             Effects.spawnFloatingText(m.x, m.y - 20, 'SLIME SMASH!!', '#ffe066', 17);
             continue;
           } else {
@@ -1562,11 +2044,17 @@ export const SlimeBoss: BossEntity & {
             () => {
               m.reflected = true;
               m.reflectKind = 'parry';
+              m.trail = [{ x: m.x, y: m.y }];
               const dx = this.corePos!.x - m.x;
               const dy = this.corePos!.y - m.y;
               const d = Math.hypot(dx, dy) || 1;
               m.vx = (dx / d) * 9.4;
               m.vy = (dy / d) * 9.4;
+              Effects.addShockwave(m.x, m.y - 8, '#55ffff', 34, 2);
+              const aim = Math.atan2(dy, dx);
+              for (let s = 0; s < 3; s++) {
+                Effects.addSparkLine(m.x, m.y - 8, aim + (s - 1) * 0.35, 20, s === 1 ? '#ffffff' : '#55ffff');
+              }
               Effects.spawnFloatingText(player.x, player.y - 28, 'SMASH BACK!!', '#ffe055', 22);
             },
             { noKnockback: true }
@@ -1580,6 +2068,21 @@ export const SlimeBoss: BossEntity & {
         const isSmash = m.reflectKind === 'smash';
         const dmg = isSmash ? 105 : 180;
         const posDmg = isSmash ? 18 : 36;
+        const burstCol = isSmash ? '#ffe066' : '#55ffff';
+        Effects.addShockwave(m.x, m.y, burstCol, 68, 3);
+        Effects.shakeMag = Math.max(Effects.shakeMag, 4.5);
+        for (let s = 0; s < 5; s++) {
+          Effects.addSparkLine(
+            m.x,
+            m.y,
+            (s / 5) * Math.PI * 2 + Math.random() * 0.35,
+            22 + Math.random() * 12,
+            s % 2 === 0 ? '#ffffff' : burstCol
+          );
+        }
+        Effects.spawnParticles(m.x, m.y, burstCol, 16, 4.6, 2.2);
+        Sound.hit(true);
+        Sound.slimeSquish();
         player.registerHit(dmg, true);
         this.onHit(dmg, m.x, m.y, true, `分裂逆撃 ${dmg}!!`);
         this.addPosture!(posDmg);
@@ -1590,51 +2093,28 @@ export const SlimeBoss: BossEntity & {
       if (m.life <= 0 || m.x < 0 || m.x > WW()) this.miniSlimes.splice(i, 1);
     }
 
-    // 廃墟壁落下の更新
-    for (let i = this.fallingWalls.length - 1; i >= 0; i--) {
-      const fw = this.fallingWalls[i];
-      fw.timer += dt;
-      if (fw.timer > 24) {
-        fw.y += fw.vy * dt;
-        fw.vy += 0.76 * dt;
-        if (fw.y >= GY()) {
-          fw.y = GY();
-          if (!fw.hitDone) {
-            fw.hitDone = true;
-            Sound.bossSlam();
-            Effects.triggerHitStop(7, 8);
-            Effects.addShockwave(fw.x, GY(), '#ff4433', 98, 3);
-            Effects.spawnParticles(fw.x, GY() - 8, '#8899aa', 26, 4.5, 2.5);
-            this.spawnGroundCrackAndChunks(fw.x, 18, '#ff5544');
-            if (Math.abs(player.x - fw.x) < 46 && player.y > GY() - 62) {
-              player.receiveAttack(42, player.x < fw.x ? -1 : 1, fw.x, GY() - 25, false, this);
-            }
-          }
-          if (fw.timer > 54) this.fallingWalls.splice(i, 1);
-        }
-      }
-    }
-
     for (let i = this.puddles.length - 1; i >= 0; i--) {
       const pd = this.puddles[i];
       pd.life -= dt;
       pd.phase += 0.14 * dt;
-      if (Math.abs(player.x - pd.x) < pd.halfW && player.y >= GY() - 4) player.slowTimer = 10;
+      if (this.state !== 'PHASE_CHANGE' && Math.abs(player.x - pd.x) < pd.halfW && player.y >= GY() - 4) player.slowTimer = 10;
       if (pd.life <= 0) this.puddles.splice(i, 1);
     }
 
     this.updateCore();
   },
 
-  draw(ctx) {
+  draw(ctx, gameState, movieTimer) {
     ensureSprites();
     const gy = GY();
     const p2 = this.phase === 2;
     const frameIdx = Math.floor(this.wobblePhase * 1.4) & 3;
     const domeSpr = p2 ? domesP2![frameIdx] : domesP1![frameIdx];
     const by = gy - this.jumpY;
-    const drawW = Math.round(domeSpr.width * this.squashX);
-    const drawH = Math.round(domeSpr.height * this.squashY);
+    const movieScaleX = gameState === 'MOVIE' ? clamp(this.radiusX / 108, 0.14, 1) : 1;
+    const movieScaleY = gameState === 'MOVIE' ? clamp(this.radiusY / 118, 0.14, 1) : 1;
+    const drawW = Math.round(domeSpr.width * this.squashX * movieScaleX);
+    const drawH = Math.round(domeSpr.height * this.squashY * movieScaleY);
 
     // 1. 床下の分岐発光クラック（ヴォルカノスと同規格の高密度地面演出）
     for (const fc of this.floorCracks) {
@@ -1659,6 +2139,68 @@ export const SlimeBoss: BossEntity & {
       ctx.restore();
     }
 
+    // 1b. 登場ムービー専用：マンホール枠＆噴き上がる粘液柱＆吹き飛ぶ鉄蓋
+    if (gameState === 'MOVIE') {
+      const im = this.introMovie;
+      const rimAlpha = movieTimer > 185 ? clamp(1 - (movieTimer - 185) / 35, 0, 1) : 1;
+      if (rimAlpha > 0.02) {
+        ctx.save();
+        ctx.globalAlpha = rimAlpha;
+        ctx.drawImage(manholeRimSpr!, Math.round(this.x - 37), gy - 5);
+        if (movieTimer >= 16) {
+          ctx.fillStyle = 'rgba(54, 224, 152, 0.78)';
+          ctx.fillRect(Math.round(this.x - 24), gy - 2, 48, 4);
+        }
+        ctx.restore();
+      }
+
+      // マンホールから噴き上がる粘液間欠泉＆周囲への溢れ出し
+      if (im.spillW > 4) {
+        const sw = Math.round(im.spillW);
+        ctx.save();
+        ctx.fillStyle = 'rgba(26, 116, 108, 0.88)';
+        ctx.fillRect(Math.round(this.x - sw / 2), gy - 5, sw, 6);
+        ctx.fillStyle = 'rgba(48, 186, 168, 0.9)';
+        ctx.fillRect(Math.round(this.x - sw * 0.42), gy - 8, Math.round(sw * 0.84), 5);
+        ctx.fillStyle = 'rgba(138, 248, 232, 0.72)';
+        ctx.fillRect(Math.round(this.x - sw * 0.28), gy - 9, Math.round(sw * 0.56), 2);
+        ctx.restore();
+      }
+      if (im.geyserH > 2) {
+        const gh = Math.round(im.geyserH);
+        const topY = gy - gh;
+        const wob = Math.sin(this.wobblePhase * 2.2) * 3;
+        ctx.save();
+        // 外側輪郭・濃色スライム柱
+        ctx.fillStyle = 'rgba(14, 72, 68, 0.92)';
+        ctx.fillRect(Math.round(this.x - 22), topY + 6, 44, gh - 6);
+        // 中間明度の湧き上がる粘液柱
+        ctx.fillStyle = 'rgba(42, 168, 152, 0.92)';
+        ctx.fillRect(Math.round(this.x - 16 + wob * 0.4), topY + 4, 32, gh - 4);
+        // 中心の上昇ハイライト筋
+        ctx.fillStyle = 'rgba(145, 250, 235, 0.82)';
+        ctx.fillRect(Math.round(this.x - 6 - wob * 0.3), topY + 8, 12, gh - 10);
+        // 噴き上がり先端の泡立つ飛沫冠
+        ctx.fillStyle = '#30baa8';
+        ctx.fillRect(Math.round(this.x - 26), topY + 2, 52, 12);
+        ctx.fillStyle = '#8af8e8';
+        ctx.fillRect(Math.round(this.x - 18), topY, 36, 5);
+        ctx.restore();
+      }
+
+      // マンホール鉄蓋（震動・跳ね上がり後に吹き飛び、路面にバウンドして残る）
+      const lidAlpha = movieTimer > 200 ? clamp(1 - (movieTimer - 200) / 30, 0, 1) : 1;
+      if (lidAlpha > 0.02) {
+        const shakeX = movieTimer < 46 && movieTimer > 14 && im.lidY >= gy - 4 ? (Math.random() - 0.5) * 3 : 0;
+        ctx.save();
+        ctx.globalAlpha = lidAlpha;
+        ctx.translate(Math.round(im.lidX + shakeX), Math.round(im.lidY));
+        ctx.rotate(im.lidRot);
+        ctx.drawImage(manholeSpr!, -29, -6);
+        ctx.restore();
+      }
+    }
+
     // 2. 地面の酸溜まり（ドット泡立ち）
     for (const pd of this.puddles) {
       const fade = Math.min(1, pd.life / 35);
@@ -1674,12 +2216,12 @@ export const SlimeBoss: BossEntity & {
       ctx.restore();
     }
 
-    // 3. 各種グラウンド危険エリア（WINDUP & BOUND_PRESS落下中）
+    // 3. 各種グラウンド危険エリア（WINDUP & BOUND_PRESS / TITAN_DROP_SLAM）
     if (this.state === 'WINDUP') {
       const pat = this.currentPattern;
       if (pat === 'SLIME_SLIDE') {
         const p = clamp((this.stateTimer ?? 0) / 25, 0, 1);
-        BossUtil.drawDangerZone(ctx, this.x + this.facing * 130, gy, 260, 10, p);
+        BossUtil.drawDangerZone(ctx, this.x + this.facing * 175, gy, 350, 10, p);
       } else if (pat === 'ENGULF_TRAP') {
         const p = clamp((this.stateTimer ?? 0) / 28, 0, 1);
         BossUtil.drawDangerZone(ctx, this.x + this.facing * (this.radiusX * 0.52), gy, this.radiusX * 1.5, 14, p);
@@ -1698,14 +2240,85 @@ export const SlimeBoss: BossEntity & {
       }
     } else if (this.state === 'ATTACK' && this.currentPattern === 'BOUND_PRESS') {
       BossUtil.drawDangerZone(ctx, this.attackTargetX, gy, (this.radiusX + 30) * 2, 12, 1);
+    } else if (this.state === 'ATTACK' && this.currentPattern === 'TITAN_DROP_SLAM') {
+      const sd = this.skyDrop;
+      const p = clamp(sd.timer / sd.maxTimer, 0, 1);
+      const dangerW = WW() - sd.safeWidth;
+      const dangerCx = sd.safeSide === 'LEFT' ? sd.safeWidth + dangerW / 2 : dangerW / 2;
+      BossUtil.drawDangerZone(ctx, dangerCx, gy, dangerW, 24, p);
+
+      // 安全地帯（左端または右端）のエメラルド誘導マーカー
+      const safeX = sd.safeSide === 'LEFT' ? 0 : WW() - sd.safeWidth;
+      const pulse = 0.25 + 0.2 * Math.sin(performance.now() * 0.014);
+      ctx.save();
+      ctx.fillStyle = `rgba(60, 255, 160, ${pulse})`;
+      ctx.fillRect(safeX, gy - 14, sd.safeWidth, 14);
+      ctx.fillStyle = '#55ffaa';
+      ctx.fillRect(safeX, gy - 3, sd.safeWidth, 3);
+      ctx.font = 'bold 10px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ccffe8';
+      ctx.fillText(sd.safeSide === 'LEFT' ? '<< SAFE ZONE' : 'SAFE ZONE >>', safeX + sd.safeWidth / 2, gy - 20);
+
+      // カメラ内追従・安全方向ガイド矢印（画面端が視界外でも一目で回避方向が分かる）
+      if (sd.timer < sd.maxTimer) {
+        const isLeft = sd.safeSide === 'LEFT';
+        const blink = Math.floor(performance.now() / 130) % 2 === 0;
+        const bob = Math.sin(performance.now() * 0.015) * 5 * (isLeft ? -1 : 1);
+        const guideX = Math.round(Effects.camX + (isLeft ? 88 : Const.PW - 88) + bob);
+        const guideY = gy - 72;
+        ctx.fillStyle = 'rgba(8, 28, 18, 0.84)';
+        ctx.fillRect(guideX - 58, guideY - 14, 116, 26);
+        ctx.strokeStyle = blink ? '#77ffbb' : '#33cc88';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(guideX - 58, guideY - 14, 116, 26);
+        ctx.fillStyle = blink ? '#ffffff' : '#66ffaa';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText(isLeft ? '◀◀ SAFE (左端)' : '(右端) SAFE ▶▶', guideX, guideY + 3);
+      }
+      ctx.restore();
     }
 
-    // 4. 落下する廃墟壁＆危険エリア
-    for (const fw of this.fallingWalls) {
-      const p = clamp(fw.timer / 24, 0, 1);
-      if (fw.y < gy - 4) BossUtil.drawDangerZone(ctx, fw.x, gy, 88, 12, p);
-      if (fw.timer > 24) {
-        ctx.drawImage(bldWall!, Math.round(fw.x - 43), Math.round(fw.y - 64));
+    // 3b. SLIME_LOB / RUBBLE_REGURGITATE 着弾地点予兆
+    for (const b of this.projectiles) {
+      if (!b.reflected && b.targetX !== undefined && (b.kind === 'glob' || b.kind === 'pillar' || b.kind === 'sign')) {
+        const prog = clamp((b.flightTime ?? 0) / (b.totalFlight || 80), 0, 1);
+        const tx = Math.round(b.targetX);
+        const zoneW = b.kind === 'glob' ? 72 : b.kind === 'pillar' ? 48 : 40;
+        const isRed = Boolean(b.unblockable);
+        if (isRed) {
+          BossUtil.drawDangerZone(ctx, tx, gy, zoneW, 9, prog);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 75, 65, 0.36)';
+          ctx.setLineDash([3, 4]);
+          ctx.beginPath();
+          ctx.moveTo(Math.round(b.x), Math.round(b.y + 10));
+          ctx.lineTo(tx, gy - 9);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+          BossUtil.drawTelegraphRing(ctx, tx, gy - 4, prog, true);
+        } else {
+          const rx = Math.round(tx - zoneW / 2);
+          const fillW = Math.round(zoneW * prog);
+          ctx.save();
+          ctx.fillStyle = 'rgba(255, 224, 85, 0.2)';
+          ctx.fillRect(rx, gy - 8, zoneW, 8);
+          ctx.fillStyle = b.kind === 'glob' ? 'rgba(85, 255, 160, 0.52)' : 'rgba(255, 214, 70, 0.54)';
+          ctx.fillRect(Math.round(tx - fillW / 2), gy - 8, fillW, 8);
+          ctx.strokeStyle = b.kind === 'glob' ? (prog > 0.78 ? '#ffe055' : '#55ffaa') : '#ffe055';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(rx, gy - 8, zoneW, 8);
+          ctx.strokeStyle = b.kind === 'glob' ? 'rgba(130, 255, 190, 0.28)' : 'rgba(255, 224, 95, 0.35)';
+          ctx.setLineDash([3, 4]);
+          ctx.beginPath();
+          ctx.moveTo(Math.round(b.x), Math.round(b.y + 12));
+          ctx.lineTo(tx, gy - 8);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+          BossUtil.drawTelegraphRing(ctx, tx, gy - 4, prog, false);
+        }
       }
     }
 
@@ -1720,6 +2333,7 @@ export const SlimeBoss: BossEntity & {
     }
 
     // 8. スライム本体（分裂二体モード or 通常ディザ本体）
+    const hideDomeForIntro = gameState === 'MOVIE' && movieTimer < 98;
     if (this.pincer.active) {
       const pn = this.pincer;
       const drawHalf = (hx: number, hy: number) => {
@@ -1738,15 +2352,26 @@ export const SlimeBoss: BossEntity & {
         BossUtil.drawTelegraphRing(ctx, pn.ax, gy - 42, prog, false);
         BossUtil.drawTelegraphRing(ctx, pn.bx, gy - 42, prog, false);
       }
-    } else {
-      // 第2形態：体内で溶けつつ蠢く吸収瓦礫（半透明ドームの奥に描画）
+    } else if (!hideDomeForIntro) {
+      // 本体後傾パース（RUBBLE_REGURGITATEの反り溜め）
+      const bodyPivotX = Math.round(this.x);
+      const bodyPivotY = Math.round(by - drawH * 0.48);
+      ctx.save();
+      if (Math.abs(this.bodyTilt) > 0.005) {
+        ctx.translate(bodyPivotX, bodyPivotY);
+        ctx.rotate(this.bodyTilt);
+        ctx.translate(-bodyPivotX, -bodyPivotY);
+      }
+
+      // 第2形態：体内で溶けつつ蠢く吸収瓦礫（半透明ボディの奥に描画）
       for (const ab of this.absorbedBuildings) {
         const isStorm =
           (this.state === 'ATTACK' || this.state === 'WINDUP') && this.currentPattern === 'DEBRIS_MAELSTROM';
         const storm = isStorm && this.state === 'ATTACK' ? 1.5 : isStorm ? 1.18 : 1.0;
         const rot = ab.rot + performance.now() * (storm > 1.2 ? 0.013 : 0.0011);
         const ax = this.x + (ab.ox ?? 0) * this.squashX * storm + Math.sin(performance.now() * 0.002 + (ab.phase ?? 0)) * 7;
-        const ay = by + (ab.oy ?? 0) * this.squashY * (isStorm ? 1.12 : 1.0) + Math.cos(performance.now() * 0.0024 + (ab.phase ?? 0)) * 5;
+        const ay =
+          by + (ab.oy ?? 0) * this.squashY * (isStorm ? 1.12 : 1.0) + Math.cos(performance.now() * 0.0024 + (ab.phase ?? 0)) * 5;
         const s = ab.type === 'wall' ? bldWall! : ab.type === 'pillar' ? bldPillar! : bldSign!;
         ctx.save();
         ctx.translate(Math.round(ax), Math.round(ay));
@@ -1761,13 +2386,20 @@ export const SlimeBoss: BossEntity & {
         ctx.restore();
       }
 
-      // 脈動するコア（STAGGER時は完全露出＆明滅強調）
-      ctx.save();
-      if (this.state === 'STAGGER') ctx.filter = 'brightness(1.4)';
-      ctx.drawImage(coreSpr!, Math.round(this.corePos!.x - 23), Math.round(this.corePos!.y - 23));
-      ctx.restore();
+      // 脈動するコア（STAGGER時は完全露出＆明滅強調、登場時はマンホールから浮上）
+      if (gameState !== 'MOVIE' || movieTimer >= 115) {
+        const coreY =
+          gameState === 'MOVIE'
+            ? lerp(gy - 6, this.corePos!.y, this.introMovie.coreRiseT)
+            : this.corePos!.y;
+        ctx.save();
+        if (this.state === 'STAGGER') ctx.filter = 'brightness(1.4)';
+        if (gameState === 'MOVIE') ctx.globalAlpha = clamp((movieTimer - 115) / 28, 0, 1);
+        ctx.drawImage(coreSpr!, Math.round(this.corePos!.x - 23), Math.round(coreY - 23));
+        ctx.restore();
+      }
 
-      // 元のディザ質感ドーム（半透明で内部が透ける！）
+      // 元のディザ質感ドーム
       ctx.save();
       if (this.hitFlash > 0 || this.engulfFlash > 0) ctx.filter = 'brightness(1.75)';
       if (this.currentPattern === 'PRESSURE_BURST' && this.state === 'WINDUP' && Math.floor(performance.now() / 70) % 2 === 0) {
@@ -1820,6 +2452,7 @@ export const SlimeBoss: BossEntity & {
         }
       }
       ctx.restore();
+      ctx.restore();
 
       // DEBRIS_MAELSTROM 攻撃中の回転風ドットリング
       if (this.state === 'ATTACK' && this.currentPattern === 'DEBRIS_MAELSTROM') {
@@ -1849,60 +2482,106 @@ export const SlimeBoss: BossEntity & {
     if (this.state === 'WINDUP' && this.currentPattern !== 'SPLIT_PINCER') {
       const pat = this.currentPattern;
       const dur =
-        pat === 'PRESSURE_BURST'
-          ? 32
-          : pat === 'BOUND_PRESS'
-            ? 30
-            : pat === 'ENGULF_TRAP' || pat === 'BUILDING_CRASH'
-              ? 28
-              : pat === 'SLIME_SLIDE'
-                ? 25
-                : pat === 'MINI_GEL_RUSH' || pat === 'DEBRIS_MAELSTROM'
-                  ? 24
-                  : 26;
+        pat === 'RUBBLE_REGURGITATE'
+          ? 42
+          : pat === 'PRESSURE_BURST'
+            ? 32
+            : pat === 'BOUND_PRESS'
+              ? 30
+              : pat === 'ENGULF_TRAP'
+                ? 28
+                : pat === 'SLIME_SLIDE'
+                  ? 25
+                  : pat === 'MINI_GEL_RUSH' || pat === 'DEBRIS_MAELSTROM'
+                    ? 24
+                    : 26;
       const prog = clamp((this.stateTimer ?? 0) / dur, 0, 1);
       const tx = pat === 'SLIME_SLIDE' || pat === 'ENGULF_TRAP' ? this.x + this.facing * (this.radiusX * 0.55) : this.corePos!.x;
       const ty = pat === 'SLIME_SLIDE' || pat === 'ENGULF_TRAP' ? gy - 36 : this.corePos!.y;
       BossUtil.drawTelegraphRing(ctx, tx, ty, prog, this.isUnblockable);
     }
 
-    // 11. 粘液塊・跳ねる瓦礫（枠線なし、ドット発光オーラ）
+    // 11. 粘液塊・跳ねる瓦礫（枠線なし、赤攻撃瓦礫は赤い危険オーラ＆閃光で明示）
     for (const b of this.projectiles) {
-      const auraCol = b.reflected ? 'rgba(95, 245, 255, 0.42)' : 'rgba(255, 224, 85, 0.42)';
+      const isRed = Boolean(b.unblockable && !b.reflected);
+      const auraCol = b.reflected
+        ? 'rgba(95, 245, 255, 0.42)'
+        : isRed
+          ? 'rgba(255, 42, 52, 0.56)'
+          : 'rgba(255, 224, 85, 0.42)';
       if (b.kind === 'pillar' || b.kind === 'sign') {
         const s = b.kind === 'pillar' ? bldPillar! : bldSign!;
+        const r = b.kind === 'pillar' ? 22 : 17;
         ctx.save();
         ctx.translate(Math.round(b.x), Math.round(b.y));
         ctx.fillStyle = auraCol;
         ctx.beginPath();
-        ctx.arc(0, 0, b.kind === 'pillar' ? 22 : 17, 0, Math.PI * 2);
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.fill();
+        if (isRed) {
+          ctx.strokeStyle = '#ff3344';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, r + 1 + Math.sin(performance.now() * 0.02) * 1.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         ctx.rotate(b.rot);
         ctx.drawImage(s, -Math.floor(s.width / 2), -Math.floor(s.height / 2));
+        if (isRed) {
+          ctx.fillStyle = '#ff5566';
+          ctx.fillRect(-10, -1, 20, 2);
+          ctx.fillRect(-1, -10, 2, 20);
+        }
         ctx.restore();
       } else {
         ctx.save();
         ctx.translate(Math.round(b.x), Math.round(b.y));
         ctx.fillStyle = auraCol;
         ctx.beginPath();
-        ctx.arc(0, 0, 13, 0, Math.PI * 2);
+        ctx.arc(0, 0, 22, 0, Math.PI * 2);
         ctx.fill();
         ctx.rotate(b.rot);
-        ctx.drawImage(globSpr!, -11, -10);
+        ctx.drawImage(lobOrbSpr!, -19, -18);
         ctx.restore();
       }
     }
 
-    // 12. 分裂ミニスライム（枠線なし、発光オーラ）
+    // 12. 分裂ミニスライム（打ち返し中は軌跡・コメット演出付き）
     for (const m of this.miniSlimes) {
+      if (m.reflected && m.trail && m.trail.length > 1) {
+        const trailCol = m.reflectKind === 'parry' ? '#55ffff' : '#ffe066';
+        ctx.save();
+        for (let ti = 0; ti < m.trail.length; ti++) {
+          const tp = m.trail[ti];
+          const frac = (ti + 1) / (m.trail.length + 1);
+          ctx.globalAlpha = frac * 0.45;
+          ctx.fillStyle = trailCol;
+          ctx.beginPath();
+          ctx.arc(Math.round(tp.x), Math.round(tp.y - 8), 5 + frac * 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
       ctx.save();
       ctx.translate(Math.round(m.x), Math.round(m.y));
-      ctx.fillStyle = m.reflected ? 'rgba(95, 245, 255, 0.45)' : 'rgba(255, 224, 85, 0.4)';
+      ctx.fillStyle = m.reflected
+        ? m.reflectKind === 'parry'
+          ? 'rgba(95, 245, 255, 0.55)'
+          : 'rgba(255, 224, 95, 0.55)'
+        : 'rgba(255, 224, 85, 0.4)';
       ctx.beginPath();
-      ctx.arc(0, -8, 13, 0, Math.PI * 2);
+      ctx.arc(0, -8, m.reflected ? 15 : 13, 0, Math.PI * 2);
       ctx.fill();
-      ctx.scale(m.vx >= 0 ? 1 : -1, 1);
-      ctx.drawImage(miniSpr!, -11, -18);
+      if (m.reflected) {
+        ctx.translate(0, -8);
+        ctx.rotate(Math.atan2(m.vy, m.vx));
+        ctx.scale(1.22, 0.84);
+        ctx.drawImage(miniSpr!, -11, -10);
+      } else {
+        ctx.scale(m.vx >= 0 ? 1 : -1, 1);
+        ctx.drawImage(miniSpr!, -11, -18);
+      }
       ctx.restore();
     }
   },

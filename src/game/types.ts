@@ -1,4 +1,13 @@
-export type GameState = 'TITLE' | 'SELECT' | 'MOVIE' | 'BATTLE' | 'PLAYER_DYING' | 'VICTORY' | 'GAMEOVER';
+export type GameState =
+  | 'TITLE'
+  | 'SELECT'
+  | 'MOVIE'
+  | 'PHASE_MOVIE'
+  | 'DEATH_MOVIE'
+  | 'BATTLE'
+  | 'PLAYER_DYING'
+  | 'VICTORY'
+  | 'GAMEOVER';
 
 export interface WireTarget {
   x: number;
@@ -95,6 +104,7 @@ export interface BossEntity {
   reset(): void;
   setupMovie?(): void;
   updateMovie(t: number, flags: MovieFlags): boolean;
+  skipPhaseChange?(): void;
   update(dt: number, player: PlayerInterface): void;
   draw(ctx: CanvasRenderingContext2D, gameState: GameState, movieTimer: number): void;
   isDead(): boolean;

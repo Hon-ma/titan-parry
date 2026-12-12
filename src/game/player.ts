@@ -79,7 +79,7 @@ export const Player: PlayerInterface & {
   getBestWireTarget(boss: BossEntity | null): WireTarget | null;
   startCharge(bonusTime?: number): void;
   startAttack(type: string, boss: BossEntity | null): void;
-  update(dt: number, now: number, boss: BossEntity | null): void;
+  update(dt: number, now: number, boss: BossEntity | null, options?: { allowAttack?: boolean }): void;
   checkAttackHit(boss: BossEntity | null): void;
   draw(ctx: CanvasRenderingContext2D): void;
 } = {
@@ -427,7 +427,7 @@ export const Player: PlayerInterface & {
     this.lastSkillTimer = 95;
   },
 
-  update(dt, now, boss) {
+  update(dt, now, boss, options) {
     const GY = Const.GROUND_Y;
     const WW = Const.WORLD_W;
 
@@ -554,6 +554,14 @@ export const Player: PlayerInterface & {
       return;
     }
 
+    const allowAttack = options?.allowAttack !== false;
+    if (!allowAttack && (this.state === 'ATTACK' || this.state === 'CHARGE' || this.state === 'PARRY')) {
+      this.state = this.grounded ? 'IDLE' : 'JUMP';
+      this.stateTimer = 0;
+      this.chargeTime = 0;
+      this.chargeLevel = 1;
+    }
+
     if (this.invulnTimer > 0) this.invulnTimer -= dt;
     if (this.parryWindow > 0) this.parryWindow -= dt;
     if (this.parryCooldown > 0) this.parryCooldown -= dt;
@@ -603,7 +611,7 @@ export const Player: PlayerInterface & {
 
     const bossFocusX = boss ? boss.getFocusX(this.x) : this.x + this.facing;
 
-    if ((canAct || canLightCancel || this.state === 'PARRY') && this.gauge >= this.maxGauge) {
+    if (allowAttack && (canAct || canLightCancel || this.state === 'PARRY') && this.gauge >= this.maxGauge) {
       const hadou = Input.checkHadouken(now);
       if (Input.wasBuffered('attack') && (Input.isDown('parry') || hadou)) {
         Input.consumeBuffer('attack');
@@ -616,7 +624,12 @@ export const Player: PlayerInterface & {
       }
     }
 
-    if ((canAct || canLightCancel || canExitParry) && Input.wasBuffered('heal') && this.flasks > 0 && this.hp < this.maxHp) {
+    if (
+      (canAct || canLightCancel || canExitParry) &&
+      Input.wasBuffered('heal') &&
+      this.flasks > 0 &&
+      (this.hp < this.maxHp || this.stamina < this.maxStamina || this.staminaExhausted)
+    ) {
       Input.consumeBuffer('heal');
       this.state = 'HEAL';
       this.stateTimer = 0;
@@ -627,6 +640,7 @@ export const Player: PlayerInterface & {
     }
 
     if (
+      allowAttack &&
       (canAct ||
         canLightCancel ||
         isCharging ||
@@ -650,7 +664,7 @@ export const Player: PlayerInterface & {
     }
 
     if (
-      (canAct || canLightCancel || isCharging || canExitParry || this.state === 'WIRE') &&
+      (canAct || canLightCancel || isCharging || canExitParry || this.state === 'WIRE' || this.state === 'HURT') &&
       Input.wasBuffered('dash') &&
       this.dashCooldown <= 0 &&
       this.canUseStamina()
@@ -661,7 +675,7 @@ export const Player: PlayerInterface & {
       this.stateTimer = 0;
       this.justDodgedThisDash = false;
       this.dashCooldown = 22;
-      this.invulnTimer = 10;
+      this.invulnTimer = Math.max(this.invulnTimer, 10);
       if (moveDir !== 0) this.facing = moveDir;
       this.vx = this.facing * 6.3;
       this.vy = Math.min(0, this.vy);
@@ -693,7 +707,7 @@ export const Player: PlayerInterface & {
       }
     }
 
-    if (Input.wasBuffered('attack')) {
+    if (allowAttack && Input.wasBuffered('attack')) {
       const rollChargeWindow = this.state === 'DASH' && this.stateTimer >= 10 && this.grounded && this.justDodgedThisDash;
       const dashAttackWindow = this.state === 'DASH' && this.stateTimer >= 4 && this.stateTimer <= 13 && !rollChargeWindow;
       if (canAct || canExitParry || this.state === 'WIRE' || dashAttackWindow || rollChargeWindow) {
@@ -810,10 +824,13 @@ export const Player: PlayerInterface & {
         this.flasks = Math.max(0, this.flasks - 1);
         const healAmt = 50;
         this.hp = Math.min(this.maxHp, this.hp + healAmt);
+        this.stamina = this.maxStamina;
+        this.staminaExhausted = false;
+        this.staminaRegenDelay = 0;
         Sound.confirm();
         Effects.spawnParticles(this.x, this.y - 10, '#55ff99', 18, 2.8, 2, -0.05);
         Effects.addShockwave(this.x, this.y - 10, '#55ff99', 36, 2);
-        Effects.spawnFloatingText(this.x, this.y - 26, `HEAL +${healAmt}`, '#55ff99', 22);
+        Effects.spawnFloatingText(this.x, this.y - 26, `HEAL +${healAmt} & STAMINA MAX`, '#55ff99', 20);
       }
       if (this.stateTimer >= 32) {
         this.state = this.grounded ? 'IDLE' : 'JUMP';
@@ -1156,7 +1173,7 @@ export const Player: PlayerInterface & {
           Effects.triggerImpactFrame(2);
           Effects.triggerZoom(1.1, 14);
           Effects.spawnHeavyImpact(hitX, hitY, this.facing, '#66ffff');
-          if (t.crit && boss.onHeavyFlinch) boss.onHeavyFlinch(this.facing);
+          if ((t.crit || t.id === 'DORSAL') && boss.onHeavyFlinch) boss.onHeavyFlinch(this.facing);
         }
         const fx = boss.getFocusX(this.x);
         this.vy = -3.4;
