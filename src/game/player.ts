@@ -1179,7 +1179,7 @@ export const Player: PlayerInterface & {
     this.gauge = Math.min(this.maxGauge, this.gauge + (isCrit ? 8 : 4));
   },
 
-  receiveAttack(rawDmg, knockDir, ax, ay, canParry, boss, onParryCallback = null) {
+  receiveAttack(rawDmg, knockDir, ax, ay, canParry, boss, onParryCallback = null, options) {
     if (!this._isBattleActive() || this.state === 'ENGULFED') return;
     if (this.invulnTimer > 0) {
       if (this.state === 'DASH' && !this.justDodgedThisDash) {
@@ -1237,26 +1237,40 @@ export const Player: PlayerInterface & {
       this.guardedThisParry = true;
       const chip = Math.max(1, Math.round(rawDmg * 0.25));
       this.hp = Math.max(0, this.hp - chip);
-      this.consumeStamina(36);
-
-      if (this.stamina <= 0) {
-        this.invulnTimer = 18;
-        this.state = 'GUARD_BREAK';
-        this.stateTimer = 0;
-        this.vx = knockDir * 4.2;
-        Sound.damage();
-        Effects.triggerHitStop(7, 5);
-        Effects.triggerFlash(0.28, '#ff5522');
-        Effects.spawnParticles(this.x, this.y - 10, '#ff8844', 16, 3.5, 2);
-        Effects.spawnFloatingText(this.x, this.y - 26, `GUARD BREAK! -${chip}`, '#ff6644', 24);
-      } else {
-        this.invulnTimer = 24;
-        this.vx = knockDir * 3.4;
+      if (options?.noKnockback) {
+        this.invulnTimer = 14;
         Sound.guard();
-        Effects.triggerHitStop(4, 2.5);
-        Effects.spawnParticles(this.x, this.y - 10, '#aaaaff', 10, 2.8, 1.5);
-        Effects.spawnFloatingText(this.x, this.y - 24, `GUARD -${chip}`, '#aaccff', 18);
+        Effects.spawnParticles(this.x, this.y - 10, '#aaaaff', 8, 2.2, 1.5);
+        Effects.spawnFloatingText(this.x, this.y - 24, `GUARD -${chip}`, '#aaccff', 17);
+      } else {
+        this.consumeStamina(36);
+
+        if (this.stamina <= 0) {
+          this.invulnTimer = 18;
+          this.state = 'GUARD_BREAK';
+          this.stateTimer = 0;
+          this.vx = knockDir * 4.2;
+          Sound.damage();
+          Effects.triggerHitStop(7, 5);
+          Effects.triggerFlash(0.28, '#ff5522');
+          Effects.spawnParticles(this.x, this.y - 10, '#ff8844', 16, 3.5, 2);
+          Effects.spawnFloatingText(this.x, this.y - 26, `GUARD BREAK! -${chip}`, '#ff6644', 24);
+        } else {
+          this.invulnTimer = 24;
+          this.vx = knockDir * 3.4;
+          Sound.guard();
+          Effects.triggerHitStop(4, 2.5);
+          Effects.spawnParticles(this.x, this.y - 10, '#aaaaff', 10, 2.8, 1.5);
+          Effects.spawnFloatingText(this.x, this.y - 24, `GUARD -${chip}`, '#aaccff', 18);
+        }
       }
+    } else if (options?.noKnockback) {
+      this.hp = Math.max(0, this.hp - rawDmg);
+      this.invulnTimer = 14;
+      Sound.slimeSquish();
+      Effects.triggerFlash(0.18, '#ff4444');
+      Effects.spawnParticles(this.x, this.y - 10, '#ff4444', 10, 2.8, 1.5);
+      Effects.spawnFloatingText(this.x, this.y - 24, `-${rawDmg}`, '#ff6666', 19);
     } else {
       this.hp = Math.max(0, this.hp - rawDmg);
       this.invulnTimer = 26;

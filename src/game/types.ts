@@ -61,7 +61,8 @@ export interface PlayerInterface {
     ay: number,
     canParry: boolean,
     boss: BossEntity | null,
-    onParryCallback?: (() => void) | null
+    onParryCallback?: (() => void) | null,
+    options?: { noKnockback?: boolean }
   ): void;
 }
 

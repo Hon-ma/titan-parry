@@ -18,8 +18,6 @@ let bldWall: HTMLCanvasElement | null = null;
 let bldSign: HTMLCanvasElement | null = null;
 let miniSpr: HTMLCanvasElement | null = null;
 let globSpr: HTMLCanvasElement | null = null;
-let waveSpr: HTMLCanvasElement | null = null;
-let geyserSprs: HTMLCanvasElement[] | null = null;
 
 function ensureSprites() {
   if (domesP1) return;
@@ -216,67 +214,6 @@ function ensureSprites() {
       outlineCol: [8, 34, 24],
     }
   );
-
-  // 右向きに砕け波打つドット絵スライム津波
-  waveSpr = PixelArt.buildPart(
-    56,
-    38,
-    (x, y) => {
-      const nx = x / 55; // 0(後尾) .. 1(先端)
-      const crest = 34 - Math.pow(nx, 0.72) * 28 - Math.sin(nx * 10) * 2.2;
-      if (y < crest || y > 35) return null;
-      // 波頭の丸まり切れ込み
-      if (nx > 0.76 && y > 16 && y < 25 && (x - 42) * 0.8 + (24 - y) > 4) return null;
-      if (y - crest < 3.2) return { type: 'GLOW', bright: nx > 0.65 };
-      const depth = (y - crest) / Math.max(1, 35 - crest);
-      return { shade: 0.92 - depth * 0.65, alpha: 210 };
-    },
-    {
-      shades: [
-        [14, 62, 52],
-        [28, 136, 108],
-        [54, 206, 162],
-        [148, 250, 218],
-      ],
-      glowCol: [148, 255, 225],
-      brightCol: [235, 255, 250],
-      outlineCol: [6, 30, 22],
-    }
-  );
-
-  // 高密度ドット絵の強酸間欠泉コラム（3フレーム）
-  geyserSprs = [0, 1, 2].map((frame) =>
-    PixelArt.buildPart(
-      40,
-      108,
-      (x, y) => {
-        const ny = (106 - y) / 102; // 0(根元) .. 1(頂上)
-        if (ny < 0 || ny > 1) return null;
-        const cx = Math.abs(x - 20);
-        const baseW = 14 * (1 - ny * 0.42) + Math.sin(y * 0.35 + frame * 2.1) * 2.8;
-        if (cx <= baseW) {
-          if (cx < baseW * 0.34 && (y + frame * 7) % 11 < 7) return { type: 'GLOW', bright: cx < 2.5 };
-          const d = cx / Math.max(1, baseW);
-          return { shade: 0.95 - d * 0.7, alpha: 235 };
-        }
-        // 周囲に飛ぶ独立した酸粒
-        const splashDist = Math.hypot(x - (20 + Math.sin(frame * 2 + y) * 14), (y % 26) - 13);
-        if (splashDist < 2.2 && ny > 0.25 && ny < 0.9) return { type: 'GLOW', bright: true };
-        return null;
-      },
-      {
-        shades: [
-          [16, 68, 36],
-          [34, 152, 74],
-          [78, 232, 112],
-          [185, 255, 185],
-        ],
-        glowCol: [130, 255, 165],
-        brightCol: [240, 255, 235],
-        outlineCol: [8, 32, 18],
-      }
-    )
-  );
 }
 
 interface AbsorbedItem {
@@ -331,26 +268,6 @@ interface AcidChunk {
   color: string;
   life: number;
   maxLife: number;
-}
-
-interface AcidGeyser {
-  x: number;
-  warnTimer: number;
-  maxWarn: number;
-  eruptTimer: number;
-  hitDone: boolean;
-  puddleSpawned: boolean;
-  crackSpawned: boolean;
-}
-
-interface TidalWave {
-  x: number;
-  dir: number;
-  vx: number;
-  life: number;
-  maxLife: number;
-  hitDone: boolean;
-  puddleTimer: number;
 }
 
 interface FallingWall {
@@ -426,8 +343,6 @@ export const SlimeBoss: BossEntity & {
   absorbAnimItems: AbsorbedItem[];
   projectiles: SlimeProjectile[];
   miniSlimes: MiniSlime[];
-  geysers: AcidGeyser[];
-  tidalWaves: TidalWave[];
   fallingWalls: FallingWall[];
   puddles: Puddle[];
   floorCracks: FloorCrack[];
@@ -455,11 +370,11 @@ export const SlimeBoss: BossEntity & {
   vx: 0,
   vy: 0,
   facing: -1,
-  hp: 6400,
-  delayedHp: 6400,
-  maxHp: 6400,
+  hp: 5400,
+  delayedHp: 5400,
+  maxHp: 5400,
   posture: 0,
-  maxPosture: 185,
+  maxPosture: 125,
   postureDelay: 0,
   fatalTaken: false,
   phase: 1,
@@ -492,8 +407,6 @@ export const SlimeBoss: BossEntity & {
   absorbAnimItems: [],
   projectiles: [],
   miniSlimes: [],
-  geysers: [],
-  tidalWaves: [],
   fallingWalls: [],
   puddles: [],
   floorCracks: [],
@@ -535,7 +448,7 @@ export const SlimeBoss: BossEntity & {
 
   addPosture(amount) {
     if (this.state === 'DEAD' || this.state === 'STAGGER' || this.state === 'PHASE_CHANGE') return;
-    this.postureDelay = 120;
+    this.postureDelay = 150;
     this.posture = Math.min(this.maxPosture, this.posture + amount);
     if (this.posture >= this.maxPosture) {
       this.posture = 0;
@@ -560,7 +473,7 @@ export const SlimeBoss: BossEntity & {
   updatePosture(dt) {
     if (this.state !== 'STAGGER' && this.state !== 'DEAD') {
       if (this.postureDelay > 0) this.postureDelay -= dt;
-      else if (this.posture > 0) this.posture = Math.max(0, this.posture - 0.22 * dt);
+      else if (this.posture > 0) this.posture = Math.max(0, this.posture - 0.14 * dt);
     }
   },
 
@@ -668,8 +581,6 @@ export const SlimeBoss: BossEntity & {
     this.absorbAnimItems = [];
     this.projectiles = [];
     this.miniSlimes = [];
-    this.geysers = [];
-    this.tidalWaves = [];
     this.fallingWalls = [];
     this.puddles = [];
     this.floorCracks = [];
@@ -679,7 +590,7 @@ export const SlimeBoss: BossEntity & {
     this.wobblePhase = 0;
     this.comboHitsLeft = 0;
     this.posture = 0;
-    this.maxPosture = 185;
+    this.maxPosture = 125;
     this.postureDelay = 0;
     this.fatalTaken = false;
     this.updateCore();
@@ -904,7 +815,7 @@ export const SlimeBoss: BossEntity & {
       Sound.slimeSquish();
       Effects.spawnParticles(hitX, hitY, '#88ffcc', 12, 3.8, 2);
       Effects.spawnFloatingText(hitX + (Math.random() - 0.5) * 14, hitY - 12, text, '#88ffbb', 21);
-      const bonusPosture = partId === 'CORE' ? 14 : 6;
+      const bonusPosture = partId === 'CORE' ? 18 : 10;
       this.addPosture!(bonusPosture);
     } else {
       const hitCore = partId === 'CORE';
@@ -932,9 +843,7 @@ export const SlimeBoss: BossEntity & {
       this.pincer.active = false;
       this.jumpY = 0;
       this.miniSlimes = [];
-      this.geysers = [];
-      this.tidalWaves = [];
-      this.maxPosture = 240;
+      this.maxPosture = 155;
       this.posture = 0;
       this.fatalTaken = false;
       Sound.bossRoar();
@@ -998,9 +907,9 @@ export const SlimeBoss: BossEntity & {
     if (dist <= 185) {
       pool.push('SLIME_SLIDE', 'ENGULF_TRAP', 'PRESSURE_BURST', 'SPLIT_PINCER', 'MINI_GEL_RUSH');
     } else if (dist <= 350) {
-      pool.push('SPLIT_PINCER', 'BOUND_PRESS', 'MINI_GEL_RUSH', 'ENGULF_TRAP', 'ACID_TIDAL_WAVE');
+      pool.push('SPLIT_PINCER', 'BOUND_PRESS', 'MINI_GEL_RUSH', 'ENGULF_TRAP', 'SLIME_LOB');
     } else {
-      pool.push('ACID_TIDAL_WAVE', 'SLIME_LOB', 'ACID_GEYSER', 'MINI_GEL_RUSH', 'SPLIT_PINCER');
+      pool.push('SLIME_LOB', 'MINI_GEL_RUSH', 'SPLIT_PINCER');
     }
 
     if (p2) {
@@ -1019,11 +928,9 @@ export const SlimeBoss: BossEntity & {
     this.stateTimer = 0;
     this.attackTargetX = clamp(player.x, 110, WW() - 110);
 
-    this.isUnblockable = ['ENGULF_TRAP', 'PRESSURE_BURST', 'BOUND_PRESS', 'ACID_TIDAL_WAVE', 'ACID_GEYSER', 'BUILDING_CRASH'].includes(
-      pick
-    );
+    this.isUnblockable = ['ENGULF_TRAP', 'PRESSURE_BURST', 'BOUND_PRESS', 'BUILDING_CRASH'].includes(pick);
     this.isParryable = !this.isUnblockable;
-    this.comboHitsLeft = pick === 'DEBRIS_MAELSTROM' ? (p2 ? 3 : 2) : pick === 'BOUND_PRESS' ? (p2 ? 3 : 2) : 1;
+    this.comboHitsLeft = pick === 'DEBRIS_MAELSTROM' ? (p2 ? 3 : 2) : pick === 'BOUND_PRESS' ? 2 : 1;
 
     if (pick === 'SPLIT_PINCER') {
       const center = clamp(player.x, 210, WW() - 210);
@@ -1079,7 +986,7 @@ export const SlimeBoss: BossEntity & {
     }
 
     const p2 = this.phase === 2;
-    const spd = p2 ? 1.24 : 1.0;
+    const spd = p2 ? 1.14 : 1.0;
 
     if (this.state === 'DEAD') {
       this.stateTimer = (this.stateTimer ?? 0) + dt;
@@ -1100,7 +1007,7 @@ export const SlimeBoss: BossEntity & {
       this.squashX = lerp(this.squashX, 1 + Math.sin(this.wobblePhase) * 0.04, 0.14);
       this.squashY = lerp(this.squashY, 1 - Math.sin(this.wobblePhase) * 0.04, 0.14);
       this.jumpY *= 0.85;
-      if (t > (p2 ? 9 : 14)) {
+      if (t > (p2 ? 18 : 24)) {
         if (Math.abs(player.x - this.x) > 375 && Math.random() < 0.35) {
           this.state = 'MOVE';
           this.stateTimer = 0;
@@ -1249,34 +1156,12 @@ export const SlimeBoss: BossEntity & {
             this.puddles.push({
               x: clamp(this.x + k * (this.radiusX + 24), 46, WW() - 46),
               halfW: 25,
-              life: 240,
-              maxLife: 240,
+              life: 110,
+              maxLife: 110,
               phase: Math.random() * 6,
             });
           }
           this.spawnMiniSwarm(p2 ? 6 : 4, this.x);
-        }
-      } else if (pat === 'ACID_TIDAL_WAVE') {
-        this.squashX = lerp(this.squashX, 1.38, 0.16);
-        this.squashY = lerp(this.squashY, 0.6, 0.16);
-        if (t >= 26) {
-          this.state = 'ATTACK';
-          this.stateTimer = 0;
-          Sound.bossSlam();
-          Sound.slimeSquish();
-          const dirs = p2 ? [-1, 1] : [this.facing];
-          for (const d of dirs) {
-            this.spawnGroundCrackAndChunks(this.x + d * 45, 12);
-            this.tidalWaves.push({
-              x: this.x + d * (this.radiusX * 0.55),
-              dir: d,
-              vx: d * (p2 ? 7.6 : 6.5),
-              life: 0,
-              maxLife: 95,
-              hitDone: false,
-              puddleTimer: 0,
-            });
-          }
         }
       } else if (pat === 'MINI_GEL_RUSH') {
         this.squashX = lerp(this.squashX, 1.24, 0.14);
@@ -1312,7 +1197,7 @@ export const SlimeBoss: BossEntity & {
           Sound.slimeSquish();
           const spawnX = this.x + this.facing * (this.radiusX * 0.38);
           const spawnY = this.corePos!.y - 16;
-          const count = p2 ? 4 : 3;
+          const count = p2 ? 3 : 2;
           for (let k = 0; k < count; k++) {
             const spread = (k - (count - 1) / 2) * 76;
             const targetX = clamp(player.x + spread, 48, WW() - 48);
@@ -1330,29 +1215,6 @@ export const SlimeBoss: BossEntity & {
               rot: 0,
               grav: 0.12,
               bouncesLeft: 0,
-            });
-          }
-        }
-      } else if (pat === 'ACID_GEYSER') {
-        this.squashX = lerp(this.squashX, 1.32, 0.16);
-        this.squashY = lerp(this.squashY, 0.66, 0.16);
-        if (t >= 26) {
-          this.state = 'ATTACK';
-          this.stateTimer = 0;
-          Sound.slimeSquish();
-          this.spawnGroundCrackAndChunks(this.x, 12);
-          const cnt = p2 ? 7 : 5;
-          for (let k = 0; k < cnt; k++) {
-            const gx = clamp(player.x + (k - (cnt - 1) / 2) * 62 + (Math.random() - 0.5) * 16, 48, WW() - 48);
-            const maxW = 24 + k * 5;
-            this.geysers.push({
-              x: gx,
-              warnTimer: maxW,
-              maxWarn: maxW,
-              eruptTimer: 0,
-              hitDone: false,
-              puddleSpawned: false,
-              crackSpawned: false,
             });
           }
         }
@@ -1433,8 +1295,8 @@ export const SlimeBoss: BossEntity & {
           this.puddles.push({
             x: clamp(this.x, 42, WW() - 42),
             halfW: 18,
-            life: 140,
-            maxLife: 140,
+            life: 80,
+            maxLife: 80,
             phase: Math.random() * 6,
           });
         }
@@ -1554,7 +1416,7 @@ export const SlimeBoss: BossEntity & {
             this.comboHitsLeft!--;
             this.hitPlayerThisAttack = false;
             this.state = 'WINDUP';
-            this.stateTimer = 8;
+            this.stateTimer = 4;
             Sound.bossWarn(false);
           } else {
             this.state = 'RECOVER';
@@ -1573,35 +1435,9 @@ export const SlimeBoss: BossEntity & {
       this.isUnblockable = false;
       this.squashX = lerp(this.squashX, 1, 0.15);
       this.squashY = lerp(this.squashY, 1, 0.15);
-      if (t > (p2 ? 10 : 15)) {
+      if (t > (p2 ? 22 : 28)) {
         this.state = 'IDLE';
         this.stateTimer = 0;
-      }
-    }
-
-    // 粘液津波ウェーブの更新
-    for (let i = this.tidalWaves.length - 1; i >= 0; i--) {
-      const w = this.tidalWaves[i];
-      w.x += w.vx * dt;
-      w.life += dt;
-      w.puddleTimer += dt;
-      if (w.puddleTimer >= 16) {
-        w.puddleTimer = 0;
-        this.puddles.push({
-          x: clamp(w.x, 42, WW() - 42),
-          halfW: 16,
-          life: 110,
-          maxLife: 110,
-          phase: Math.random() * 6,
-        });
-      }
-      if (!w.hitDone && Math.abs(player.x - w.x) < 28 && player.y > GY() - 36) {
-        w.hitDone = true;
-        player.receiveAttack(36, w.dir, w.x, GY() - 18, false, this);
-      }
-      if (w.life >= w.maxLife || w.x < 10 || w.x > WW() - 10) {
-        this.spawnGroundCrackAndChunks(clamp(w.x, 24, WW() - 24), 8);
-        this.tidalWaves.splice(i, 1);
       }
     }
 
@@ -1616,7 +1452,7 @@ export const SlimeBoss: BossEntity & {
       const r = b.kind === 'pillar' ? 18 : 14;
       if (!b.reflected) {
         if (Math.hypot(player.x - b.x, player.y - 10 - b.y) < r) {
-          player.receiveAttack(b.kind === 'pillar' ? 38 : b.kind === 'sign' ? 30 : 28, b.vx > 0 ? 1 : -1, b.x, b.y, true, this, () => {
+          player.receiveAttack(b.kind === 'pillar' ? 38 : b.kind === 'sign' ? 30 : 22, b.vx > 0 ? 1 : -1, b.x, b.y, true, this, () => {
             b.reflected = true;
             const dx = this.corePos!.x - b.x;
             const dy = this.corePos!.y - b.y;
@@ -1652,8 +1488,8 @@ export const SlimeBoss: BossEntity & {
           this.puddles.push({
             x: clamp(b.x, 42, WW() - 42),
             halfW: 20,
-            life: 145,
-            maxLife: 145,
+            life: 85,
+            maxLife: 85,
             phase: Math.random() * 6,
           });
           if (Math.random() < 0.45 && this.miniSlimes.length < 12) {
@@ -1716,16 +1552,25 @@ export const SlimeBoss: BossEntity & {
         }
 
         if (Math.hypot(player.x - m.x, player.y - 10 - (m.y - 7)) < 15) {
-          player.receiveAttack(16, m.vx > 0 ? 1 : -1, m.x, m.y - 6, true, this, () => {
-            m.reflected = true;
-            m.reflectKind = 'parry';
-            const dx = this.corePos!.x - m.x;
-            const dy = this.corePos!.y - m.y;
-            const d = Math.hypot(dx, dy) || 1;
-            m.vx = (dx / d) * 9.4;
-            m.vy = (dy / d) * 9.4;
-            Effects.spawnFloatingText(player.x, player.y - 28, 'SMASH BACK!!', '#ffe055', 22);
-          });
+          player.receiveAttack(
+            12,
+            m.vx > 0 ? 1 : -1,
+            m.x,
+            m.y - 6,
+            true,
+            this,
+            () => {
+              m.reflected = true;
+              m.reflectKind = 'parry';
+              const dx = this.corePos!.x - m.x;
+              const dy = this.corePos!.y - m.y;
+              const d = Math.hypot(dx, dy) || 1;
+              m.vx = (dx / d) * 9.4;
+              m.vy = (dy / d) * 9.4;
+              Effects.spawnFloatingText(player.x, player.y - 28, 'SMASH BACK!!', '#ffe055', 22);
+            },
+            { noKnockback: true }
+          );
           if (!m.reflected) {
             this.miniSlimes.splice(i, 1);
             continue;
@@ -1743,54 +1588,6 @@ export const SlimeBoss: BossEntity & {
         continue;
       }
       if (m.life <= 0 || m.x < 0 || m.x > WW()) this.miniSlimes.splice(i, 1);
-    }
-
-    // 高密度ドット絵・強酸間欠泉の更新
-    for (let i = this.geysers.length - 1; i >= 0; i--) {
-      const g = this.geysers[i];
-      if (!g.crackSpawned) {
-        g.crackSpawned = true;
-        this.spawnGroundCrackAndChunks(g.x, 4, '#44ff88');
-      }
-      if (g.warnTimer > 0) {
-        g.warnTimer -= dt;
-        if (Math.random() < 0.3) {
-          this.acidChunks.push({
-            x: g.x + (Math.random() - 0.5) * 20,
-            y: GY() - 2,
-            vx: (Math.random() - 0.5) * 1.2,
-            vy: -1.4 - Math.random() * 1.4,
-            size: 2,
-            color: '#99ffaa',
-            life: 0,
-            maxLife: 14,
-          });
-        }
-        if (g.warnTimer <= 0) {
-          g.eruptTimer = 24;
-          Sound.bossSlam();
-          Sound.slimeSquish();
-          Effects.addShockwave(g.x, GY(), '#55ff88', 52, 2);
-          this.spawnGroundCrackAndChunks(g.x, 16, '#66ff88');
-        }
-      } else {
-        g.eruptTimer -= dt;
-        if (!g.hitDone && g.eruptTimer >= 8 && Math.abs(player.x - g.x) < 20 && player.y > GY() - 100) {
-          g.hitDone = true;
-          player.receiveAttack(34, player.x < g.x ? -1 : 1, g.x, GY() - 36, false, this);
-        }
-        if (!g.puddleSpawned && g.eruptTimer <= 6) {
-          g.puddleSpawned = true;
-          this.puddles.push({
-            x: g.x,
-            halfW: 19,
-            life: 120,
-            maxLife: 120,
-            phase: Math.random() * 6,
-          });
-        }
-        if (g.eruptTimer <= 0) this.geysers.splice(i, 1);
-      }
     }
 
     // 廃墟壁落下の更新
@@ -1822,7 +1619,7 @@ export const SlimeBoss: BossEntity & {
       const pd = this.puddles[i];
       pd.life -= dt;
       pd.phase += 0.14 * dt;
-      if (Math.abs(player.x - pd.x) < pd.halfW && player.y >= GY() - 4) player.slowTimer = 18;
+      if (Math.abs(player.x - pd.x) < pd.halfW && player.y >= GY() - 4) player.slowTimer = 10;
       if (pd.life <= 0) this.puddles.splice(i, 1);
     }
 
@@ -1892,14 +1689,6 @@ export const SlimeBoss: BossEntity & {
       } else if (pat === 'PRESSURE_BURST') {
         const p = clamp((this.stateTimer ?? 0) / 32, 0, 1);
         BossUtil.drawDangerZone(ctx, this.x, gy, (this.radiusX + 64) * 2, 12, p);
-      } else if (pat === 'ACID_TIDAL_WAVE') {
-        const p = clamp((this.stateTimer ?? 0) / 26, 0, 1);
-        if (p2) {
-          BossUtil.drawDangerZone(ctx, this.x - 165, gy, 260, 10, p);
-          BossUtil.drawDangerZone(ctx, this.x + 165, gy, 260, 10, p);
-        } else {
-          BossUtil.drawDangerZone(ctx, this.x + this.facing * 160, gy, 260, 10, p);
-        }
       } else if (pat === 'BOUND_PRESS') {
         const p = clamp((this.stateTimer ?? 0) / 30, 0, 1);
         BossUtil.drawDangerZone(ctx, this.attackTargetX, gy, (this.radiusX + 30) * 2, 12, p);
@@ -1911,24 +1700,7 @@ export const SlimeBoss: BossEntity & {
       BossUtil.drawDangerZone(ctx, this.attackTargetX, gy, (this.radiusX + 30) * 2, 12, 1);
     }
 
-    // 4. 高密度ドット絵・強酸間欠泉（予兆＆ディザ酸柱）
-    for (const g of this.geysers) {
-      if (g.warnTimer > 0) {
-        const p = 1 - g.warnTimer / g.maxWarn;
-        BossUtil.drawDangerZone(ctx, g.x, gy, 36, 14, p);
-      } else {
-        const idx = Math.floor(g.eruptTimer * 0.45) % geyserSprs!.length;
-        const spr = geyserSprs![idx];
-        const rise = Math.sin(clamp(1 - g.eruptTimer / 24, 0, 1) * Math.PI);
-        const gh = Math.max(16, Math.round(spr.height * (0.35 + rise * 0.85)));
-        ctx.save();
-        ctx.globalAlpha = clamp(g.eruptTimer / 8, 0, 1);
-        ctx.drawImage(spr, 0, 0, spr.width, spr.height, Math.round(g.x - spr.width / 2), Math.round(gy - gh), spr.width, gh);
-        ctx.restore();
-      }
-    }
-
-    // 5. 落下する廃墟壁＆危険エリア
+    // 4. 落下する廃墟壁＆危険エリア
     for (const fw of this.fallingWalls) {
       const p = clamp(fw.timer / 24, 0, 1);
       if (fw.y < gy - 4) BossUtil.drawDangerZone(ctx, fw.x, gy, 88, 12, p);
@@ -1937,17 +1709,7 @@ export const SlimeBoss: BossEntity & {
       }
     }
 
-    // 6. 粘液津波ウェーブ（ドット絵）
-    for (const w of this.tidalWaves) {
-      ctx.save();
-      ctx.translate(Math.round(w.x), gy);
-      ctx.scale(w.dir, 1);
-      const bob = Math.sin(w.life * 0.3) * 2;
-      ctx.drawImage(waveSpr!, -28, Math.round(-36 + bob));
-      ctx.restore();
-    }
-
-    // 7. 第2形態移行時の吸収瓦礫アニメーション
+    // 5. 第2形態移行時の吸収瓦礫アニメーション
     for (const item of this.absorbAnimItems) {
       const s = item.type === 'wall' ? bldWall! : item.type === 'pillar' ? bldPillar! : bldSign!;
       ctx.save();
