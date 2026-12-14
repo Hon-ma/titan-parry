@@ -495,40 +495,57 @@ export class GameEngine {
     const theme = this.boss && this.boss.stageTheme ? this.boss.stageTheme : 'ruins';
     const isUrban = theme === 'urban_ruins';
     const isDesert = theme === 'scorching_desert';
+    const isGrove = theme === 'sacred_grove';
 
     const skyImg = isUrban
       ? PixelArt.urbanSkyCache
       : isDesert
         ? PixelArt.desertSkyCache
-        : PixelArt.skyCache;
+        : isGrove
+          ? PixelArt.groveSkyCache
+          : PixelArt.skyCache;
     const midImg = isUrban
       ? PixelArt.urbanMidCache
       : isDesert
         ? PixelArt.desertMidCache
-        : PixelArt.midCache;
+        : isGrove
+          ? PixelArt.groveMidCache
+          : PixelArt.midCache;
     const floorImg = isUrban
       ? PixelArt.urbanFloorCache
       : isDesert
         ? PixelArt.desertFloorCache
-        : PixelArt.floorCache;
+        : isGrove
+          ? PixelArt.groveFloorCache
+          : PixelArt.floorCache;
 
     ctx.drawImage(skyImg, Math.round(-cx * 0.18), 0);
     ctx.drawImage(midImg, Math.round(-cx * 0.48), 0);
     if (!isUrban && this.boss && this.boss.phase === 2) {
-      ctx.fillStyle = isDesert ? 'rgba(165, 28, 10, 0.24)' : 'rgba(110, 18, 24, 0.22)';
+      ctx.fillStyle = isDesert
+        ? 'rgba(165, 28, 10, 0.24)'
+        : isGrove
+          ? 'rgba(10, 48, 66, 0.26)'
+          : 'rgba(110, 18, 24, 0.22)';
       ctx.fillRect(0, 0, C.PW, C.GROUND_Y);
     }
 
     ctx.save();
     ctx.translate(-cx, 0);
     ctx.drawImage(floorImg, 0, C.GROUND_Y);
-    ctx.fillStyle = isUrban ? '#48b848' : isDesert ? '#ffaa33' : '#4488ff';
+    if (isGrove && this.boss && this.boss.phase === 2) {
+      const pulse = 0.35 + Math.sin(performance.now() * 0.008) * 0.2;
+      ctx.fillStyle = `rgba(72, 235, 255, ${pulse})`;
+      ctx.fillRect(0, C.GROUND_Y + 3, C.WORLD_W, 2);
+    }
+    ctx.fillStyle = isUrban ? '#48b848' : isDesert ? '#ffaa33' : isGrove ? (this.boss?.phase === 2 ? '#55ddff' : '#44ffaa') : '#4488ff';
     ctx.fillRect(0, 0, 3, C.GROUND_Y);
     ctx.fillRect(C.WORLD_W - 3, 0, 3, C.GROUND_Y);
 
     for (const bx of C.BRAZIERS) {
       if (isUrban) this.drawStreetLamp(ctx, bx, C.GROUND_Y);
       else if (isDesert) this.drawDesertObelisk(ctx, bx, C.GROUND_Y);
+      else if (isGrove) this.drawGroveLantern(ctx, bx, C.GROUND_Y);
       else this.drawBrazier(ctx, bx, C.GROUND_Y);
     }
     for (const e of E.embers) {
@@ -547,6 +564,17 @@ export class GameEngine {
               ? `rgba(235, 185, 95, ${e.alpha * 0.75})`
               : `rgba(255, 225, 120, ${e.alpha * 0.9})`;
         ctx.fillRect(Math.round(e.x), Math.round(e.y), isDust ? 2 : 1, 1);
+      } else if (isGrove) {
+        const isAzure = Math.floor(e.x) % 2 === 0;
+        ctx.fillStyle =
+          this.boss && this.boss.phase === 2
+            ? isAzure
+              ? `rgba(90, 220, 255, ${e.alpha * 0.9})`
+              : `rgba(115, 255, 175, ${e.alpha * 0.85})`
+            : isAzure
+              ? `rgba(120, 255, 200, ${e.alpha * 0.85})`
+              : `rgba(195, 255, 145, ${e.alpha * 0.75})`;
+        ctx.fillRect(Math.round(e.x), Math.round(e.y), isAzure ? 2 : 1, 1);
       } else {
         ctx.fillStyle =
           this.boss && this.boss.phase === 2
@@ -662,11 +690,27 @@ export class GameEngine {
     ctx.fillRect(bx - 1, by - 20 - (f % 2), 2, 2);
   }
 
+  private drawGroveLantern(ctx: CanvasRenderingContext2D, bx: number, by: number) {
+    ctx.fillStyle = '#182b2b';
+    ctx.fillRect(bx - 5, by - 14, 10, 14);
+    ctx.fillStyle = '#336954';
+    ctx.fillRect(bx - 4, by - 10, 8, 4);
+    ctx.fillStyle = '#254242';
+    ctx.fillRect(bx - 6, by - 16, 12, 3);
+    const bob = Math.round(Math.sin(performance.now() * 0.006 + bx) * 1.5);
+    const isP2 = this.boss && this.boss.phase === 2;
+    ctx.fillStyle = isP2 ? '#44ddff' : '#44ffaa';
+    ctx.fillRect(bx - 3, by - 25 + bob, 6, 6);
+    ctx.fillStyle = '#eafffa';
+    ctx.fillRect(bx - 1, by - 23 + bob, 2, 2);
+  }
+
   private drawAnchors(ctx: CanvasRenderingContext2D) {
     const best = this.state === 'BATTLE' || this.state === 'PHASE_MOVIE' ? Player.getBestWireTarget(this.boss) : null;
     const theme = this.boss && this.boss.stageTheme ? this.boss.stageTheme : 'ruins';
     const isUrban = theme === 'urban_ruins';
     const isDesert = theme === 'scorching_desert';
+    const isGrove = theme === 'sacred_grove';
     for (const a of Const.ANCHORS) {
       const isBest = best && best.type === 'ANCHOR' && best.x === a.x && best.y === a.y;
       const ax = Math.round(a.x);
@@ -684,6 +728,15 @@ export class GameEngine {
         ctx.fillStyle = isBest ? '#66ffff' : '#c97b32';
         ctx.fillRect(ax - 4, ay - 4, 8, 8);
         ctx.fillStyle = isBest ? '#ffffff' : '#ffdd66';
+        ctx.fillRect(ax - 2, ay - 2, 4, 4);
+      } else if (isGrove) {
+        ctx.fillStyle = '#1e4d33';
+        ctx.fillRect(ax - 1, 0, 2, ay);
+        ctx.fillStyle = '#142a28';
+        ctx.fillRect(ax - 6, ay - 6, 12, 12);
+        ctx.fillStyle = isBest ? '#66ffff' : '#35b887';
+        ctx.fillRect(ax - 4, ay - 4, 8, 8);
+        ctx.fillStyle = isBest ? '#ffffff' : '#9effdf';
         ctx.fillRect(ax - 2, ay - 2, 4, 4);
       } else {
         ctx.fillStyle = '#090b12';

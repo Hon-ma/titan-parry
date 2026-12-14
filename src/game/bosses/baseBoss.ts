@@ -80,17 +80,25 @@ export const BossUtil = {
     ctx.restore();
   },
 
-  drawDangerZone(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, progress: number) {
+  drawDangerZone(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    progress: number,
+    isUnblockable = true
+  ) {
     const p = Math.max(0, Math.min(1, progress));
     const rx = Math.round(x - w / 2);
     const ry = Math.round(y - h);
     ctx.save();
-    ctx.fillStyle = 'rgba(255, 35, 35, 0.22)';
+    ctx.fillStyle = isUnblockable ? 'rgba(255, 35, 35, 0.22)' : 'rgba(255, 224, 85, 0.20)';
     ctx.fillRect(rx, ry, Math.round(w), Math.round(h));
-    ctx.fillStyle = 'rgba(255, 50, 35, 0.52)';
+    ctx.fillStyle = isUnblockable ? 'rgba(255, 50, 35, 0.52)' : 'rgba(255, 224, 85, 0.50)';
     const fillW = Math.round(w * p);
     ctx.fillRect(Math.round(x - fillW / 2), ry, fillW, Math.round(h));
-    ctx.strokeStyle = '#ff3333';
+    ctx.strokeStyle = isUnblockable ? '#ff3333' : '#ffe055';
     ctx.lineWidth = 1;
     ctx.strokeRect(rx, ry, Math.round(w), Math.round(h));
     ctx.restore();

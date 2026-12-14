@@ -537,6 +537,7 @@ interface SandPillar {
   maxActive: number;
   hitDone: boolean;
   scorched: boolean;
+  baseDmg?: number;
 }
 
 interface SandWaveProj {
@@ -648,6 +649,12 @@ export const SandwormBoss: BossEntity & {
   groundFires: GroundFire[];
   hitFlash: number;
   comboCount: number;
+  lungeSubPhase: number;
+  spinPhase: number;
+  spinCenterX: number;
+  spinCenterY: number;
+  spinDir: number;
+  leapStartX: number;
   addPosture(amount: number): void;
   updatePosture(dt: number): void;
   isFatalReady(): boolean;
@@ -658,8 +665,8 @@ export const SandwormBoss: BossEntity & {
   moveSegmentsTo(hx: number, hy: number): void;
   poseHalfEmerged(hx: number, hy: number, holeX: number, headAng: number): void;
   posePullOutDown(hx: number, dir: number, settleFrac: number): void;
-  poseTailWhip(anchorX: number, dir: number, mode: 'WINDUP' | 'SWEEP' | 'HOLD', prog: number, reach: number): void;
-  poseTailSlam(anchorX: number, dir: number, slamX: number, mode: 'WINDUP' | 'SLAM' | 'HOLD', prog: number): void;
+  poseStaggerUpsideDown(hx: number, dir: number, t: number): void;
+  poseHeadPivotTailSlam(pivotX: number, pivotY: number, slamX: number, dir: number, prog: number): void;
   beginBurrowIn(targetX?: number, fromAerial?: boolean): void;
   enterPullOutDown(dur: number, postureGain: number, title: string, knockDir?: number): void;
   triggerRoarWave(player: PlayerInterface | null, applyPush: boolean): void;
@@ -672,7 +679,7 @@ export const SandwormBoss: BossEntity & {
   subName: 'SANDWORM',
   stageTheme: 'scorching_desert',
   phase2Label: '第2形態：外殻崩壊・熱暴走',
-  desc: '砂漠を潜行し、大顎と巨尾で襲いかかる巨大砂漠獣。砂中突進をジャスガで地上へ引きずり出せ！',
+  desc: '砂漠を潜行し、大顎と巨尾で襲いかかる巨大砂漠獣。砂中からの奇襲をジャストパリィで迎え撃て！',
   color: '#eeaa44',
   p2Color: '#ff3322',
 
@@ -729,7 +736,7 @@ export const SandwormBoss: BossEntity & {
   beamHitCooldown: 0,
   vortexActive: false,
   vortexX: 520,
-  vortexRadius: 195,
+  vortexRadius: 500,
   vortexCrunchDone: false,
   breachPhase: 0,
   segments: [],
@@ -745,6 +752,12 @@ export const SandwormBoss: BossEntity & {
   groundFires: [],
   hitFlash: 0,
   comboCount: 0,
+  lungeSubPhase: 0,
+  spinPhase: 0,
+  spinCenterX: 480,
+  spinCenterY: 130,
+  spinDir: 1,
+  leapStartX: 520,
   headPos: { x: 680, y: 176, r: 34 },
   corePos: { x: 680, y: 176, r: 22 },
 
@@ -810,7 +823,9 @@ export const SandwormBoss: BossEntity & {
       this.vx = -this.facing * 2.0;
       const hx = clamp(this.headPos!.x, 80, WW() - 80);
       this.sandHoleX = clamp(hx - this.facing * 75, 50, WW() - 50);
-      this.posePullOutDown(hx, this.facing, 1);
+      this.capturePoseStart(6);
+      this.poseStaggerUpsideDown(hx, this.facing, 0);
+      this.applyPoseBlend(0);
       Sound.bossSlam();
       Effects.triggerHitStop(10, 7);
       Effects.triggerZoom(1.1, 16);
@@ -990,10 +1005,17 @@ export const SandwormBoss: BossEntity & {
     this.beamActive = false;
     this.beamHitCooldown = 0;
     this.vortexActive = false;
+    this.vortexRadius = 500;
     this.vortexCrunchDone = false;
     this.breachPhase = 0;
     this.hitFlash = 0;
     this.comboCount = 0;
+    this.lungeSubPhase = 0;
+    this.spinPhase = 0;
+    this.spinCenterX = 480;
+    this.spinCenterY = 130;
+    this.spinDir = 1;
+    this.leapStartX = 520;
     this.boulders = [];
     this.pillars = [];
     this.sandWaves = [];
@@ -1211,129 +1233,94 @@ export const SandwormBoss: BossEntity & {
     this.angle = this.segments[0].ang;
   },
 
-  // 本物の尾を使った薙ぎ払い骨格ソルバ（WINDUP(1) === SWEEP(0), SWEEP(1) === HOLD(0) の連続保証）
-  poseTailWhip(anchorX, dir, mode, prog, reach) {
+  // 体幹破壊スタン用：上下ひっくり返った巨大生物のゆったりとしたのたうち姿勢
+  poseStaggerUpsideDown(hx, dir, t) {
     const gy = GY();
-    const p = clamp(prog, 0, 1);
     const n = this.segments.length;
+    const heave1 = Math.sin(t * 0.12);
+    const heave2 = Math.sin(t * 0.095 - 1.35);
+    const tailAnchorX = clamp(hx - dir * 182, 34, WW() - 34);
+    const headY = gy - 22 + heave1 * 5.5;
 
-    // 頭〜胸胴 (0..4) は現在位置で低く踏ん張って固定
-    for (let i = 0; i <= 4; i++) {
-      this.segments[i].x = clamp(anchorX - dir * i * 15, 36, WW() - 36);
-      this.segments[i].y = gy - 24 + i * 4.5;
+    for (let i = 0; i < n; i++) {
+      const u = i / (n - 1);
+      const sx = lerp(hx, tailAnchorX, u);
+      const wave = Math.sin(t * 0.11 - i * 0.32);
+      const bellyArch = i <= 6 ? Math.sin((i / 6) * Math.PI) * (7 + heave1 * 3) : 0;
+      const tailLift = i >= 10 ? Math.max(0, heave2) * ((i - 9) / 5) * 9 : 0;
+      const sy = gy - 14 - bellyArch - tailLift + wave * 1.8;
+      this.segments[i].x = sx;
+      this.segments[i].y = Math.min(gy - 8, sy);
     }
-    this.segments[0].ang = dir < 0 ? Math.PI : 0;
-
-    const pivotX = this.segments[4].x;
-    const pivotY = this.segments[4].y;
-    const coiledTipX = clamp(pivotX - dir * 132, 24, WW() - 24);
-    const coiledTipY = gy - 84;
-    const coiledCtrlX = clamp(pivotX - dir * 90, 24, WW() - 24);
-    const coiledCtrlY = gy - 18;
-    const endX = clamp(anchorX + dir * reach, 34, WW() - 34);
-    const endY = gy - 13;
-    const endCtrlX = clamp(anchorX + dir * (reach * 0.42), 28, WW() - 28);
-    const endCtrlY = gy - 26;
-
-    let ctrlX = coiledCtrlX;
-    let ctrlY = coiledCtrlY;
-    let tipX = coiledTipX;
-    let tipY = coiledTipY;
-
-    if (mode === 'WINDUP') {
-      const ep = easeOut(p);
-      tipX = lerp(pivotX - dir * 24, coiledTipX, ep);
-      tipY = lerp(gy - 12, coiledTipY, ep);
-      ctrlX = lerp(pivotX - dir * 20, coiledCtrlX, ep);
-      ctrlY = lerp(gy - 16, coiledCtrlY, ep);
-    } else if (mode === 'SWEEP') {
-      // 前半で振り切り、ジャンプ飛び越し可能な低軌道 (gy-13..-26) を描く
-      const ep = p < 0.78 ? Math.pow(p / 0.78, 1.45) : 1;
-      tipX = lerp(coiledTipX, endX, ep);
-      tipY = lerp(coiledTipY, endY, ep) - Math.sin(ep * Math.PI) * 14;
-      ctrlX = lerp(coiledCtrlX, endCtrlX, ep);
-      ctrlY = lerp(coiledCtrlY, endCtrlY, ep) - Math.sin(ep * Math.PI) * 10;
-    } else {
-      // HOLD / RECOVER: 尾先が砂上にしばらく残ってから滑らかに潜り戻る
-      const retract = clamp(p, 0, 1);
-      tipX = lerp(endX, pivotX - dir * 28, retract);
-      tipY = lerp(endY, gy + 28, retract);
-      ctrlX = lerp(endCtrlX, pivotX - dir * 18, retract);
-      ctrlY = lerp(endCtrlY, gy + 14, retract);
-    }
-
-    for (let i = 5; i < n; i++) {
-      const u = (i - 4) / (n - 5);
-      const inv = 1 - u;
-      this.segments[i].x = clamp(inv * inv * pivotX + 2 * inv * u * ctrlX + u * u * tipX, 16, WW() - 16);
-      this.segments[i].y = inv * inv * pivotY + 2 * inv * u * ctrlY + u * u * tipY;
-    }
+    this.segments[0].x = hx;
+    this.segments[0].y = headY;
+    this.segments[0].ang = (dir < 0 ? Math.PI : 0) + heave1 * 0.11;
     for (let i = 1; i < n; i++) {
       const prev = this.segments[i - 1];
       const cur = this.segments[i];
       cur.ang = Math.atan2(prev.y - cur.y, prev.x - cur.x);
     }
-    this.x = this.segments[0].x;
-    this.y = this.segments[0].y;
+    this.x = hx;
+    this.y = headY;
     this.angle = this.segments[0].ang;
   },
 
-  // 頭上アーチから地面を砕く巨尾叩きつけ骨格ソルバ（WINDUP(1) === SLAM(0), SLAM(1) === HOLD(0)）
-  poseTailSlam(anchorX, dir, slamX, mode, prog) {
+  // 跳躍頂点から頭を支点に尻尾を頭上から大きく回し、プレイヤー側へU字状に巨尾を叩きつけるソルバ
+  poseHeadPivotTailSlam(pivotX, pivotY, slamX, dir, prog) {
     const gy = GY();
     const p = clamp(prog, 0, 1);
     const n = this.segments.length;
 
-    for (let i = 0; i <= 4; i++) {
-      this.segments[i].x = clamp(anchorX - dir * i * 13, 36, WW() - 36);
-      this.segments[i].y = gy - 26 + i * 4;
-    }
-    this.segments[0].ang = dir < 0 ? Math.PI : 0;
+    const landHeadX = clamp(slamX - dir * 118, 44, WW() - 44);
+    const targetHX = clamp(landHeadX + dir * 14, 40, WW() - 40);
+    const hx = clamp(lerp(pivotX, targetHX, easeOut(p)) + dir * Math.sin(p * Math.PI) * 18, 36, WW() - 36);
+    const hy = Math.min(gy - 28, lerp(pivotY, gy - 68, Math.pow(p, 1.35)) + Math.sin(p * Math.PI) * 10);
 
-    const pivotX = this.segments[4].x;
-    const pivotY = this.segments[4].y;
-    const apexTipX = lerp(anchorX, slamX, 0.56);
-    const apexTipY = gy - 148;
-    const apexCtrlX = anchorX - dir * 18;
-    const apexCtrlY = gy - 120;
-    const hitCtrlX = lerp(anchorX, slamX, 0.45);
-    const hitCtrlY = gy - 78;
+    const uBlend = clamp((p - 0.56) / 0.44, 0, 1);
+    const easeU = uBlend * uBlend * (3 - 2 * uBlend);
 
-    let ctrlX = apexCtrlX;
-    let ctrlY = apexCtrlY;
-    let tipX = apexTipX;
-    let tipY = apexTipY;
+    this.segments[0].x = hx;
+    this.segments[0].y = hy;
 
-    if (mode === 'WINDUP') {
-      const ep = easeOut(p);
-      tipX = lerp(pivotX - dir * 24, apexTipX, ep);
-      tipY = lerp(gy - 10, apexTipY, ep);
-      ctrlX = lerp(pivotX - dir * 30, apexCtrlX, ep);
-      ctrlY = lerp(gy - 18, apexCtrlY, ep);
-    } else if (mode === 'SLAM') {
-      const ep = Math.min(1, p * p);
-      tipX = lerp(apexTipX, slamX, ep);
-      tipY = lerp(apexTipY, gy - 10, ep);
-      ctrlX = lerp(apexCtrlX, hitCtrlX, ep);
-      ctrlY = lerp(apexCtrlY, hitCtrlY, ep);
-    } else {
-      const retract = clamp(p, 0, 1);
-      tipX = lerp(slamX, pivotX - dir * 24, retract);
-      tipY = lerp(gy - 10, gy + 26, retract);
-      ctrlX = lerp(hitCtrlX, pivotX - dir * 14, retract);
-      ctrlY = lerp(hitCtrlY, gy + 12, retract);
-    }
+    for (let i = 1; i < n; i++) {
+      const u = i / (n - 1);
+      const lag = u * 0.14;
+      const segP = clamp((p - lag) / (1 - lag), 0, 1);
+      const alpha = lerp(Math.PI * 1.36, -0.06 * Math.PI, Math.pow(segP, 0.92));
+      const rad = i * 13.8;
+      const archLift = Math.sin(segP * Math.PI) * Math.sin(u * Math.PI);
+      const rawX = hx + dir * Math.cos(alpha) * rad;
+      const rawY = hy - Math.sin(alpha) * rad - archLift * 24;
 
-    for (let i = 5; i < n; i++) {
-      const u = (i - 4) / (n - 5);
-      const inv = 1 - u;
-      this.segments[i].x = clamp(inv * inv * pivotX + 2 * inv * u * ctrlX + u * u * tipX, 16, WW() - 16);
-      this.segments[i].y = inv * inv * pivotY + 2 * inv * u * ctrlY + u * u * tipY;
+      let ux: number;
+      let uy: number;
+      if (i === 1) {
+        ux = landHeadX;
+        uy = gy - 50;
+      } else if (i === 2) {
+        ux = landHeadX - dir * 6;
+        uy = gy - 32;
+      } else if (i === 3) {
+        ux = landHeadX;
+        uy = gy - 17;
+      } else if (i === 4) {
+        ux = landHeadX + dir * 16;
+        uy = gy - 12;
+      } else {
+        ux = landHeadX + dir * (32 + (i - 5) * 16);
+        uy = gy - 11;
+      }
+
+      this.segments[i].x = clamp(lerp(rawX, ux, easeU), 20, WW() - 20);
+      this.segments[i].y = Math.min(gy - 10, Math.max(18, lerp(rawY, uy, easeU)));
     }
     for (let i = 1; i < n; i++) {
       const prev = this.segments[i - 1];
       const cur = this.segments[i];
       cur.ang = Math.atan2(prev.y - cur.y, prev.x - cur.x);
+    }
+    if (n > 1) {
+      this.segments[0].ang = this.segments[1].ang;
     }
     this.x = this.segments[0].x;
     this.y = this.segments[0].y;
@@ -1400,7 +1387,12 @@ export const SandwormBoss: BossEntity & {
         (this.state === 'WINDUP' &&
           (this.currentPattern === 'DORSAL_SURF_CHARGE' ||
             this.currentPattern === 'BREACH_ARCH_LEAP' ||
-            this.currentPattern === 'FANG_LUNGE_COMBO'));
+            this.currentPattern === 'LOW_BREACH_BITE' ||
+            this.currentPattern === 'TAIL_OVERHEAD_SLAM')) ||
+        (this.state === 'ATTACK' &&
+          this.currentPattern === 'BLAZING_BREACH_FRENZY' &&
+          this.breachPhase === 2 &&
+          (this.stateTimer ?? 0) < 14);
       if (!finExposed) return [];
       return [
         {
@@ -1558,36 +1550,24 @@ export const SandwormBoss: BossEntity & {
       this.currentPattern === 'BREACH_ARCH_LEAP';
 
     if (wasSubterraneanPullout) {
-      // ジャスガ引きずり出し：砂中・飛び出し突進を弾いて地上へ叩き伏せる！
+      // ジャストパリィ：弾き返して地上へ叩き伏せる！
       const p2 = this.phase === 2;
-      this.enterPullOutDown(p2 ? 40 : 48, 38, 'PARRY!! 砂中から引きずり出した！', knockDir);
+      this.enterPullOutDown(p2 ? 40 : 48, 38, 'JUST PARRY!!', knockDir);
       return;
     }
 
     this.addPosture(28);
     if (this.state !== 'STAGGER') {
-      const p2 = this.phase === 2;
-      this.comboCount = Math.max(0, this.comboCount - 1);
-      if (this.comboCount > 0 && this.currentPattern === 'FANG_LUNGE_COMBO') {
-        this.capturePoseStart(12);
-        this.hitPlayerThisAttack = false;
-        this.biteSnapDone = false;
-        this.lungeBaseX = clamp(this.headPos!.x, 75, WW() - 75);
-        this.state = 'WINDUP';
-        this.stateTimer = 0;
-        this.windupDur = p2 ? 20 : 16;
-        this.targetJawOpen = 0.94;
-        Effects.spawnFloatingText(this.headPos!.x, this.headPos!.y - 26, 'PARRY!! 体幹削り！', '#ffe055', 22);
-      } else {
-        this.capturePoseStart(16);
-        this.state = 'RECOVER';
-        this.stateTimer = 0;
-        this.recoverDur = this.currentPattern === 'TAIL_WHIP_SWEEP' ? 18 : 14;
-        this.vx = knockDir * 2.5;
-        this.mouthMode = 'OPEN';
-        this.targetJawOpen = 0.55;
-        Effects.spawnFloatingText(this.headPos!.x, this.headPos!.y - 26, 'PARRY!! 体幹削り！', '#ffe055', 22);
-      }
+      this.capturePoseStart(14);
+      this.isParryable = false;
+      this.isUnblockable = false;
+      this.state = 'RECOVER';
+      this.stateTimer = 0;
+      this.recoverDur = 14;
+      this.vx = knockDir * 2.5;
+      this.mouthMode = 'OPEN';
+      this.targetJawOpen = 0.55;
+      Effects.spawnFloatingText(this.headPos!.x, this.headPos!.y - 26, 'JUST PARRY!!', '#ffe055', 22);
     }
   },
 
@@ -1598,6 +1578,7 @@ export const SandwormBoss: BossEntity & {
     this.vortexActive = false;
     this.vortexCrunchDone = false;
     this.breachPhase = 0;
+    this.lungeSubPhase = 0;
     this.tailSlamDone = false;
     this.tailPhase = 0;
     this.roarPushDone = false;
@@ -1609,13 +1590,13 @@ export const SandwormBoss: BossEntity & {
 
     if (this.stance === 'SURFACE') {
       if (dist < 220) {
-        pool = ['FANG_LUNGE_COMBO', 'TAIL_WHIP_SWEEP', 'TAIL_OVERHEAD_SLAM', 'SAND_PILLAR_ERUPTION', 'BOULDER_SPIT'];
+        pool = ['LOW_BREACH_BITE', 'TAIL_OVERHEAD_SLAM', 'SAND_PILLAR_ERUPTION', 'BOULDER_SPIT'];
       } else {
         pool = ['SOLAR_BEAM', 'BOULDER_SPIT', 'TAIL_OVERHEAD_SLAM', 'SAND_PILLAR_ERUPTION'];
       }
       if (p2) pool.push('SOLAR_BEAM', 'BEAST_ROAR');
     } else {
-      pool = ['DORSAL_SURF_CHARGE', 'BREACH_ARCH_LEAP', 'SAND_GEYSER_AMBUSH', 'FANG_LUNGE_COMBO'];
+      pool = ['DORSAL_SURF_CHARGE', 'BREACH_ARCH_LEAP', 'SAND_GEYSER_AMBUSH', 'LOW_BREACH_BITE', 'TAIL_OVERHEAD_SLAM'];
       if (p2) pool.push('QUICKSAND_VORTEX', 'BLAZING_BREACH_FRENZY', 'DORSAL_SURF_CHARGE');
     }
 
@@ -1629,11 +1610,10 @@ export const SandwormBoss: BossEntity & {
 
     const dir = player.x < this.getFocusX(player.x) ? -1 : 1;
     this.facing = dir;
-    this.comboCount = pick === 'FANG_LUNGE_COMBO' ? 2 : pick === 'BREACH_ARCH_LEAP' && p2 ? 2 : 1;
+    this.comboCount = pick === 'BREACH_ARCH_LEAP' && p2 ? 2 : 1;
 
     this.isUnblockable =
       pick === 'SOLAR_BEAM' ||
-      pick === 'TAIL_OVERHEAD_SLAM' ||
       pick === 'SAND_GEYSER_AMBUSH' ||
       pick === 'SAND_PILLAR_ERUPTION' ||
       pick === 'QUICKSAND_VORTEX' ||
@@ -1650,7 +1630,7 @@ export const SandwormBoss: BossEntity & {
       const blendF =
         pick === 'SOLAR_BEAM'
           ? 18
-          : pick === 'TAIL_WHIP_SWEEP' || pick === 'TAIL_OVERHEAD_SLAM'
+          : pick === 'TAIL_OVERHEAD_SLAM'
             ? 16
             : 14;
       this.capturePoseStart(blendF);
@@ -1679,7 +1659,7 @@ export const SandwormBoss: BossEntity & {
       this.facing = goRight ? 1 : -1;
       this.burrowTargetX = this.surfStartX;
     } else if (pick === 'BREACH_ARCH_LEAP') {
-      this.windupDur = 30;
+      this.windupDur = p2 ? 48 : 36;
       this.mouthMode = 'OPEN';
       this.targetJawOpen = 0.85;
       this.burrowTargetX = clamp(player.x + (this.burrowX < player.x ? -185 : 185), 60, WW() - 60);
@@ -1687,30 +1667,43 @@ export const SandwormBoss: BossEntity & {
       this.windupDur = 42;
       this.warnX = clamp(player.x, 54, WW() - 54);
       this.targetJawOpen = 0.92;
-    } else if (pick === 'FANG_LUNGE_COMBO') {
-      this.windupDur = this.stance === 'SUBTERRANEAN' ? 32 : p2 ? 38 : 32;
-      this.mouthMode = 'OPEN';
-      this.targetJawOpen = 0.96;
-      this.lungeBaseX = clamp(this.headPos!.x, 75, WW() - 75);
-      this.burrowTargetX = clamp(player.x + (player.x < WW() * 0.5 ? 84 : -84), 68, WW() - 68);
+    } else if (pick === 'LOW_BREACH_BITE') {
+      this.mouthMode = 'CLOSED';
+      this.targetJawOpen = 0.16;
+      const curX = this.getFocusX(player.x);
+      const awaySide = curX <= player.x ? -1 : 1;
+      const rawTarget = player.x + awaySide * 350;
+      this.burrowTargetX =
+        rawTarget >= 56 && rawTarget <= WW() - 56 ? rawTarget : clamp(player.x - awaySide * 350, 56, WW() - 56);
+      if (this.underground) {
+        this.lungeSubPhase = 1;
+        this.windupDur = 26;
+        this.lungeBaseX = clamp(this.burrowX, 50, WW() - 50);
+        this.poseHalfEmerged(this.lungeBaseX, GY() - 18, this.lungeBaseX - dir * 12, dir < 0 ? Math.PI : 0);
+        this.capturePoseStart(5);
+      } else {
+        this.lungeSubPhase = 0;
+        this.windupDur = 10;
+      }
     } else if (pick === 'BOULDER_SPIT') {
       this.windupDur = p2 ? 40 : 34;
       this.mouthMode = 'OPEN';
       this.targetJawOpen = 0.88;
       this.lungeBaseX = clamp(this.headPos!.x, 75, WW() - 75);
-    } else if (pick === 'TAIL_WHIP_SWEEP') {
-      this.windupDur = p2 ? 48 : 40;
-      this.mouthMode = 'CLOSED';
-      this.targetJawOpen = 0.12;
-      this.tailAnchorX = clamp(this.headPos!.x, 88, WW() - 88);
     } else if (pick === 'TAIL_OVERHEAD_SLAM') {
-      this.windupDur = p2 ? 54 : 46;
+      this.spinPhase = this.underground ? 1 : 0;
+      this.windupDur = this.spinPhase === 0 ? 10 : 24;
       this.mouthMode = 'CLOSED';
       this.targetJawOpen = 0.2;
-      this.tailAnchorX = clamp(this.headPos!.x, 86, WW() - 86);
-      const maxReach = 210;
-      const idealSlam = clamp(player.x, this.tailAnchorX - maxReach, this.tailAnchorX + maxReach);
-      this.tailSlamX = clamp(idealSlam, 46, WW() - 46);
+      const curX = this.getFocusX(player.x);
+      const side = curX <= player.x ? -1 : 1;
+      const candStart = player.x + side * 135;
+      this.leapStartX = candStart < 68 || candStart > WW() - 68 ? clamp(player.x - side * 135, 68, WW() - 68) : candStart;
+      this.spinDir = player.x >= this.leapStartX ? 1 : -1;
+      this.facing = this.spinDir;
+      this.tailSlamX = clamp(player.x, 108, WW() - 108);
+      this.spinCenterX = clamp(this.leapStartX + this.spinDir * 24, 96, WW() - 96);
+      this.spinCenterY = GY() - 122;
     } else if (pick === 'SAND_PILLAR_ERUPTION') {
       this.windupDur = p2 ? 40 : 34;
       this.mouthMode = 'CLOSED';
@@ -1719,7 +1712,7 @@ export const SandwormBoss: BossEntity & {
     } else if (pick === 'QUICKSAND_VORTEX') {
       this.windupDur = 34;
       this.vortexX = clamp(this.underground ? this.burrowX : this.headPos!.x, 150, WW() - 150);
-      this.vortexRadius = 195;
+      this.vortexRadius = 500;
       this.mouthMode = 'OPEN';
       this.targetJawOpen = 0.95;
     } else if (pick === 'BLAZING_BREACH_FRENZY') {
@@ -1795,7 +1788,7 @@ export const SandwormBoss: BossEntity & {
       }
       if (!b.reflected) {
         if (Math.hypot(player.x - b.x, player.y - 10 - b.y) < 15) {
-          player.receiveAttack(Math.round(28 * dmgMult), b.vx >= 0 ? 1 : -1, b.x, b.y, true, this, () => {
+          player.receiveAttack(Math.round(20 * dmgMult), b.vx >= 0 ? 1 : -1, b.x, b.y, true, this, () => {
             b.reflected = true;
             const dx = this.headPos!.x - b.x;
             const dy = this.headPos!.y - b.y;
@@ -1842,7 +1835,7 @@ export const SandwormBoss: BossEntity & {
         pl.activeTimer -= dt;
         if (!pl.hitDone && pl.activeTimer > pl.maxActive * 0.25 && Math.abs(player.x - pl.x) < 22 && player.y > gy - 122) {
           pl.hitDone = true;
-          player.receiveAttack(Math.round(34 * dmgMult), player.x < pl.x ? -1 : 1, pl.x, gy - 40, false, this);
+          player.receiveAttack(Math.round((pl.baseDmg ?? 25) * dmgMult), player.x < pl.x ? -1 : 1, pl.x, gy - 40, false, this);
         }
         if (pl.activeTimer <= 0) {
           this.pillars.splice(i, 1);
@@ -2034,15 +2027,50 @@ export const SandwormBoss: BossEntity & {
       }
     } else if (this.state === 'STAGGER') {
       this.mouthMode = 'OPEN';
-      this.targetJawOpen = 1.0;
+      this.targetJawOpen = 0.88 + Math.sin(t * 0.14) * 0.12;
       const hx = clamp(this.headPos!.x + this.vx * dt, 82, WW() - 82);
-      this.posePullOutDown(hx, this.facing, 1);
+      this.poseStaggerUpsideDown(hx, this.facing, t);
+      this.applyPoseBlend(t);
       this.vx *= 0.85;
       if (t > (p2 ? 74 : 88)) {
+        this.capturePoseStart(14);
         this.mouthMode = 'CLOSED';
         this.targetJawOpen = p2 ? 0.22 : 0.1;
         this.state = 'IDLE';
         this.stateTimer = 0;
+      }
+    } else if (this.state === 'RESURFACE') {
+      this.underground = true;
+      this.surfMode = false;
+      this.mouthMode = 'CLOSED';
+      this.targetJawOpen = 0.16;
+      const side = this.burrowX <= player.x ? -1 : 1;
+      const emergeTarget = clamp(player.x + side * 115, 78, WW() - 78);
+      this.burrowX = lerp(this.burrowX, emergeTarget, 0.16 * dt);
+      this.facing = player.x >= this.burrowX ? 1 : -1;
+      for (const s of this.segments) {
+        s.x = this.burrowX;
+        s.y = gy + 66;
+      }
+      if (Math.random() < 0.75) {
+        Effects.spawnParticles(this.burrowX + (Math.random() - 0.5) * 28, gy - 2, p2 ? '#ff6622' : '#f2b552', 3, 2.6, 2);
+      }
+      if (t >= 14) {
+        this.underground = false;
+        const hx = clamp(this.burrowX, 78, WW() - 78);
+        this.facing = player.x < hx ? -1 : 1;
+        this.sandHoleX = clamp(hx - this.facing * 48, 50, WW() - 50);
+        for (let i = 0; i < this.segments.length; i++) {
+          this.segments[i].x = this.sandHoleX - this.facing * i * 4;
+          this.segments[i].y = gy + 10 + i * 8;
+        }
+        this.capturePoseStart(10);
+        this.poseHalfEmerged(hx, gy - 58, this.sandHoleX, this.facing < 0 ? Math.PI : 0);
+        this.applyPoseBlend(0);
+        this.spawnGroundImpact(hx, 14);
+        Sound.bossStep();
+        this.state = 'IDLE';
+        this.stateTimer = 4;
       }
     } else if (this.state === 'WINDUP') {
       const pat = this.currentPattern;
@@ -2111,7 +2139,9 @@ export const SandwormBoss: BossEntity & {
         }
       } else if (pat === 'BREACH_ARCH_LEAP') {
         this.underground = true;
-        this.burrowX = lerp(this.burrowX, this.burrowTargetX, 0.16 * dt);
+        if (t < this.windupDur * 0.55) {
+          this.burrowX = lerp(this.burrowX, this.burrowTargetX, 0.24 * dt);
+        }
         this.facing = player.x >= this.burrowX ? 1 : -1;
         this.warnX = this.burrowX;
         for (const s of this.segments) {
@@ -2170,56 +2200,95 @@ export const SandwormBoss: BossEntity & {
           Effects.addShockwave(this.warnX, gy, '#ff4422', 110, 3);
           this.spawnGroundImpact(this.warnX, 18, '#ff4422');
         }
-      } else if (pat === 'FANG_LUNGE_COMBO') {
-        this.targetJawOpen = 0.96;
-        if (this.stance === 'SUBTERRANEAN' && this.underground) {
-          if (t < this.windupDur * 0.52) {
-            this.burrowX = lerp(this.burrowX, this.burrowTargetX, 0.18 * dt);
-            this.facing = player.x >= this.burrowX ? 1 : -1;
-            for (const s of this.segments) {
-              s.x = this.burrowX;
-              s.y = gy + 64;
-            }
-            if (Math.random() < 0.7) {
-              Effects.spawnParticles(this.burrowX + (Math.random() - 0.5) * 26, gy - 2, p2 ? '#ff6622' : '#f2b552', 3, 2.4, 2);
-            }
-          } else {
-            this.underground = false;
-            this.facing = player.x < this.burrowX ? -1 : 1;
-            this.lungeBaseX = clamp(this.burrowX, 75, WW() - 75);
-            this.sandHoleX = clamp(this.burrowX - this.facing * 40, 45, WW() - 45);
-            this.poseHalfEmerged(this.burrowX, gy - 40, this.sandHoleX, this.facing < 0 ? Math.PI : 0);
+      } else if (pat === 'LOW_BREACH_BITE') {
+        if (this.lungeSubPhase === 0) {
+          // 地上発動時は頭から素早く砂中へ潜る
+          this.underground = false;
+          this.mouthMode = 'CLOSED';
+          this.targetJawOpen = 0.08;
+          const hx = clamp(this.headPos!.x + this.facing * 2.0 * dt, 48, WW() - 48);
+          const hy = lerp(this.headPos!.y, gy + 18, 0.34 * dt);
+          this.moveSegmentsTo(hx, hy);
+          this.segments[0].ang = this.facing < 0 ? Math.PI * 0.68 : Math.PI * 0.32;
+          if (Math.random() < 0.8) {
+            Effects.spawnParticles(hx + (Math.random() - 0.5) * 24, gy - 2, p2 ? '#ff6622' : '#f2b552', 3, 2.8, 2);
+          }
+          if (hy >= gy + 10 || t >= this.windupDur) {
+            this.lungeSubPhase = 1;
+            this.stateTimer = 0;
+            this.windupDur = 26;
+            this.burrowX = clamp(hx, 50, WW() - 50);
+            this.lungeBaseX = this.burrowX;
+            this.spawnGroundImpact(this.burrowX, 10);
+            const lookDir = player.x < this.burrowX ? -1 : 1;
+            this.facing = lookDir;
+            this.poseHalfEmerged(this.burrowX, gy - 18, this.burrowX - lookDir * 12, lookDir < 0 ? Math.PI : 0);
+            this.capturePoseStart(5);
+          }
+        } else if (this.lungeSubPhase === 1) {
+          // 砂中から少し頭を出してこちらを覗き見ながら後ろへ下がって距離を取る
+          this.underground = false;
+          this.mouthMode = 'CLOSED';
+          this.targetJawOpen = 0.2;
+          const prog = clamp(t / Math.max(1, this.windupDur), 0, 1);
+          const hx = clamp(lerp(this.lungeBaseX, this.burrowTargetX, easeOut(prog)), 48, WW() - 48);
+          const hy = gy - 18 + Math.sin(t * 0.38) * 2;
+          const lookDir = player.x < hx ? -1 : 1;
+          this.facing = lookDir;
+          const rawLook = Math.atan2(player.y - 16 - hy, player.x - hx);
+          const headAng =
+            lookDir < 0
+              ? clamp(rawLook < 0 ? rawLook + Math.PI * 2 : rawLook, Math.PI - 0.32, Math.PI + 0.32)
+              : clamp(rawLook, -0.32, 0.32);
+          this.poseHalfEmerged(hx, hy, clamp(hx - lookDir * 12, 36, WW() - 36), headAng);
+          this.applyPoseBlend(t);
+          if (Math.random() < 0.72) {
+            Effects.spawnParticles(hx + (Math.random() - 0.5) * 24, gy - 2, p2 ? '#ff6622' : '#f2b552', 2, 2.2, 2);
+          }
+          if (t >= this.windupDur) {
+            this.lungeSubPhase = 2;
+            this.stateTimer = 0;
+            this.windupDur = 12;
+            this.underground = true;
+            this.burrowX = clamp(hx, 50, WW() - 50);
             this.spawnGroundImpact(this.burrowX, 12);
+            Sound.bossStep();
           }
         } else {
-          // 地上版：現在位置を起点に首を高く後傾させて大きくS字の溜め（砂煙＆牙閃光）
-          this.underground = false;
+          // 距離を取ったら一瞬だけ潜り、黄色予兆を出してすぐ低空飛びかかり！
+          this.underground = true;
           this.mouthMode = 'OPEN';
-          const dir = player.x < this.lungeBaseX ? -1 : 1;
-          this.facing = dir;
-          const prog = clamp(t / Math.max(1, this.windupDur), 0, 1);
-          const coil = easeOut(prog);
-          const hx = clamp(this.lungeBaseX - dir * (30 * coil), 58, WW() - 58);
-          const hy = gy - lerp(56, 76, coil);
-          const rearTilt = dir < 0 ? Math.PI + 0.22 * coil : -0.22 * coil;
-          this.sandHoleX = lerp(this.sandHoleX, clamp(this.lungeBaseX - dir * 68, 45, WW() - 45), 0.14 * dt);
-          this.poseHalfEmerged(hx, hy, this.sandHoleX, rearTilt);
-          this.applyPoseBlend(t);
-          if (Math.random() < 0.48) {
-            Effects.spawnParticles(this.sandHoleX + (Math.random() - 0.5) * 26, gy - 3, p2 ? '#ff7733' : '#e6a84c', 1, 2.2, 2);
+          this.targetJawOpen = 0.94;
+          this.facing = player.x >= this.burrowX ? 1 : -1;
+          for (const s of this.segments) {
+            s.x = this.burrowX;
+            s.y = gy + 64;
           }
-          if (prog > 0.58 && Math.random() < 0.55) {
-            Effects.spawnParticles(this.corePos!.x + dir * 12, this.corePos!.y, '#ffe688', 2, 2.0, 1.4, 0);
+          if (Math.random() < 0.84) {
+            Effects.spawnParticles(this.burrowX + (Math.random() - 0.5) * 30, gy - 2, p2 ? '#ff6622' : '#f2b552', 3, 2.8, 2);
           }
-        }
-        if (t >= this.windupDur) {
-          this.underground = false;
-          this.state = 'ATTACK';
-          this.stateTimer = 0;
-          this.biteSnapDone = false;
-          this.vx = this.facing * (p2 ? 8.2 : 6.4);
-          Sound.swordSwing();
-          this.spawnGroundImpact(this.sandHoleX, 10);
+          if (t >= this.windupDur) {
+            this.underground = false;
+            this.state = 'ATTACK';
+            this.stateTimer = 0;
+            this.hitPlayerThisAttack = false;
+            this.biteSnapDone = false;
+            this.tailSlamDone = false;
+            this.mouthMode = 'OPEN';
+            this.targetJawOpen = 0.94;
+            const dir = player.x < this.burrowX ? -1 : 1;
+            this.facing = dir;
+            const landTargetX = clamp(player.x + dir * 48, 48, WW() - 48);
+            const flightDist = Math.max(130, Math.abs(landTargetX - this.burrowX));
+            for (let i = 0; i < this.segments.length; i++) {
+              this.segments[i].x = this.burrowX - dir * i * 7;
+              this.segments[i].y = gy + 4 + i * 7;
+            }
+            this.vx = dir * clamp(flightDist / 30.2, 6.5, 14.5);
+            this.vy = -4.9;
+            Sound.swordSwing();
+            this.spawnGroundImpact(this.burrowX, 15);
+          }
         }
       } else if (pat === 'BOULDER_SPIT') {
         this.mouthMode = 'OPEN';
@@ -2256,34 +2325,58 @@ export const SandwormBoss: BossEntity & {
             });
           }
         }
-      } else if (pat === 'TAIL_WHIP_SWEEP') {
-        this.mouthMode = 'CLOSED';
-        this.targetJawOpen = 0.12;
-        const prog = t / Math.max(1, this.windupDur);
-        const reach = 215;
-        this.poseTailWhip(this.tailAnchorX, this.facing, 'WINDUP', prog, reach);
-        this.applyPoseBlend(t);
-        if (t >= this.windupDur) {
-          this.state = 'ATTACK';
-          this.stateTimer = 0;
-          this.tailPhase = 0;
-          Sound.swordSwing();
-        }
       } else if (pat === 'TAIL_OVERHEAD_SLAM') {
         this.mouthMode = 'CLOSED';
         this.targetJawOpen = 0.2;
-        const prog = t / Math.max(1, this.windupDur);
-        if (prog < 0.4) {
-          const ideal = clamp(player.x, this.tailAnchorX - 210, this.tailAnchorX + 210);
-          this.tailSlamX = lerp(this.tailSlamX, clamp(ideal, 46, WW() - 46), 0.14 * dt);
-        }
-        this.poseTailSlam(this.tailAnchorX, this.facing, this.tailSlamX, 'WINDUP', prog);
-        this.applyPoseBlend(t);
-        if (t >= this.windupDur) {
-          this.state = 'ATTACK';
-          this.stateTimer = 0;
-          this.tailSlamDone = false;
-          Sound.swordSwing();
+        if (this.spinPhase === 0) {
+          this.underground = false;
+          const hx = clamp(this.headPos!.x + this.facing * 2.0 * dt, 48, WW() - 48);
+          const hy = lerp(this.headPos!.y, gy + 18, 0.34 * dt);
+          this.moveSegmentsTo(hx, hy);
+          this.segments[0].ang = this.facing < 0 ? Math.PI * 0.68 : Math.PI * 0.32;
+          if (Math.random() < 0.8) {
+            Effects.spawnParticles(hx + (Math.random() - 0.5) * 24, gy - 2, p2 ? '#ff6622' : '#f2b552', 3, 2.8, 2);
+          }
+          if (hy >= gy + 10 || t >= this.windupDur) {
+            this.spinPhase = 1;
+            this.underground = true;
+            this.stateTimer = 0;
+            this.windupDur = 24;
+            this.burrowX = clamp(hx, 50, WW() - 50);
+            this.spawnGroundImpact(this.burrowX, 10);
+          }
+        } else {
+          // 跳躍地点へ滑走後、ジャンプ予兆を出して重厚な飛び出しへ備える
+          this.underground = true;
+          this.burrowX = t < 10 ? lerp(this.burrowX, this.leapStartX, 0.3 * dt) : this.leapStartX;
+          this.facing = this.spinDir;
+          for (const s of this.segments) {
+            s.x = this.burrowX;
+            s.y = gy + 66;
+          }
+          if (Math.random() < 0.84) {
+            Effects.spawnParticles(this.burrowX + (Math.random() - 0.5) * 30, gy - 2, p2 ? '#ff6622' : '#f2b552', 3, 2.8, 2);
+          }
+          if (t >= this.windupDur) {
+            this.underground = false;
+            this.state = 'ATTACK';
+            this.stateTimer = 0;
+            this.spinPhase = 2;
+            this.hitPlayerThisAttack = false;
+            this.tailSlamDone = false;
+            this.leapStartX = this.burrowX;
+            this.spinDir = player.x >= this.leapStartX ? 1 : -1;
+            this.facing = this.spinDir;
+            this.tailSlamX = clamp(player.x, 108, WW() - 108);
+            this.spinCenterX = clamp(this.leapStartX + this.spinDir * 24, 96, WW() - 96);
+            this.spinCenterY = gy - 122;
+            for (let i = 0; i < this.segments.length; i++) {
+              this.segments[i].x = this.leapStartX - this.spinDir * i * 5;
+              this.segments[i].y = gy + 8 + i * 9;
+            }
+            Sound.swordSwing();
+            this.spawnGroundImpact(this.leapStartX, 16);
+          }
         }
       } else if (pat === 'SAND_PILLAR_ERUPTION') {
         this.mouthMode = 'CLOSED';
@@ -2317,6 +2410,7 @@ export const SandwormBoss: BossEntity & {
               maxActive: 28,
               hitDone: false,
               scorched: p2,
+              baseDmg: 25,
             });
           }
         }
@@ -2325,13 +2419,29 @@ export const SandwormBoss: BossEntity & {
         this.targetJawOpen = 0.95;
         if (this.underground && t > this.windupDur * 0.35) {
           this.underground = false;
+          this.sandHoleX = clamp(this.burrowX, 50, WW() - 50);
+          for (let i = 0; i < this.segments.length; i++) {
+            this.segments[i].x = this.sandHoleX;
+            this.segments[i].y = gy + 10 + i * 10;
+          }
+          this.capturePoseStart(8);
+          this.poseHalfEmerged(this.sandHoleX, gy - 18, this.sandHoleX, -Math.PI / 2);
+          this.applyPoseBlend(0);
         }
         if (!this.underground) {
-          const hx = lerp(this.headPos!.x, this.vortexX, 0.16 * dt);
-          this.sandHoleX = lerp(this.sandHoleX, this.vortexX, 0.16 * dt);
-          this.poseHalfEmerged(hx, lerp(this.headPos!.y, gy - 26, 0.16 * dt), this.sandHoleX, -Math.PI / 2);
+          const hx = lerp(this.headPos!.x, this.vortexX, 0.18 * dt);
+          this.sandHoleX = lerp(this.sandHoleX, this.vortexX, 0.18 * dt);
+          this.poseHalfEmerged(hx, lerp(this.headPos!.y, gy - 26, 0.18 * dt), this.sandHoleX, -Math.PI / 2);
+          this.applyPoseBlend(Math.max(0, t - this.windupDur * 0.35));
         } else {
-          this.burrowX = lerp(this.burrowX, this.vortexX, 0.16 * dt);
+          this.burrowX = lerp(this.burrowX, this.vortexX, 0.22 * dt);
+          for (const s of this.segments) {
+            s.x = this.burrowX;
+            s.y = gy + 70;
+          }
+          if (Math.random() < 0.72) {
+            Effects.spawnParticles(this.burrowX + (Math.random() - 0.5) * 28, gy - 2, '#ff6622', 2, 2.6, 2);
+          }
         }
         if (t >= this.windupDur) {
           this.underground = false;
@@ -2378,6 +2488,7 @@ export const SandwormBoss: BossEntity & {
             maxActive: 26,
             hitDone: false,
             scorched: true,
+            baseDmg: 20,
           });
         }
       } else if (pat === 'BEAST_ROAR') {
@@ -2450,7 +2561,7 @@ export const SandwormBoss: BossEntity & {
         const hitRadius = p2 ? 15 : 10;
         if (this.beamHitCooldown <= 0 && pointToSeg(player.x, player.y - 10, bx1, by1, bx2, by2) < hitRadius) {
           this.beamHitCooldown = 28;
-          player.receiveAttack(Math.round(40 * dmgMult), this.facing, player.x, player.y - 10, false, this);
+          player.receiveAttack(Math.round(34 * dmgMult), this.facing, player.x, player.y - 10, false, this);
         }
         if (t >= dur) {
           this.capturePoseStart(18);
@@ -2474,13 +2585,13 @@ export const SandwormBoss: BossEntity & {
         if (!this.hitPlayerThisAttack) {
           if (Math.hypot(player.x - nx, player.y - 10 - ny) < 35) {
             this.hitPlayerThisAttack = true;
-            player.receiveAttack(Math.round(35 * dmgMult), this.vx >= 0 ? 1 : -1, nx, ny, true, this);
+            player.receiveAttack(Math.round(49 * dmgMult), this.vx >= 0 ? 1 : -1, nx, ny, true, this);
           } else {
             for (let i = 1; i <= 7 && i < this.segments.length; i++) {
               const s = this.segments[i];
               if (s.y <= gy + 10 && Math.hypot(player.x - s.x, player.y - 10 - s.y) < 24) {
                 this.hitPlayerThisAttack = true;
-                player.receiveAttack(Math.round(24 * dmgMult), this.vx >= 0 ? 1 : -1, s.x, s.y, true, this);
+                player.receiveAttack(Math.round(20 * dmgMult), this.vx >= 0 ? 1 : -1, s.x, s.y, false, this);
                 break;
               }
             }
@@ -2492,39 +2603,71 @@ export const SandwormBoss: BossEntity & {
           this.beginBurrowIn(nx);
         }
       } else if (pat === 'BREACH_ARCH_LEAP') {
-        this.vy += 0.26 * dt;
-        const nx = clamp(this.headPos!.x + this.vx * dt, 44, WW() - 44);
-        const ny = this.headPos!.y + this.vy * dt;
-        this.moveSegmentsTo(nx, ny);
-        this.targetJawOpen = this.vy > 1 ? 0.18 : 0.85;
-        if (!this.hitPlayerThisAttack) {
-          if (Math.hypot(player.x - nx, player.y - 10 - ny) < 35) {
-            this.hitPlayerThisAttack = true;
-            player.receiveAttack(Math.round(36 * dmgMult), this.vx >= 0 ? 1 : -1, nx, ny, true, this);
-          } else {
-            for (let i = 1; i <= 7 && i < this.segments.length; i++) {
-              const s = this.segments[i];
-              if (s.y <= gy + 8 && Math.hypot(player.x - s.x, player.y - 10 - s.y) < 24) {
-                this.hitPlayerThisAttack = true;
-                player.receiveAttack(Math.round(24 * dmgMult), this.vx >= 0 ? 1 : -1, s.x, s.y, true, this);
-                break;
+        if (this.lungeSubPhase === 0) {
+          this.vy += 0.26 * dt;
+          const nx = clamp(this.headPos!.x + this.vx * dt, 44, WW() - 44);
+          const ny = this.headPos!.y + this.vy * dt;
+          this.moveSegmentsTo(nx, ny);
+          this.targetJawOpen = this.vy > 1 ? 0.18 : 0.85;
+          if (!this.hitPlayerThisAttack) {
+            if (Math.hypot(player.x - nx, player.y - 10 - ny) < 35) {
+              this.hitPlayerThisAttack = true;
+              player.receiveAttack(Math.round(41 * dmgMult), this.vx >= 0 ? 1 : -1, nx, ny, true, this);
+            } else {
+              for (let i = 1; i <= 7 && i < this.segments.length; i++) {
+                const s = this.segments[i];
+                if (s.y <= gy + 8 && Math.hypot(player.x - s.x, player.y - 10 - s.y) < 24) {
+                  this.hitPlayerThisAttack = true;
+                  player.receiveAttack(Math.round(25 * dmgMult), this.vx >= 0 ? 1 : -1, s.x, s.y, false, this);
+                  break;
+                }
               }
             }
           }
-        }
-        if (ny >= gy - 14 && this.vy > 0) {
-          Sound.bossSlam();
-          Effects.addShockwave(nx, gy, p2 ? '#ff5522' : '#eeaa44', 82, 3);
-          this.spawnGroundImpact(nx, 14);
-          if (this.comboCount > 1) {
+          if (ny >= gy - 14 && this.vy > 0) {
+            Sound.bossSlam();
+            Effects.addShockwave(nx, gy, p2 ? '#ff5522' : '#eeaa44', 82, 3);
+            this.spawnGroundImpact(nx, 14);
+            if (this.comboCount > 1) {
+              // 第2形態2連跳躍：着地後に胴体が砂中へ完全に潜り切ってから2回目を溜める
+              this.lungeSubPhase = 1;
+              this.stateTimer = 0;
+              this.hitPlayerThisAttack = false;
+              this.mouthMode = 'CLOSED';
+              this.targetJawOpen = 0.08;
+              this.vx = clamp(this.vx * 0.45, -2.5, 2.5);
+              this.vy = Math.max(5.4, this.vy);
+            } else {
+              this.beginBurrowIn(nx, true);
+            }
+          }
+        } else {
+          this.vy = Math.min(9.4, this.vy + 0.38 * dt);
+          this.vx *= 0.93;
+          const nx = clamp(this.headPos!.x + this.vx * dt, 44, WW() - 44);
+          const ny = this.headPos!.y + this.vy * dt;
+          this.moveSegmentsTo(nx, ny);
+          if (Math.random() < 0.85) {
+            Effects.spawnParticles(nx + (Math.random() - 0.5) * 26, gy - 2, p2 ? '#ff6622' : '#f2b552', 3, 2.8, 2);
+          }
+          if (this.segments.every((s) => s.y > gy + 12) || t >= 65) {
             this.comboCount--;
+            this.lungeSubPhase = 0;
             this.hitPlayerThisAttack = false;
-            this.burrowTargetX = nx;
+            this.underground = true;
+            this.burrowX = clamp(this.segments[0].x, 50, WW() - 50);
+            this.burrowTargetX = this.burrowX;
+            this.warnX = this.burrowX;
+            this.facing = player.x >= this.burrowX ? 1 : -1;
+            for (const s of this.segments) {
+              s.x = this.burrowX;
+              s.y = gy + 68;
+            }
             this.state = 'WINDUP';
-            this.stateTimer = 10;
+            this.stateTimer = 0;
+            this.windupDur = 22;
+            Sound.bossStep();
             Sound.bossWarn(false);
-          } else {
-            this.beginBurrowIn(nx, true);
           }
         }
       } else if (pat === 'SAND_GEYSER_AMBUSH') {
@@ -2539,13 +2682,13 @@ export const SandwormBoss: BossEntity & {
         if (!this.hitPlayerThisAttack) {
           if (Math.hypot(player.x - nx, player.y - 10 - ny) < 34) {
             this.hitPlayerThisAttack = true;
-            player.receiveAttack(Math.round(40 * dmgMult), player.x < nx ? -1 : 1, nx, ny, false, this);
+            player.receiveAttack(Math.round(45 * dmgMult), player.x < nx ? -1 : 1, nx, ny, false, this);
           } else if (this.vy < 4) {
             for (let i = 1; i <= 6 && i < this.segments.length; i++) {
               const s = this.segments[i];
               if (s.y <= gy + 8 && Math.hypot(player.x - s.x, player.y - 10 - s.y) < 24) {
                 this.hitPlayerThisAttack = true;
-                player.receiveAttack(Math.round(26 * dmgMult), player.x < s.x ? -1 : 1, s.x, s.y, false, this);
+                player.receiveAttack(Math.round(20 * dmgMult), player.x < s.x ? -1 : 1, s.x, s.y, false, this);
                 break;
               }
             }
@@ -2556,66 +2699,72 @@ export const SandwormBoss: BossEntity & {
           this.spawnGroundImpact(nx, 12);
           this.beginBurrowIn(nx, true);
         }
-      } else if (pat === 'FANG_LUNGE_COMBO') {
-        const dur = p2 ? 21 : 18;
-        const nx = clamp(this.headPos!.x + this.vx * dt, 46, WW() - 46);
-        const ny = gy - 28 + Math.sin(t * 0.36) * 5;
-        this.sandHoleX = lerp(this.sandHoleX, clamp(nx - this.facing * 52, 45, WW() - 45), 0.14 * dt);
-        const biteTilt = this.facing < 0 ? Math.PI - 0.1 : 0.1;
-        this.poseHalfEmerged(nx, ny, this.sandHoleX, biteTilt);
-        this.vx *= 0.9;
-        if (!this.biteSnapDone && t >= 6) {
-          this.biteSnapDone = true;
-          this.mouthMode = 'CLOSED';
-          this.targetJawOpen = 0.04;
-          this.jawOpen = 0.04;
-          Sound.bossSlam();
-          Effects.shakeMag = Math.max(Effects.shakeMag, 4.2);
-          Effects.addShockwave(this.corePos!.x, this.corePos!.y, p2 ? '#ff7733' : '#ffe066', 64, 2.5);
-          Effects.spawnParticles(this.corePos!.x, this.corePos!.y, '#ffe688', 12, 3.8, 1.8);
-          this.spawnGroundImpact(this.corePos!.x, 10);
-        } else if (!this.biteSnapDone) {
-          this.mouthMode = 'OPEN';
-          this.targetJawOpen = 0.96;
-          if (Math.random() < 0.7) {
-            Effects.spawnParticles(this.sandHoleX + (Math.random() - 0.5) * 24, gy - 3, p2 ? '#ff6622' : '#e6a84c', 2, 2.5, 2);
+      } else if (pat === 'LOW_BREACH_BITE') {
+        if (!this.tailSlamDone) {
+          this.vy += 0.28 * dt;
+          const nx = clamp(this.headPos!.x + this.vx * dt, 36, WW() - 36);
+          const ny = this.headPos!.y + this.vy * dt;
+          this.moveSegmentsTo(nx, ny);
+
+          if (!this.biteSnapDone && (Math.abs(nx - player.x) < 42 || this.vy > 0.25)) {
+            this.biteSnapDone = true;
+            this.mouthMode = 'CLOSED';
+            this.targetJawOpen = 0.05;
+            this.jawOpen = 0.05;
+            Sound.bossSlam();
+            Effects.shakeMag = Math.max(Effects.shakeMag, 4.5);
+            Effects.addShockwave(this.corePos!.x, this.corePos!.y, p2 ? '#ff7733' : '#ffe066', 64, 2.5);
+            Effects.spawnParticles(this.corePos!.x, this.corePos!.y, '#ffe688', 11, 3.8, 1.8);
+          } else if (!this.biteSnapDone) {
+            this.mouthMode = 'OPEN';
+            this.targetJawOpen = 0.94;
           }
-        }
-        if (!this.hitPlayerThisAttack && t >= 1.5 && t <= 11 && player.y > gy - 54) {
-          if (Math.hypot(player.x - nx, player.y - 12 - ny) < 38) {
-            this.hitPlayerThisAttack = true;
-            player.receiveAttack(Math.round(32 * dmgMult), this.facing, nx, ny, true, this);
-          } else {
-            for (let i = 1; i <= 4 && i < this.segments.length; i++) {
-              const s = this.segments[i];
-              if (s.y <= gy + 8 && Math.hypot(player.x - s.x, player.y - 12 - s.y) < 24) {
-                this.hitPlayerThisAttack = true;
-                player.receiveAttack(Math.round(21 * dmgMult), this.facing, s.x, s.y, true, this);
-                break;
+
+          if (!this.hitPlayerThisAttack) {
+            if (Math.hypot(player.x - nx, player.y - 12 - ny) < 35) {
+              this.hitPlayerThisAttack = true;
+              player.receiveAttack(Math.round(40 * dmgMult), this.facing, nx, ny, true, this);
+            } else {
+              for (let i = 1; i <= 6 && i < this.segments.length; i++) {
+                const s = this.segments[i];
+                if (s.y <= gy + 8 && Math.hypot(player.x - s.x, player.y - 12 - s.y) < 24) {
+                  this.hitPlayerThisAttack = true;
+                  player.receiveAttack(Math.round(25 * dmgMult), this.facing, s.x, s.y, true, this);
+                  break;
+                }
               }
             }
           }
-        }
-        if (t >= dur) {
-          if (this.comboCount > 1) {
-            this.capturePoseStart(12);
-            this.comboCount--;
-            this.hitPlayerThisAttack = false;
-            this.biteSnapDone = false;
-            this.lungeBaseX = clamp(this.headPos!.x, 75, WW() - 75);
-            this.state = 'WINDUP';
-            this.stateTimer = 0;
-            this.windupDur = p2 ? 20 : 16;
-            this.mouthMode = 'OPEN';
-            this.targetJawOpen = 0.96;
-            Sound.bossWarn(false);
-          } else if (this.stance === 'SUBTERRANEAN') {
-            this.beginBurrowIn(nx);
-          } else {
-            this.capturePoseStart(16);
-            this.state = 'RECOVER';
-            this.stateTimer = 0;
-            this.recoverDur = 14;
+
+          if (this.vy > 0 && ny >= gy - 12) {
+            this.tailSlamDone = true;
+            this.vx = this.facing * 4.4;
+            this.vy = Math.max(4.8, this.vy);
+            this.mouthMode = 'CLOSED';
+            this.targetJawOpen = 0.06;
+            Sound.bossSlam();
+            this.spawnGroundImpact(nx, 14);
+          }
+        } else {
+          this.vy = Math.min(9.2, this.vy + 0.36 * dt);
+          this.vx *= 0.94;
+          const nx = clamp(this.headPos!.x + this.vx * dt, 36, WW() - 36);
+          const ny = this.headPos!.y + this.vy * dt;
+          this.moveSegmentsTo(nx, ny);
+          if (Math.random() < 0.85) {
+            Effects.spawnParticles(nx + (Math.random() - 0.5) * 24, gy - 2, p2 ? '#ff6622' : '#f2b552', 3, 2.8, 2);
+          }
+          if (this.segments.every((s) => s.y > gy + 12) || t >= 62) {
+            this.underground = true;
+            this.burrowX = clamp(this.segments[0].x, 50, WW() - 50);
+            if (this.stance === 'SURFACE' && this.surfaceMovesLeft > 0) {
+              this.state = 'RESURFACE';
+              this.stateTimer = 0;
+            } else {
+              this.stance = 'SUBTERRANEAN';
+              this.state = 'BURROW_IDLE';
+              this.stateTimer = 0;
+            }
           }
         }
       } else if (pat === 'BOULDER_SPIT') {
@@ -2634,83 +2783,121 @@ export const SandwormBoss: BossEntity & {
           this.stateTimer = 0;
           this.recoverDur = 14;
         }
-      } else if (pat === 'TAIL_WHIP_SWEEP') {
-        const reach = 215;
-        const sweepDur = p2 ? 28 : 24;
-        const holdDur = p2 ? 18 : 15;
-        if (t < sweepDur) {
-          this.poseTailWhip(this.tailAnchorX, this.facing, 'SWEEP', t / sweepDur, reach);
-          if (t >= sweepDur * 0.24 && t <= sweepDur * 0.86 && !this.hitPlayerThisAttack && player.y > gy - 38) {
-            for (let i = 6; i < this.segments.length; i++) {
-              const s = this.segments[i];
-              if (s.y <= gy + 10 && s.y >= gy - 44 && Math.hypot(player.x - s.x, player.y - 10 - s.y) < 27) {
-                this.hitPlayerThisAttack = true;
-                player.receiveAttack(Math.round(34 * dmgMult), this.facing, s.x, s.y, true, this);
-                break;
+      } else if (pat === 'TAIL_OVERHEAD_SLAM') {
+        const ascDur = p2 ? 20 : 24;
+        const arcDur = p2 ? 28 : 32;
+        const holdDur = 14;
+
+        if (this.spinPhase === 2) {
+          // ずっしりとした重さを感じる跳躍上昇（プレイヤー側を向いて上昇）
+          const lp = clamp(t / ascDur, 0, 1);
+          const riseEase = 1 - Math.pow(1 - lp, 1.85);
+          const targetHX = this.spinCenterX;
+          const targetHY = this.spinCenterY;
+          const hx = lerp(this.leapStartX, targetHX, lp);
+          const hy = lerp(gy - 6, targetHY, riseEase);
+          this.moveSegmentsTo(hx, hy);
+          if (Math.random() < 0.68) {
+            Effects.spawnParticles(hx, hy, p2 ? '#ff6622' : '#f2b552', 2, 2.4, 2);
+          }
+          if (!this.hitPlayerThisAttack) {
+            if (Math.hypot(player.x - hx, player.y - 12 - hy) < 34) {
+              this.hitPlayerThisAttack = true;
+              player.receiveAttack(Math.round(25 * dmgMult), this.spinDir, hx, hy, true, this);
+            } else {
+              for (let i = 1; i <= 6 && i < this.segments.length; i++) {
+                const s = this.segments[i];
+                if (s.y <= gy + 8 && Math.hypot(player.x - s.x, player.y - 12 - s.y) < 24) {
+                  this.hitPlayerThisAttack = true;
+                  player.receiveAttack(Math.round(10 * dmgMult), this.spinDir, s.x, s.y, false, this);
+                  break;
+                }
               }
             }
           }
-          if (this.tailPhase === 0 && t >= sweepDur * 0.72) {
-            this.tailPhase = 1;
-            const waveCount = p2 ? 2 : 1;
-            const tip = this.segments[this.segments.length - 1];
-            Sound.bossSlam();
-            this.spawnGroundImpact(tip.x, 12);
-            for (let w = 0; w < waveCount; w++) {
-              this.sandWaves.push({
-                x: tip.x + this.facing * w * 18,
-                vx: this.facing * (p2 ? 4.6 : 3.8) * (w === 1 ? 0.76 : 1),
-                life: 95,
-                hitDone: false,
-              });
+          if (t >= ascDur) {
+            this.spinPhase = 3;
+            this.stateTimer = 0;
+            this.hitPlayerThisAttack = false;
+            this.capturePoseStart(7);
+            this.lungeBaseX = this.headPos!.x;
+            this.tailAnchorX = this.headPos!.y;
+            this.tailSlamX = clamp(player.x, 108, WW() - 108);
+            Sound.bossWarn(false);
+          }
+        } else if (this.spinPhase === 3) {
+          // 最高点から頭を支点（頭から回り込み）に尻尾を頭上回転させ、プレイヤー側へ叩きつける
+          const p = clamp(t / arcDur, 0, 1);
+          if (p < 0.25) {
+            this.tailSlamX = lerp(this.tailSlamX, clamp(player.x, 108, WW() - 108), 0.08 * dt);
+          }
+          this.poseHeadPivotTailSlam(this.lungeBaseX, this.tailAnchorX, this.tailSlamX, this.spinDir, p);
+          this.applyPoseBlend(t);
+          const tailTip = this.segments[this.segments.length - 1];
+          if (tailTip && Math.random() < 0.8) {
+            Effects.spawnParticles(tailTip.x, tailTip.y, '#ffe066', 3, 2.8, 1.8);
+          }
+          if (t >= arcDur) {
+            if (!this.tailSlamDone) {
+              this.tailSlamDone = true;
+              Sound.bossSlam();
+              Effects.shakeMag = Math.max(Effects.shakeMag, 11);
+              Effects.addShockwave(this.tailSlamX, gy - 8, p2 ? '#ff5522' : '#ffaa33', 175, 4);
+              Effects.addShockwave(this.tailSlamX + this.spinDir * 24, gy - 6, '#ffe078', 118, 2.8);
+              this.spawnGroundImpact(this.tailSlamX - 58, 16);
+              this.spawnGroundImpact(this.tailSlamX, 22);
+              this.spawnGroundImpact(this.tailSlamX + 58, 16);
+
+              // 叩きつけ帯域一帯に舞い上がる派手な砂塵＆飛散砂礫を追加
+              const sprayCols = p2 ? ['#ff6622', '#ffaa44', '#ffe078'] : ['#e6a84c', '#f2b552', '#ffe699'];
+              for (let k = 0; k < 28; k++) {
+                const sx = clamp(this.tailSlamX + (Math.random() - 0.5) * 140, 20, WW() - 20);
+                const col = sprayCols[k % sprayCols.length];
+                Effects.spawnParticles(sx, gy - 3, col, 2, 4.4, 2.2, -0.05);
+                this.sandChunks.push({
+                  x: sx,
+                  y: gy - 3,
+                  vx: ((sx - this.tailSlamX) / 36) * 2.2 + (Math.random() - 0.5) * 3.8,
+                  vy: -(2.8 + Math.random() * 4.4),
+                  size: k % 3 === 0 ? 4 : 3,
+                  color: col,
+                  life: 0,
+                  maxLife: 38 + Math.random() * 22,
+                });
+              }
+
+              if (Math.abs(player.x - this.tailSlamX) < 76 && player.y > gy - 54) {
+                player.receiveAttack(
+                  Math.round(41 * dmgMult),
+                  player.x < this.tailSlamX ? -1 : 1,
+                  this.tailSlamX,
+                  gy - 16,
+                  true,
+                  this
+                );
+              }
             }
+            this.spinPhase = 4;
+            this.stateTimer = 0;
+            this.isParryable = false;
+            this.isUnblockable = false;
           }
         } else {
-          // 尾がしばらく地面に残り、尾狙い反撃のチャンスを作る
-          this.poseTailWhip(this.tailAnchorX, this.facing, 'HOLD', (t - sweepDur) / holdDur, reach);
-          if (t >= sweepDur + holdDur) {
-            this.capturePoseStart(18);
-            this.state = 'RECOVER';
-            this.stateTimer = 0;
-            this.recoverDur = 13;
-          }
-        }
-      } else if (pat === 'TAIL_OVERHEAD_SLAM') {
-        const slamDur = p2 ? 20 : 16;
-        const holdDur = p2 ? 24 : 20;
-        if (t < slamDur) {
-          this.poseTailSlam(this.tailAnchorX, this.facing, this.tailSlamX, 'SLAM', t / slamDur);
-          if (!this.tailSlamDone && t >= slamDur * 0.85) {
-            this.tailSlamDone = true;
-            const hitHalfW = 50;
-            Sound.bossSlam();
-            Effects.shakeMag = Math.max(Effects.shakeMag, 8.5);
-            Effects.addShockwave(this.tailSlamX, gy - 8, p2 ? '#ff5522' : '#ffaa33', 120, 3);
-            this.spawnGroundImpact(this.tailSlamX, 22);
-            if (Math.abs(player.x - this.tailSlamX) < hitHalfW && player.y > gy - 54) {
-              player.receiveAttack(
-                Math.round(40 * dmgMult),
-                player.x < this.tailSlamX ? -1 : 1,
-                this.tailSlamX,
-                gy - 16,
-                false,
-                this
-              );
+          // 叩きつけ着地後の短い隙を経て潜行または地上継続へ遷移
+          this.isParryable = false;
+          this.isUnblockable = false;
+          this.poseHeadPivotTailSlam(this.lungeBaseX, this.tailAnchorX, this.tailSlamX, this.spinDir, 1);
+          if (t >= holdDur) {
+            if (this.stance === 'SUBTERRANEAN' || this.surfaceMovesLeft <= 0) {
+              this.vx = -this.spinDir * 2.0;
+              this.vy = 5.5;
+              this.beginBurrowIn(this.headPos!.x, true);
+            } else {
+              this.capturePoseStart(10);
+              this.state = 'RECOVER';
+              this.stateTimer = 0;
+              this.recoverDur = 8;
             }
-          }
-        } else {
-          if (!this.tailSlamDone) {
-            this.tailSlamDone = true;
-            Sound.bossSlam();
-            this.spawnGroundImpact(this.tailSlamX, 18);
-          }
-          // 叩きつけ後、尾が地面に刺さって露出する明確な隙
-          this.poseTailSlam(this.tailAnchorX, this.facing, this.tailSlamX, 'HOLD', (t - slamDur) / holdDur);
-          if (t >= slamDur + holdDur) {
-            this.capturePoseStart(18);
-            this.state = 'RECOVER';
-            this.stateTimer = 0;
-            this.recoverDur = 13;
           }
         }
       } else if (pat === 'SAND_PILLAR_ERUPTION') {
@@ -2748,10 +2935,11 @@ export const SandwormBoss: BossEntity & {
           Effects.addShockwave(this.vortexX, gy - 12, '#ff4422', 115, 4);
           this.spawnGroundImpact(this.vortexX, 20, '#ff4422');
           if (Math.abs(player.x - this.vortexX) < 62 && player.y > gy - 72) {
-            player.receiveAttack(Math.round(42 * dmgMult), player.x < this.vortexX ? -1 : 1, this.vortexX, gy - 20, false, this);
+            player.receiveAttack(Math.round(49 * dmgMult), player.x < this.vortexX ? -1 : 1, this.vortexX, gy - 20, false, this);
           }
         }
         if (t >= 84) {
+          this.capturePoseStart(14);
           this.vortexActive = false;
           this.state = 'RECOVER';
           this.stateTimer = 0;
@@ -2759,6 +2947,7 @@ export const SandwormBoss: BossEntity & {
         }
       } else if (pat === 'BLAZING_BREACH_FRENZY') {
         if (this.breachPhase === 0) {
+          // Phase 0: 1回目突き上げ
           this.vy += 0.38 * dt;
           const nx = clamp(this.headPos!.x + this.vx * dt, 50, WW() - 50);
           const ny = this.headPos!.y + this.vy * dt;
@@ -2766,13 +2955,13 @@ export const SandwormBoss: BossEntity & {
           if (!this.hitPlayerThisAttack) {
             if (Math.hypot(player.x - nx, player.y - 10 - ny) < 32) {
               this.hitPlayerThisAttack = true;
-              player.receiveAttack(Math.round(34 * dmgMult), player.x < nx ? -1 : 1, nx, ny, false, this);
+              player.receiveAttack(Math.round(30 * dmgMult), player.x < nx ? -1 : 1, nx, ny, false, this);
             } else if (this.vy < 4) {
               for (let i = 1; i <= 7 && i < this.segments.length; i++) {
                 const s = this.segments[i];
                 if (s.y <= gy + 8 && Math.hypot(player.x - s.x, player.y - 10 - s.y) < 24) {
                   this.hitPlayerThisAttack = true;
-                  player.receiveAttack(Math.round(23 * dmgMult), player.x < s.x ? -1 : 1, s.x, s.y, false, this);
+                  player.receiveAttack(Math.round(15 * dmgMult), player.x < s.x ? -1 : 1, s.x, s.y, false, this);
                   break;
                 }
               }
@@ -2780,25 +2969,68 @@ export const SandwormBoss: BossEntity & {
           }
           if (this.vy > 0 && ny >= gy - 14) {
             this.breachPhase = 1;
-            this.underground = true;
-            this.warnX = clamp(player.x, 60, WW() - 60);
             this.stateTimer = 0;
+            this.mouthMode = 'CLOSED';
+            this.targetJawOpen = 0.08;
+            this.vx = clamp(this.vx * 0.4, -2.2, 2.2);
+            this.vy = Math.max(5.4, this.vy);
+            this.spawnGroundImpact(nx, 12, '#ff5522');
           }
         } else if (this.breachPhase === 1) {
+          // Phase 1: 1回目着地後、胴体が砂中へ完全に潜り切る
+          this.underground = false;
+          this.vy = Math.min(9.5, this.vy + 0.38 * dt);
+          this.vx *= 0.92;
+          const nx = clamp(this.headPos!.x + this.vx * dt, 44, WW() - 44);
+          const ny = this.headPos!.y + this.vy * dt;
+          this.moveSegmentsTo(nx, ny);
+          if (Math.random() < 0.85) {
+            Effects.spawnParticles(nx + (Math.random() - 0.5) * 26, gy - 2, '#ff6622', 3, 2.8, 2);
+          }
+          if (this.segments.every((s) => s.y > gy + 12) || t >= 58) {
+            this.breachPhase = 2;
+            this.stateTimer = 0;
+            this.underground = true;
+            this.burrowX = clamp(this.segments[0].x, 50, WW() - 50);
+            this.warnX = this.burrowX;
+            this.facing = player.x >= this.burrowX ? 1 : -1;
+            for (const s of this.segments) {
+              s.x = this.burrowX;
+              s.y = gy + 70;
+            }
+            Sound.bossStep();
+          }
+        } else if (this.breachPhase === 2) {
+          // Phase 2: 高速地中移動（背ビレ・砂盛り）→ 2回目突き上げ予兆（赤）
           this.underground = true;
-          this.burrowX = this.warnX;
+          const targetX = clamp(player.x, 60, WW() - 60);
+          if (t < 14) {
+            const diff = targetX - this.burrowX;
+            const move = Math.sign(diff) * Math.min(Math.abs(diff), Math.max(13, Math.abs(diff) * 0.28) * dt);
+            this.burrowX = clamp(this.burrowX + move, 50, WW() - 50);
+            this.facing = targetX >= this.burrowX ? 1 : -1;
+            this.warnX = this.burrowX;
+            if (Math.random() < 0.85) {
+              Effects.spawnParticles(this.burrowX + (Math.random() - 0.5) * 28, gy - 2, '#ff6622', 3, 3.0, 2);
+            }
+          } else {
+            if (t < 21) this.warnX = lerp(this.warnX, targetX, 0.16 * dt);
+            this.burrowX = this.warnX;
+            if (Math.random() < 0.72) {
+              Effects.spawnParticles(this.warnX + (Math.random() - 0.5) * 30, gy - 2, '#ff5522', 3, 2.8, 2);
+            }
+          }
           for (const s of this.segments) {
-            s.x = this.warnX;
+            s.x = this.burrowX;
             s.y = gy + 70;
           }
-          if (t < 10) this.warnX = lerp(this.warnX, clamp(player.x, 60, WW() - 60), 0.16 * dt);
-          if (Math.random() < 0.7) {
-            Effects.spawnParticles(this.warnX + (Math.random() - 0.5) * 28, gy - 2, '#ff5522', 2, 2.5, 2);
-          }
-          if (t >= 20) {
-            this.breachPhase = 2;
+          if (t >= 28) {
+            this.breachPhase = 3;
+            this.stateTimer = 0;
             this.underground = false;
             this.hitPlayerThisAttack = false;
+            this.mouthMode = 'OPEN';
+            this.targetJawOpen = 0.92;
             const dir = player.x < this.warnX ? -1 : 1;
             this.facing = dir;
             for (let i = 0; i < this.segments.length; i++) {
@@ -2817,9 +3049,11 @@ export const SandwormBoss: BossEntity & {
               maxActive: 26,
               hitDone: false,
               scorched: true,
+              baseDmg: 20,
             });
           }
-        } else if (this.breachPhase === 2) {
+        } else if (this.breachPhase === 3) {
+          // Phase 3: 2回目突き上げ
           this.vy += 0.38 * dt;
           const nx = clamp(this.headPos!.x + this.vx * dt, 50, WW() - 50);
           const ny = this.headPos!.y + this.vy * dt;
@@ -2827,39 +3061,92 @@ export const SandwormBoss: BossEntity & {
           if (!this.hitPlayerThisAttack) {
             if (Math.hypot(player.x - nx, player.y - 10 - ny) < 32) {
               this.hitPlayerThisAttack = true;
-              player.receiveAttack(Math.round(34 * dmgMult), player.x < nx ? -1 : 1, nx, ny, false, this);
+              player.receiveAttack(Math.round(30 * dmgMult), player.x < nx ? -1 : 1, nx, ny, false, this);
             } else if (this.vy < 4) {
               for (let i = 1; i <= 7 && i < this.segments.length; i++) {
                 const s = this.segments[i];
                 if (s.y <= gy + 8 && Math.hypot(player.x - s.x, player.y - 10 - s.y) < 24) {
                   this.hitPlayerThisAttack = true;
-                  player.receiveAttack(Math.round(23 * dmgMult), player.x < s.x ? -1 : 1, s.x, s.y, false, this);
+                  player.receiveAttack(Math.round(15 * dmgMult), player.x < s.x ? -1 : 1, s.x, s.y, false, this);
                   break;
                 }
               }
             }
           }
           if (this.vy > 0 && ny >= gy - 16) {
-            this.breachPhase = 3;
+            this.breachPhase = 4;
             this.stateTimer = 0;
+            this.mouthMode = 'CLOSED';
+            this.targetJawOpen = 0.08;
+            this.vx = clamp(this.vx * 0.4, -2.2, 2.2);
+            this.vy = Math.max(5.4, this.vy);
+            this.spawnGroundImpact(nx, 12, '#ff5522');
+          }
+        } else if (this.breachPhase === 4) {
+          // Phase 4: 2回目着地後の潜り直し
+          this.underground = false;
+          this.vy = Math.min(9.5, this.vy + 0.38 * dt);
+          this.vx *= 0.92;
+          const nx = clamp(this.headPos!.x + this.vx * dt, 44, WW() - 44);
+          const ny = this.headPos!.y + this.vy * dt;
+          this.moveSegmentsTo(nx, ny);
+          if (Math.random() < 0.85) {
+            Effects.spawnParticles(nx + (Math.random() - 0.5) * 26, gy - 2, '#ff6622', 3, 2.8, 2);
+          }
+          if (this.segments.every((s) => s.y > gy + 12) || t >= 58) {
+            this.breachPhase = 5;
+            this.stateTimer = 0;
+            this.underground = false;
             this.isUnblockable = false;
             this.isParryable = true;
             this.hitPlayerThisAttack = false;
             this.mouthMode = 'OPEN';
-            this.targetJawOpen = 0.92;
+            this.targetJawOpen = 0.94;
+            const hx = clamp(this.segments[0].x, 66, WW() - 66);
+            const dir = player.x < hx ? -1 : 1;
+            this.facing = dir;
+            this.lungeBaseX = hx;
+            this.burrowX = hx;
+            this.sandHoleX = clamp(hx - dir * 46, 40, WW() - 40);
+            for (let i = 0; i < this.segments.length; i++) {
+              this.segments[i].x = this.sandHoleX - dir * i * 4;
+              this.segments[i].y = gy + 12 + i * 10;
+            }
+            this.capturePoseStart(10);
+            this.poseHalfEmerged(hx, gy - 42, this.sandHoleX, dir < 0 ? Math.PI : 0);
+            this.applyPoseBlend(0);
+            this.spawnGroundImpact(hx, 14, '#ff5522');
             Sound.bossWarn(false);
           }
-        } else if (this.breachPhase === 3) {
-          this.moveSegmentsTo(this.headPos!.x, lerp(this.headPos!.y, gy - 84, 0.16 * dt));
-          this.segments[0].ang = Math.atan2(player.y - 12 - this.headPos!.y, player.x - this.headPos!.x);
-          if (t >= 18) {
-            this.breachPhase = 4;
-            const dir = player.x < this.headPos!.x ? -1 : 1;
-            this.facing = dir;
-            this.vx = dir * 6.8;
-            this.vy = -6.2;
+        } else if (this.breachPhase === 5) {
+          // Phase 5: 砂面から半身を出して溜め・照準（黄色パリィ予兆）
+          this.underground = false;
+          const dir = player.x < this.lungeBaseX ? -1 : 1;
+          this.facing = dir;
+          const prog = clamp(t / 24, 0, 1);
+          const coil = easeOut(prog);
+          const hx = clamp(this.lungeBaseX - dir * coil * 16, 60, WW() - 60);
+          const hy = gy - lerp(42, 60, coil);
+          this.sandHoleX = lerp(this.sandHoleX, clamp(hx - dir * 46, 40, WW() - 40), 0.16 * dt);
+          const rawAim = Math.atan2(player.y - 14 - hy, player.x - hx);
+          const aimAng =
+            dir < 0
+              ? clamp(rawAim < 0 ? rawAim + Math.PI * 2 : rawAim, Math.PI - 0.55, Math.PI + 0.35)
+              : clamp(rawAim, -0.35, 0.55);
+          this.poseHalfEmerged(hx, hy, this.sandHoleX, aimAng);
+          this.applyPoseBlend(t);
+          if (t >= 24) {
+            this.breachPhase = 6;
+            this.stateTimer = 0;
+            this.hitPlayerThisAttack = false;
+            const dist = clamp(Math.abs(player.x - hx) + 45, 130, 310);
+            this.vx = dir * clamp(dist / 36, 6.2, 9.6);
+            this.vy = -6.0;
+            Sound.swordSwing();
+            this.spawnGroundImpact(hx, 14, '#ff5522');
           }
         } else {
+          // Phase 6: 最終低空飛びかかり
           this.vy += 0.28 * dt;
           const nx = clamp(this.headPos!.x + this.vx * dt, 44, WW() - 44);
           const ny = this.headPos!.y + this.vy * dt;
@@ -2867,13 +3154,13 @@ export const SandwormBoss: BossEntity & {
           if (!this.hitPlayerThisAttack) {
             if (Math.hypot(player.x - nx, player.y - 10 - ny) < 35) {
               this.hitPlayerThisAttack = true;
-              player.receiveAttack(Math.round(36 * dmgMult), this.vx >= 0 ? 1 : -1, nx, ny, true, this);
+              player.receiveAttack(Math.round(50 * dmgMult), this.vx >= 0 ? 1 : -1, nx, ny, true, this);
             } else {
               for (let i = 1; i <= 6 && i < this.segments.length; i++) {
                 const s = this.segments[i];
                 if (s.y <= gy + 8 && Math.hypot(player.x - s.x, player.y - 10 - s.y) < 24) {
                   this.hitPlayerThisAttack = true;
-                  player.receiveAttack(Math.round(24 * dmgMult), this.vx >= 0 ? 1 : -1, s.x, s.y, true, this);
+                  player.receiveAttack(Math.round(25 * dmgMult), this.vx >= 0 ? 1 : -1, s.x, s.y, true, this);
                   break;
                 }
               }
@@ -2986,42 +3273,40 @@ export const SandwormBoss: BossEntity & {
       ctx.restore();
     }
 
-    // 尾叩きつけグラウンド予兆ゾーン
-    if (this.state === 'WINDUP' && this.currentPattern === 'TAIL_OVERHEAD_SLAM') {
+    // 巨尾半回転叩きつけ＆アーチ跳躍：黄色パリィ予兆ゾーン
+    if (this.state === 'WINDUP' && this.currentPattern === 'TAIL_OVERHEAD_SLAM' && this.spinPhase === 1) {
       const prog = Math.min(1, (this.stateTimer ?? 0) / Math.max(1, this.windupDur));
-      BossUtil.drawDangerZone(ctx, this.tailSlamX, gy, 100, 18, prog);
-    }
-
-    // 尾薙ぎ払いグラウンド軌道帯予兆（ジャンプ回避／ジャスガ可能な低空帯）
-    if (this.state === 'WINDUP' && this.currentPattern === 'TAIL_WHIP_SWEEP') {
+      BossUtil.drawDangerZone(ctx, this.leapStartX, gy, 74, 20, prog, false);
+    } else if (this.state === 'WINDUP' && this.currentPattern === 'BREACH_ARCH_LEAP') {
       const prog = Math.min(1, (this.stateTimer ?? 0) / Math.max(1, this.windupDur));
-      const reach = 215;
-      const endX = clamp(this.tailAnchorX + this.facing * reach, 34, WW() - 34);
-      const laneX1 = Math.min(this.tailAnchorX, endX);
-      const laneW = Math.max(24, Math.abs(endX - this.tailAnchorX));
-      ctx.save();
-      ctx.fillStyle = 'rgba(255, 200, 55, 0.16)';
-      ctx.fillRect(Math.round(laneX1), gy - 22, Math.round(laneW), 22);
-      ctx.fillStyle = 'rgba(255, 220, 75, 0.42)';
-      const sweepFill = Math.round(laneW * prog);
-      const fillStartX = this.facing > 0 ? this.tailAnchorX : this.tailAnchorX - sweepFill;
-      ctx.fillRect(Math.round(fillStartX), gy - 22, sweepFill, 22);
-      ctx.strokeStyle = '#ffd444';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(Math.round(laneX1), gy - 22, Math.round(laneW), 22);
-      ctx.restore();
+      BossUtil.drawDangerZone(ctx, this.burrowX, gy, 54, 16, prog, false);
+    } else if (
+      this.state === 'ATTACK' &&
+      this.currentPattern === 'TAIL_OVERHEAD_SLAM' &&
+      (this.spinPhase === 3 || this.spinPhase === 4)
+    ) {
+      const arcDur = p2 ? 28 : 32;
+      const prog = this.spinPhase === 3 ? Math.min(1, (this.stateTimer ?? 0) / arcDur) : 1;
+      BossUtil.drawDangerZone(ctx, this.tailSlamX, gy, 152, 22, prog, false);
     }
 
     // 砂中移動時の砂盛り・突き出す背ビレ＆地中奇襲予兆
     if (this.underground) {
+      const isFrenzyWarn =
+        this.state === 'ATTACK' &&
+        this.currentPattern === 'BLAZING_BREACH_FRENZY' &&
+        this.breachPhase === 2 &&
+        (this.stateTimer ?? 0) >= 14;
       if (
         (this.state === 'WINDUP' && (this.currentPattern === 'SAND_GEYSER_AMBUSH' || this.currentPattern === 'BLAZING_BREACH_FRENZY')) ||
-        (this.state === 'ATTACK' && this.currentPattern === 'BLAZING_BREACH_FRENZY')
+        isFrenzyWarn
       ) {
-        const dur = this.state === 'WINDUP' ? Math.max(1, this.windupDur) : 20;
-        const prog = Math.min(1, (this.stateTimer ?? 0) / dur);
+        const prog =
+          this.state === 'WINDUP'
+            ? Math.min(1, (this.stateTimer ?? 0) / Math.max(1, this.windupDur))
+            : Math.min(1, ((this.stateTimer ?? 0) - 14) / 14);
         const wx = Math.round(this.warnX);
-        BossUtil.drawDangerZone(ctx, wx, gy, 56, 22, prog);
+        BossUtil.drawDangerZone(ctx, wx, gy, 56, 22, prog, true);
         drawSandMound(wx, Math.round(28 + prog * 14), Math.round(6 + prog * 8));
         BossUtil.drawTelegraphRing(ctx, wx, gy - 16, prog, true);
       } else {
@@ -3108,12 +3393,18 @@ export const SandwormBoss: BossEntity & {
       ctx.clip();
       if (this.hitFlash > 0) ctx.filter = 'brightness(1.85)';
 
+      const lockHalfTurnFlip =
+        this.state === 'ATTACK' &&
+        this.currentPattern === 'TAIL_OVERHEAD_SLAM' &&
+        (this.spinPhase === 3 || this.spinPhase === 4);
+
       for (let i = this.segments.length - 1; i >= 1; i--) {
         const s = this.segments[i];
         if (s.y > gy + 28) continue;
         const isTail = i === this.segments.length - 1;
         const sc = SEG_SCALES[i] ?? 0.72;
-        const flipY = Math.abs(Math.cos(s.ang)) > 0.08 ? (Math.cos(s.ang) < 0 ? -1 : 1) : this.facing < 0 ? -1 : 1;
+        const baseFlipY = Math.abs(Math.cos(s.ang)) > 0.08 ? (Math.cos(s.ang) < 0 ? -1 : 1) : this.facing < 0 ? -1 : 1;
+        const flipY = this.state === 'STAGGER' ? -baseFlipY : lockHalfTurnFlip ? (this.spinDir < 0 ? -1 : 1) : baseFlipY;
 
         ctx.save();
         ctx.translate(Math.round(s.x), Math.round(s.y));
@@ -3143,7 +3434,8 @@ export const SandwormBoss: BossEntity & {
       // 頭部＋独立開閉する上下大顎の合成描画
       const h = this.segments[0];
       if (h.y <= gy + 36) {
-        const flipY = Math.abs(Math.cos(h.ang)) > 0.08 ? (Math.cos(h.ang) < 0 ? -1 : 1) : this.facing < 0 ? -1 : 1;
+        const baseFlipY = Math.abs(Math.cos(h.ang)) > 0.08 ? (Math.cos(h.ang) < 0 ? -1 : 1) : this.facing < 0 ? -1 : 1;
+        const flipY = this.state === 'STAGGER' ? -baseFlipY : lockHalfTurnFlip ? (this.spinDir < 0 ? -1 : 1) : baseFlipY;
         const jawSpread = this.jawOpen;
 
         ctx.save();
@@ -3266,21 +3558,38 @@ export const SandwormBoss: BossEntity & {
       ctx.restore();
     }
 
-    // 攻撃予兆リング（尾技は尾先に表示）
-    if (this.state === 'WINDUP' && !this.underground) {
+    // 攻撃予兆リング（ジャンプ前予兆／半回転開始予兆／低空強襲の潜り直し予兆／地上溜め技）
+    if (this.state === 'WINDUP') {
       const prog = Math.min(1, (this.stateTimer ?? 0) / Math.max(1, this.windupDur));
-      const isTailMove = this.currentPattern === 'TAIL_WHIP_SWEEP' || this.currentPattern === 'TAIL_OVERHEAD_SLAM';
+      if (!this.underground) {
+        if (!(this.currentPattern === 'LOW_BREACH_BITE' && this.lungeSubPhase <= 1)) {
+          BossUtil.drawTelegraphRing(ctx, this.headPos!.x, this.headPos!.y, prog, this.isUnblockable);
+        }
+      } else if (this.currentPattern === 'TAIL_OVERHEAD_SLAM' && this.spinPhase === 1) {
+        BossUtil.drawTelegraphRing(ctx, this.leapStartX, gy - 16, prog, false);
+      } else if (this.currentPattern === 'BREACH_ARCH_LEAP') {
+        BossUtil.drawTelegraphRing(ctx, this.burrowX, gy - 16, prog, false);
+      } else if (this.currentPattern === 'LOW_BREACH_BITE' && this.lungeSubPhase === 2) {
+        BossUtil.drawTelegraphRing(ctx, this.burrowX, gy - 16, prog, false);
+      }
+    } else if (
+      this.state === 'ATTACK' &&
+      this.currentPattern === 'TAIL_OVERHEAD_SLAM' &&
+      this.spinPhase === 3
+    ) {
+      const arcDur = p2 ? 28 : 32;
+      const prog = Math.min(1, (this.stateTimer ?? 0) / arcDur);
       const tailTip = this.segments[13] ?? this.segments[10];
-      const tx = isTailMove && tailTip ? tailTip.x : this.headPos!.x;
-      const ty = isTailMove && tailTip ? Math.min(gy - 16, tailTip.y) : this.headPos!.y;
-      BossUtil.drawTelegraphRing(ctx, tx, ty, prog, this.isUnblockable);
+      const tx = tailTip ? tailTip.x : this.tailSlamX;
+      const ty = tailTip ? tailTip.y : this.spinCenterY;
+      BossUtil.drawTelegraphRing(ctx, tx, ty, prog, false);
     } else if (
       this.state === 'ATTACK' &&
       this.currentPattern === 'BLAZING_BREACH_FRENZY' &&
-      this.breachPhase === 3 &&
+      this.breachPhase === 5 &&
       this.isParryable
     ) {
-      const prog = Math.min(1, (this.stateTimer ?? 0) / 18);
+      const prog = Math.min(1, (this.stateTimer ?? 0) / 24);
       BossUtil.drawTelegraphRing(ctx, this.headPos!.x, this.headPos!.y, prog, false);
     }
 

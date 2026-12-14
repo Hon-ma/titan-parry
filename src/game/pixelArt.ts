@@ -55,6 +55,9 @@ export const PixelArt = {
   desertSkyCache: null as unknown as HTMLCanvasElement,
   desertMidCache: null as unknown as HTMLCanvasElement,
   desertFloorCache: null as unknown as HTMLCanvasElement,
+  groveSkyCache: null as unknown as HTMLCanvasElement,
+  groveMidCache: null as unknown as HTMLCanvasElement,
+  groveFloorCache: null as unknown as HTMLCanvasElement,
   initialized: false,
 
   createSprite(rows: string[], palette: Record<string, string>): HTMLCanvasElement {
@@ -778,5 +781,196 @@ export const PixelArt = {
       }
     }
     this.desertFloorCache = dFl;
+
+    // 古代精霊樹の聖域ステージ（エルダ・コア専用）
+    const gSky = document.createElement('canvas');
+    gSky.width = 640;
+    gSky.height = GY;
+    const gsg = gSky.getContext('2d')!;
+    const gSkyCols = ['#040d11', '#07171c', '#0b2226', '#103133', '#16423f', '#1c5249'];
+    for (let y = 0; y < GY; y++) {
+      const fy = (y / GY) * (gSkyCols.length - 1);
+      const i0 = Math.floor(fy);
+      const frac = fy - i0;
+      for (let x = 0; x < gSky.width; x++) {
+        const thresh = this.BAYER4[y & 3][x & 3] / 16;
+        const ci = Math.min(gSkyCols.length - 1, i0 + (frac > thresh ? 1 : 0));
+        gsg.fillStyle = gSkyCols[ci];
+        gsg.fillRect(x, y, 1, 1);
+      }
+    }
+    // 蒼翠の満月と霧のコロナ
+    const gmX = 162;
+    const gmY = 52;
+    const gmR = 24;
+    for (let y = gmY - 46; y <= gmY + 46; y++) {
+      for (let x = gmX - 46; x <= gmX + 46; x++) {
+        if (x < 0 || x >= gSky.width || y < 0 || y >= GY) continue;
+        const dist = Math.hypot(x - gmX, y - gmY);
+        if (dist <= gmR - 6) {
+          gsg.fillStyle = '#e6fff8';
+          gsg.fillRect(x, y, 1, 1);
+        } else if (dist <= gmR) {
+          const t = (dist - (gmR - 6)) / 6;
+          gsg.fillStyle = t < this.BAYER4[y & 3][x & 3] / 16 ? '#c4ffee' : '#7ae8cf';
+          gsg.fillRect(x, y, 1, 1);
+        } else if (dist <= 44) {
+          const t = 1 - (dist - gmR) / 20;
+          if (t > this.BAYER4[y & 3][x & 3] / 16) {
+            gsg.fillStyle = '#24665c';
+            gsg.fillRect(x, y, 1, 1);
+          }
+        }
+      }
+    }
+    // 遠景の巨大世界樹シルエット
+    const treeCx = 425;
+    for (let y = 0; y < GY; y++) {
+      const t = y / GY;
+      const trunkHalfW = 24 + Math.pow(t, 1.8) * 34 + Math.sin(y * 0.13) * 3;
+      const flare = y < 65 ? (65 - y) * 1.85 : 0;
+      const hw = Math.round(trunkHalfW + flare);
+      for (let x = treeCx - hw; x <= treeCx + hw; x++) {
+        if (x < 0 || x >= gSky.width) continue;
+        const edge = Math.abs(x - treeCx) / hw;
+        if (y < 70 && edge > 0.72 && (this.BAYER4[y & 3][x & 3] < 6)) continue;
+        gsg.fillStyle = x < treeCx - hw * 0.35 ? '#153a36' : '#091f1f';
+        gsg.fillRect(x, y, 1, 1);
+      }
+    }
+    // 世界樹の枝葉から垂れる淡い霊光と浮遊ルーン石碑
+    const skyShards = [
+      { x: 76, y: 68, w: 12, h: 32 },
+      { x: 266, y: 46, w: 10, h: 28 },
+      { x: 564, y: 62, w: 14, h: 36 },
+    ];
+    for (const sh of skyShards) {
+      gsg.fillStyle = '#0d2626';
+      gsg.fillRect(sh.x, sh.y, sh.w, sh.h);
+      gsg.fillStyle = '#1f4f4a';
+      gsg.fillRect(sh.x + 1, sh.y + 1, 3, sh.h - 2);
+      gsg.fillStyle = '#5effcf';
+      gsg.fillRect(sh.x + Math.floor(sh.w / 2) - 1, sh.y + 8, 2, 10);
+      gsg.fillRect(sh.x + 3, sh.y + 12, sh.w - 6, 2);
+    }
+    for (let i = 0; i < 42; i++) {
+      const sx = (i * 97 + 23) % gSky.width;
+      const sy = 14 + ((i * 53 + 11) % (GY - 52));
+      gsg.fillStyle = i % 3 === 0 ? '#88ffe0' : '#3eb89a';
+      gsg.fillRect(sx, sy, 1, 1);
+    }
+    this.groveSkyCache = gSky;
+
+    // 中景：苔むした古代石造アーチ＋絡みつく光る霊樹の根＋垂れ下がる光蔓
+    const gMid = document.createElement('canvas');
+    gMid.width = 760;
+    gMid.height = GY;
+    const gmg = gMid.getContext('2d')!;
+    const drawGroveColumn = (cx: number, w: number, topY: number, brokenTop: boolean) => {
+      for (let y = topY; y < GY; y++) {
+        const bevel = brokenTop && y < topY + 10 ? Math.round((topY + 10 - y) * 0.4) : 0;
+        const lx = cx + bevel;
+        const rx = cx + w - (brokenTop ? Math.round(bevel * 0.5) : 0);
+        for (let x = lx; x < rx; x++) {
+          const lit = 1 - (x - cx) / Math.max(1, w) - (y - topY) / 220;
+          const isMoss = Math.sin(x * 0.35 + y * 0.25 + cx) > 0.38 || y < topY + 6;
+          if (isMoss) {
+            gmg.fillStyle = lit > 0.45 ? '#4ca865' : '#255c3c';
+          } else {
+            gmg.fillStyle = lit > 0.5 ? '#2b4744' : lit > 0.2 ? '#1a2f2e' : '#101f1f';
+          }
+          gmg.fillRect(x, y, 1, 1);
+        }
+      }
+      // 柱に刻まれた発光の古代ルーン縦筋
+      const midX = cx + Math.floor(w / 2);
+      gmg.fillStyle = '#38d9ad';
+      for (let ry = topY + 18; ry < GY - 18; ry += 16) {
+        gmg.fillRect(midX - 1, ry, 2, 7);
+        gmg.fillStyle = '#9effe4';
+        gmg.fillRect(midX, ry + 2, 1, 3);
+        gmg.fillStyle = '#38d9ad';
+      }
+    };
+    // 古代アーチ門（左右ペア）
+    const arches = [
+      { x1: 68, x2: 162, top: 44 },
+      { x1: 455, x2: 562, top: 34 },
+    ];
+    for (const ar of arches) {
+      drawGroveColumn(ar.x1, 20, ar.top + 16, false);
+      drawGroveColumn(ar.x2, 20, ar.top + 16, false);
+      const span = ar.x2 + 20 - ar.x1;
+      for (let y = ar.top; y < ar.top + 18; y++) {
+        for (let x = ar.x1 - 4; x < ar.x1 + span + 4; x++) {
+          const distCenter = Math.abs(x - (ar.x1 + span / 2));
+          if (y > ar.top + 8 && distCenter < span * 0.32) continue;
+          const isMoss = y < ar.top + 5 || Math.sin(x * 0.28 + y * 0.3) > 0.45;
+          gmg.fillStyle = isMoss ? '#43995b' : '#203836';
+          gmg.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+    drawGroveColumn(252, 24, 62, true);
+    drawGroveColumn(350, 22, 78, true);
+    drawGroveColumn(655, 26, 48, true);
+
+    // 上空から垂れ下がる光る霊蔓カーテン
+    for (let vx = 18; vx < gMid.width; vx += 34) {
+      const vLen = 22 + ((vx * 17) % 44);
+      for (let y = 0; y < vLen; y++) {
+        const sx = vx + Math.round(Math.sin(y * 0.16 + vx) * 2.5);
+        gmg.fillStyle = y % 7 === 0 ? '#7effd4' : '#256b47';
+        gmg.fillRect(sx, y, 2, 1);
+      }
+    }
+    // 地面付近を這う発光霊根と苔丘
+    for (let x = 0; x < gMid.width; x++) {
+      const moundH = 12 + Math.sin(x * 0.025) * 6 + Math.cos(x * 0.06) * 3;
+      for (let y = Math.round(GY - moundH); y < GY; y++) {
+        const topRim = y < GY - moundH + 3;
+        gmg.fillStyle = topRim ? '#3f8a58' : '#132924';
+        gmg.fillRect(x, y, 1, 1);
+      }
+      if (x % 42 === 12) {
+        gmg.fillStyle = '#5cffc8';
+        gmg.fillRect(x, GY - 6, 3, 2);
+      }
+    }
+    this.groveMidCache = gMid;
+
+    // 地面：魔導回路の溝と苔が走る古代神殿の石畳テラス
+    const gFl = document.createElement('canvas');
+    gFl.width = WW;
+    gFl.height = PH - GY;
+    const gfg = gFl.getContext('2d')!;
+    gfg.fillStyle = '#142224';
+    gfg.fillRect(0, 0, WW, gFl.height);
+    for (let y = 0; y < gFl.height; y += 9) {
+      gfg.fillStyle = '#0a1214';
+      gfg.fillRect(0, y, WW, 1);
+      const off = y % 18 === 0 ? 0 : 14;
+      for (let x = off; x < WW; x += 28) {
+        gfg.fillRect(x, y, 1, 9);
+      }
+      gfg.fillStyle = y === 0 ? '#326358' : '#1f3638';
+      gfg.fillRect(0, y + 1, WW, 1);
+    }
+    // 石畳の所々に生えた苔と埋設された蒼翠ルーンライン
+    gfg.fillStyle = '#267864';
+    gfg.fillRect(0, 3, WW, 2);
+    for (let x = 16; x < WW - 16; x += 36) {
+      gfg.fillStyle = '#5cffcc';
+      gfg.fillRect(x, 3, 12, 2);
+      gfg.fillStyle = '#baffea';
+      gfg.fillRect(x + 4, 3, 4, 1);
+      if ((x * 7) % 5 < 3) {
+        gfg.fillStyle = '#38874e';
+        gfg.fillRect(x - 6, 0, 10, 2);
+        gfg.fillStyle = '#5dc26f';
+        gfg.fillRect(x - 4, 0, 5, 1);
+      }
+    }
+    this.groveFloorCache = gFl;
   },
 };

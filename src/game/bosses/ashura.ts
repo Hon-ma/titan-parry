@@ -666,7 +666,7 @@ export const AshuraBoss: BossEntity & {
 
     for (const th of this.thunders) {
       if (th.timer < 26) {
-        ctx.fillStyle = 'rgba(255, 50, 120, 0.45)';
+        ctx.fillStyle = 'rgba(255, 45, 45, 0.45)';
         ctx.fillRect(Math.round(th.x - 8), 0, 16, gy);
       } else {
         ctx.fillStyle = '#dd55ff';
@@ -678,13 +678,13 @@ export const AshuraBoss: BossEntity & {
 
     for (const dz of this.domainZones) {
       ctx.save();
-      ctx.strokeStyle = dz.timer < 20 ? 'rgba(255, 40, 80, 0.7)' : '#ffffff';
+      ctx.strokeStyle = dz.timer < 20 ? 'rgba(255, 45, 45, 0.78)' : '#ffffff';
       ctx.lineWidth = dz.timer < 20 ? 2 : 4;
       ctx.beginPath();
       ctx.arc(Math.round(dz.x), gy - 16, dz.r, 0, Math.PI * 2);
       ctx.stroke();
       if (dz.timer >= 20) {
-        ctx.fillStyle = 'rgba(255, 40, 160, 0.45)';
+        ctx.fillStyle = 'rgba(255, 45, 45, 0.42)';
         ctx.fill();
       }
       ctx.restore();

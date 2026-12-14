@@ -2052,7 +2052,7 @@ export const VolcanosBoss: BossEntity & {
       const endX = this.thrustTipEndX;
       const lineLen = Math.max(40, Math.abs(endX - startX));
       const rx = (startX + endX) * 0.5;
-      BossUtil.drawDangerZone(ctx, rx, gy, lineLen, 14, prog * 0.9);
+      BossUtil.drawDangerZone(ctx, rx, gy, lineLen, 14, prog * 0.9, false);
     }
 
     if (this.currentPattern === 'SHOCK_BURST' && this.state === 'WINDUP') {

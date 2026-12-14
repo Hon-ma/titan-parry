@@ -2221,22 +2221,22 @@ export const SlimeBoss: BossEntity & {
       const pat = this.currentPattern;
       if (pat === 'SLIME_SLIDE') {
         const p = clamp((this.stateTimer ?? 0) / 25, 0, 1);
-        BossUtil.drawDangerZone(ctx, this.x + this.facing * 175, gy, 350, 10, p);
+        BossUtil.drawDangerZone(ctx, this.x + this.facing * 175, gy, 350, 10, p, false);
       } else if (pat === 'ENGULF_TRAP') {
         const p = clamp((this.stateTimer ?? 0) / 28, 0, 1);
-        BossUtil.drawDangerZone(ctx, this.x + this.facing * (this.radiusX * 0.52), gy, this.radiusX * 1.5, 14, p);
+        BossUtil.drawDangerZone(ctx, this.x + this.facing * (this.radiusX * 0.52), gy, this.radiusX * 1.5, 14, p, true);
       } else if (pat === 'SPLIT_PINCER' && (this.stateTimer ?? 0) > 22) {
         const p = clamp(((this.stateTimer ?? 0) - 22) / 20, 0, 1);
-        BossUtil.drawDangerZone(ctx, this.pincer.mergeX, gy, 260, 12, p);
+        BossUtil.drawDangerZone(ctx, this.pincer.mergeX, gy, 260, 12, p, false);
       } else if (pat === 'PRESSURE_BURST') {
         const p = clamp((this.stateTimer ?? 0) / 32, 0, 1);
-        BossUtil.drawDangerZone(ctx, this.x, gy, (this.radiusX + 64) * 2, 12, p);
+        BossUtil.drawDangerZone(ctx, this.x, gy, (this.radiusX + 64) * 2, 12, p, true);
       } else if (pat === 'BOUND_PRESS') {
         const p = clamp((this.stateTimer ?? 0) / 30, 0, 1);
-        BossUtil.drawDangerZone(ctx, this.attackTargetX, gy, (this.radiusX + 30) * 2, 12, p);
+        BossUtil.drawDangerZone(ctx, this.attackTargetX, gy, (this.radiusX + 30) * 2, 12, p, true);
       } else if (pat === 'DEBRIS_MAELSTROM') {
         const p = clamp((this.stateTimer ?? 0) / 24, 0, 1);
-        BossUtil.drawDangerZone(ctx, this.x, gy, (this.radiusX + 58) * 2, 10, p);
+        BossUtil.drawDangerZone(ctx, this.x, gy, (this.radiusX + 58) * 2, 10, p, false);
       }
     } else if (this.state === 'ATTACK' && this.currentPattern === 'BOUND_PRESS') {
       BossUtil.drawDangerZone(ctx, this.attackTargetX, gy, (this.radiusX + 30) * 2, 12, 1);
@@ -2286,39 +2286,17 @@ export const SlimeBoss: BossEntity & {
         const tx = Math.round(b.targetX);
         const zoneW = b.kind === 'glob' ? 72 : b.kind === 'pillar' ? 48 : 40;
         const isRed = Boolean(b.unblockable);
-        if (isRed) {
-          BossUtil.drawDangerZone(ctx, tx, gy, zoneW, 9, prog);
-          ctx.save();
-          ctx.strokeStyle = 'rgba(255, 75, 65, 0.36)';
-          ctx.setLineDash([3, 4]);
-          ctx.beginPath();
-          ctx.moveTo(Math.round(b.x), Math.round(b.y + 10));
-          ctx.lineTo(tx, gy - 9);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
-          BossUtil.drawTelegraphRing(ctx, tx, gy - 4, prog, true);
-        } else {
-          const rx = Math.round(tx - zoneW / 2);
-          const fillW = Math.round(zoneW * prog);
-          ctx.save();
-          ctx.fillStyle = 'rgba(255, 224, 85, 0.2)';
-          ctx.fillRect(rx, gy - 8, zoneW, 8);
-          ctx.fillStyle = b.kind === 'glob' ? 'rgba(85, 255, 160, 0.52)' : 'rgba(255, 214, 70, 0.54)';
-          ctx.fillRect(Math.round(tx - fillW / 2), gy - 8, fillW, 8);
-          ctx.strokeStyle = b.kind === 'glob' ? (prog > 0.78 ? '#ffe055' : '#55ffaa') : '#ffe055';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(rx, gy - 8, zoneW, 8);
-          ctx.strokeStyle = b.kind === 'glob' ? 'rgba(130, 255, 190, 0.28)' : 'rgba(255, 224, 95, 0.35)';
-          ctx.setLineDash([3, 4]);
-          ctx.beginPath();
-          ctx.moveTo(Math.round(b.x), Math.round(b.y + 12));
-          ctx.lineTo(tx, gy - 8);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
-          BossUtil.drawTelegraphRing(ctx, tx, gy - 4, prog, false);
-        }
+        BossUtil.drawDangerZone(ctx, tx, gy, zoneW, isRed ? 9 : 8, prog, isRed);
+        ctx.save();
+        ctx.strokeStyle = isRed ? 'rgba(255, 65, 55, 0.42)' : 'rgba(255, 224, 85, 0.42)';
+        ctx.setLineDash([3, 4]);
+        ctx.beginPath();
+        ctx.moveTo(Math.round(b.x), Math.round(b.y + (isRed ? 10 : 12)));
+        ctx.lineTo(tx, gy - (isRed ? 9 : 8));
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+        BossUtil.drawTelegraphRing(ctx, tx, gy - 4, prog, isRed);
       }
     }
 
