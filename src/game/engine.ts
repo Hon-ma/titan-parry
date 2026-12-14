@@ -1016,13 +1016,14 @@ export class GameEngine {
     if (this.state === 'BATTLE' && P.state === 'ENGULFED') {
       const sx = (P.x - cx) * (W / Const.PW);
       const sy = (P.y - 42) * (H / Const.PH);
+      const prompt = P.engulfMode === 'VINE_DRAIN' ? '🌿 [Space] 連打で蔓を切り裂け！' : '⚡ [Space] 連打で切り裂け！';
       dCtx.save();
       dCtx.textAlign = 'center';
       dCtx.font = 'bold 21px sans-serif';
       dCtx.fillStyle = '#000';
-      dCtx.fillText('⚡ [Space] 連打で切り裂け！', sx + 2, sy + 2);
+      dCtx.fillText(prompt, sx + 2, sy + 2);
       dCtx.fillStyle = Math.floor(performance.now() / 80) % 2 === 0 ? '#ffe055' : '#ffffff';
-      dCtx.fillText('⚡ [Space] 連打で切り裂け！', sx, sy);
+      dCtx.fillText(prompt, sx, sy);
       dCtx.restore();
     } else if (this.state === 'BATTLE' && P.canPerformFatal(this.boss)) {
       const fp = BossUtil.getFatalPos(this.boss, P);

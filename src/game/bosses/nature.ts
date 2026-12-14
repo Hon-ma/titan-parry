@@ -25,11 +25,12 @@ interface NatureSprites {
   vineSpear: HTMLCanvasElement;
   meteorRed: HTMLCanvasElement;
   meteorGold: HTMLCanvasElement;
+  meteorBurstRed: HTMLCanvasElement;
+  meteorBurstGold: HTMLCanvasElement;
   mineRed: HTMLCanvasElement;
   mineGold: HTMLCanvasElement;
   mineBloomRed: HTMLCanvasElement;
   mineBloomGold: HTMLCanvasElement;
-  riftSeal: HTMLCanvasElement;
   thornWave: HTMLCanvasElement;
 }
 
@@ -130,16 +131,13 @@ interface PetalBit {
   telegraphProg: number;
 }
 
-interface SpatialRift {
+interface DrainOrb {
   x: number;
   y: number;
-  r: number;
-  timer: number;
-  warnDur: number;
-  activeDur: number;
-  dmg: number;
-  hitPlayer: boolean;
-  rot: number;
+  tx: number;
+  ty: number;
+  life: number;
+  maxLife: number;
 }
 
 interface StarMeteor {
@@ -378,12 +376,6 @@ function ensureSprites(): NatureSprites {
     [194, 48, 86],
     [255, 118, 148],
   ];
-  const spaceShades = [
-    [42, 14, 58],
-    [92, 26, 108],
-    [164, 48, 154],
-    [244, 124, 212],
-  ];
 
   // 新規魔法用ドット絵：星辰メテオ結晶（赤／黄、26x36、下向き矢尻結晶）
   const makeMeteorSpr = (isGold: boolean) =>
@@ -464,31 +456,34 @@ function ensureSprites(): NatureSprites {
       }
     );
 
-  // 新規魔法用ドット絵：空間花牢ミラー結晶枠（46x46）
-  const riftSeal = PixelArt.buildPart(
-    46,
-    46,
-    (x, y, w, h) => {
-      const dx = Math.abs(x - w / 2);
-      const dy = Math.abs(y - h / 2);
-      const diam = dx + dy;
-      const sq = Math.max(dx, dy);
-      if (diam > 21 && sq > 15) return null;
-      if (diam < 6) return { type: 'GLOW', bright: true };
-      if (diam < 10 || Math.abs(dx - dy) < 1.6) return { type: 'GLOW', bright: false };
-      if ((diam > 18 && diam <= 21) || (sq > 13 && sq <= 15 && diam <= 21)) {
-        return { type: 'GOLD', shade: 0.92 };
+  // 新規魔法用ドット絵：星辰メテオ着弾クリスタル炸裂冠（68x52）
+  const makeMeteorBurstSpr = (isGold: boolean) =>
+    PixelArt.buildPart(
+      68,
+      52,
+      (x, y, w, h) => {
+        const cx = x - w / 2;
+        const ny = (h - 2 - y) / (h - 4);
+        if (ny < 0 || ny > 1) return null;
+        const mainSpire = Math.max(0, 1 - Math.abs(cx) / 14);
+        const leftSpire = Math.max(0, 0.86 - Math.abs(cx + 15 + ny * 6) / 10);
+        const rightSpire = Math.max(0, 0.86 - Math.abs(cx - 15 - ny * 6) / 10);
+        const farL = Math.max(0, 0.56 - Math.abs(cx + 24 + ny * 4) / 7);
+        const farR = Math.max(0, 0.56 - Math.abs(cx - 24 - ny * 4) / 7);
+        const maxH = Math.max(mainSpire, leftSpire, rightSpire, farL, farR);
+        if (ny > maxH || maxH <= 0.04) return null;
+        if (Math.abs(cx) < 5 && ny < 0.72) return { type: 'GLOW', bright: ny < 0.38 };
+        if (ny > maxH - 0.16) return { type: 'GOLD', shade: 0.94 };
+        if (ny < 0.25 && Math.abs(cx) < 16) return { type: 'GLOW', bright: false };
+        return isGold ? { type: 'GOLD', shade: 0.94 - ny * 0.22 } : { shade: 0.94 - Math.abs(cx) / 42 - ny * 0.18 };
+      },
+      {
+        shades: crimsonShades,
+        altShades: goldTrim,
+        glowCol: isGold ? [255, 232, 92] : [255, 76, 134],
+        brightCol: [255, 255, 245],
       }
-      if (diam <= 21) return { shade: 0.9 - diam / 28 };
-      return null;
-    },
-    {
-      shades: spaceShades,
-      altShades: goldTrim,
-      glowCol: [255, 88, 178],
-      brightCol: [255, 240, 252],
-    }
-  );
+    );
 
   // 地這い茨ウェーブ用ドット絵（36x34）
   const thornWave = PixelArt.buildPart(
@@ -534,11 +529,12 @@ function ensureSprites(): NatureSprites {
     vineSpear,
     meteorRed: makeMeteorSpr(false),
     meteorGold: makeMeteorSpr(true),
+    meteorBurstRed: makeMeteorBurstSpr(false),
+    meteorBurstGold: makeMeteorBurstSpr(true),
     mineRed: makeMineSpr(false),
     mineGold: makeMineSpr(true),
     mineBloomRed: makeMineBloomSpr(false),
     mineBloomGold: makeMineBloomSpr(true),
-    riftSeal,
     thornWave,
   };
   return sprites;
@@ -576,18 +572,27 @@ type P1Attack =
   | 'ASTRAL_CROSS_PRISM'
   | 'ORBITAL_BIT_SALVO'
   | 'SKYROOT_METEOR_SLAM'
-  | 'ASTRAL_RUNE_PRISON'
+  | 'THORN_BIND_DRAIN'
   | 'LOTUS_MINE_FIELD';
 
-type P2Attack =
-  | 'P2_WHIP_AND_ORB'
-  | 'P2_SIGIL_AND_LANCE'
-  | 'P2_RESONANCE_BARRAGE'
-  | 'P2_THORN_AND_SWEEP'
-  | 'P2_KALEIDOSCOPE_FINALE'
-  | 'P2_SPIRAL_ORB_AND_WAVE'
-  | 'P2_BIT_PRISM_CROSSFIRE'
-  | 'P2_TWIN_VORTEX_CONVERGENCE';
+type P2FloraAttack =
+  | 'FLORA_TRIPLE_WHIP'
+  | 'FLORA_THORN_LANCE'
+  | 'FLORA_SPIN_SLASH'
+  | 'FLORA_ROOT_WAVE'
+  | 'FLORA_LEAP_SLAM'
+  | 'FLORA_DUEL_SLASH';
+
+type P2AstralAttack =
+  | 'ASTRAL_STAR_BARRAGE'
+  | 'ASTRAL_DUAL_SIGILS'
+  | 'ASTRAL_THORN_PILLARS'
+  | 'ASTRAL_PRISM_LASER'
+  | 'ASTRAL_LOTUS_MINES'
+  | 'ASTRAL_METEOR_SHOWER';
+
+type P2SubState = 'IDLE' | 'MOVE' | 'ATTACK' | 'RECOVER';
+type P2ComboPattern = 'COMBO_BIND_SNIPE' | 'COMBO_CROSS_AMBUSH';
 
 interface NatureBossEntity extends BossEntity {
   x: number;
@@ -606,6 +611,15 @@ interface NatureBossEntity extends BossEntity {
     open: number;
     hitFlash: number;
     hurtSquash: number;
+    state: P2SubState;
+    stateTimer: number;
+    currentPattern: P2FloraAttack;
+    patternStep: number;
+    lastPatterns: P2FloraAttack[];
+    comboHitsLeft: number;
+    attackDir: number;
+    slamTargetX: number;
+    recoverDur: number;
     tentacles: TentacleLimb[];
   };
   astral: {
@@ -620,13 +634,33 @@ interface NatureBossEntity extends BossEntity {
     hitFlash: number;
     stalledTimer: number;
     orbFlash: number;
+    state: P2SubState;
+    stateTimer: number;
+    currentPattern: P2AstralAttack;
+    patternStep: number;
+    lastPatterns: P2AstralAttack[];
+    recoverDur: number;
   };
+  p2ComboActive: boolean;
+  p2ComboPending: boolean;
+  p2ComboPattern: P2ComboPattern;
+  p2ComboLastPattern: P2ComboPattern | null;
+  p2ComboTimer: number;
+  p2ComboStep: number;
+  p2ComboActionCount: number;
+  p2ComboUsedCount: number;
+  p2ComboDir: 1 | -1;
+  p2ComboSnipeTimer: number;
+  p2ComboSnipeAimX: number;
+  p2ComboSnipeAimY: number;
+  p2ComboSnipeLocked: boolean;
+  p2ComboSnipeFired: boolean;
   orbs: ArcaneOrb[];
   sigils: SigilTrap[];
   beams: PrismBeam[];
   waves: GroundWave[];
   whipRibbons: WhipRibbon[];
-  rifts: SpatialRift[];
+  drainOrbs: DrainOrb[];
   meteors: StarMeteor[];
   mines: LotusMine[];
   bits: PetalBit[];
@@ -635,12 +669,13 @@ interface NatureBossEntity extends BossEntity {
   flurryBaseX: number;
   flurryLocks: { x: number; y: number; dir: number }[];
   slamTargetX: number;
-  prisonWaveActive: boolean;
-  prisonPullProg: number;
+  bindGrabDir: 1 | -1;
+  bindGrabActive: boolean;
+  bindGrabSucceeded: boolean;
   rootStabs: { targetX: number; groundX: number; impacted: boolean }[];
   tentacles: TentacleLimb[];
   partBreaker: PartBreaker;
-  currentPattern: P1Attack | P2Attack;
+  currentPattern: P1Attack;
   patternStep: number;
   lastPatterns: string[];
   hoverPhase: number;
@@ -663,17 +698,26 @@ interface NatureBossEntity extends BossEntity {
   enterStagger(): void;
   triggerPhaseSplit(): void;
   enterDeath(): void;
+  onFloraParried(knockDir: number): void;
   updateTentaclesIdle(cx: number, cy: number, limbs: TentacleLimb[], dt: number, spread?: number, wingPose?: boolean): void;
   updateBits(dt: number): void;
   spawnReflectableOrb(sx: number, sy: number, tx: number, ty: number, speed: number, dmg: number, isLarge?: boolean): void;
   addWhipRibbon(x1: number, y1: number, x2: number, y2: number, col: string): void;
   updateProjectiles(dt: number, player: PlayerInterface): void;
   chooseP1Pattern(player: PlayerInterface): P1Attack;
-  chooseP2Pattern(): P2Attack;
-  startAttackState(pat: P1Attack | P2Attack): void;
+  hasImminentUnblockable(source: 'FLORA' | 'ASTRAL', leadFrames: number): boolean;
+  chooseFloraPattern(player: PlayerInterface): P2FloraAttack;
+  chooseAstralPattern(): P2AstralAttack;
+  startAttackState(pat: P1Attack): void;
+  startFloraAttack(pat: P2FloraAttack, player: PlayerInterface): void;
+  startAstralAttack(pat: P2AstralAttack): void;
+  startP2Combo(pat: P2ComboPattern, player: PlayerInterface): void;
+  updateP2Combo(dt: number, player: PlayerInterface): void;
   triggerPetalResetPulse(player: PlayerInterface): void;
   updatePhase1(dt: number, player: PlayerInterface): void;
   updatePhase2(dt: number, player: PlayerInterface): void;
+  updateFloraAI(dt: number, player: PlayerInterface): void;
+  updateAstralAI(dt: number, player: PlayerInterface): void;
   drawRuneRings(
     ctx: CanvasRenderingContext2D,
     cx: number,
@@ -754,15 +798,16 @@ export const NatureBoss: NatureBossEntity = {
   flurryBaseX: 420,
   flurryLocks: [],
   slamTargetX: 420,
-  prisonWaveActive: false,
-  prisonPullProg: 0,
+  bindGrabDir: -1,
+  bindGrabActive: false,
+  bindGrabSucceeded: false,
   rootStabs: [],
   orbs: [],
   sigils: [],
   beams: [],
   waves: [],
   whipRibbons: [],
-  rifts: [],
+  drainOrbs: [],
   meteors: [],
   mines: [],
   partBreaker: BossUtil.createPartBreaker({
@@ -771,31 +816,60 @@ export const NatureBoss: NatureBossEntity = {
 
   flora: {
     x: 610,
-    y: 192,
+    y: 172,
     vx: 0,
     vy: 0,
     targetX: 610,
-    targetY: 192,
+    targetY: 172,
     facing: -1,
     tilt: 0,
     open: 0.45,
     hitFlash: 0,
     hurtSquash: 0,
+    state: 'IDLE',
+    stateTimer: 0,
+    currentPattern: 'FLORA_TRIPLE_WHIP',
+    patternStep: 0,
+    lastPatterns: [],
+    comboHitsLeft: 0,
+    attackDir: -1,
+    slamTargetX: 420,
+    recoverDur: 22,
     tentacles: [],
   },
   astral: {
     x: 720,
-    y: 124,
+    y: 104,
     vx: 0,
     vy: 0,
     targetX: 720,
-    targetY: 124,
+    targetY: 104,
     ringAngle: 0,
     open: 0.5,
     hitFlash: 0,
     stalledTimer: 0,
     orbFlash: 0,
+    state: 'IDLE',
+    stateTimer: 0,
+    currentPattern: 'ASTRAL_STAR_BARRAGE',
+    patternStep: 0,
+    lastPatterns: [],
+    recoverDur: 26,
   },
+  p2ComboActive: false,
+  p2ComboPending: false,
+  p2ComboPattern: 'COMBO_BIND_SNIPE',
+  p2ComboLastPattern: null,
+  p2ComboTimer: 0,
+  p2ComboStep: 0,
+  p2ComboActionCount: 0,
+  p2ComboUsedCount: 0,
+  p2ComboDir: -1,
+  p2ComboSnipeTimer: 0,
+  p2ComboSnipeAimX: 420,
+  p2ComboSnipeAimY: 200,
+  p2ComboSnipeLocked: false,
+  p2ComboSnipeFired: false,
 
   reset() {
     const gy = GY();
@@ -841,7 +915,7 @@ export const NatureBoss: NatureBossEntity = {
     this.beams = [];
     this.waves = [];
     this.whipRibbons = [];
-    this.rifts = [];
+    this.drainOrbs = [];
     this.meteors = [];
     this.mines = [];
     this.bitMode = 'ORBIT';
@@ -849,8 +923,9 @@ export const NatureBoss: NatureBossEntity = {
     this.flurryBaseX = 420;
     this.flurryLocks = [];
     this.slamTargetX = 420;
-    this.prisonWaveActive = false;
-    this.prisonPullProg = 0;
+    this.bindGrabDir = -1;
+    this.bindGrabActive = false;
+    this.bindGrabSucceeded = false;
     this.rootStabs = [];
 
     this.partBreaker = BossUtil.createPartBreaker({
@@ -879,38 +954,67 @@ export const NatureBoss: NatureBossEntity = {
 
     this.flora = {
       x: 610,
-      y: gy - 54,
+      y: gy - 66,
       vx: 0,
       vy: 0,
       targetX: 610,
-      targetY: gy - 54,
+      targetY: gy - 66,
       facing: -1,
       tilt: 0,
       open: 0.45,
       hitFlash: 0,
       hurtSquash: 0,
+      state: 'IDLE',
+      stateTimer: 0,
+      currentPattern: 'FLORA_TRIPLE_WHIP',
+      patternStep: 0,
+      lastPatterns: [],
+      comboHitsLeft: 0,
+      attackDir: -1,
+      slamTargetX: 420,
+      recoverDur: 22,
       tentacles: [
-        makeTentacle(-1, 0, 610, gy - 54),
-        makeTentacle(1, 0, 610, gy - 54),
-        makeTentacle(-1, 1, 610, gy - 54),
-        makeTentacle(1, 1, 610, gy - 54),
-        makeTentacle(-1, 2, 610, gy - 54),
-        makeTentacle(1, 2, 610, gy - 54),
+        makeTentacle(-1, 0, 610, gy - 66),
+        makeTentacle(1, 0, 610, gy - 66),
+        makeTentacle(-1, 1, 610, gy - 66),
+        makeTentacle(1, 1, 610, gy - 66),
+        makeTentacle(-1, 2, 610, gy - 66),
+        makeTentacle(1, 2, 610, gy - 66),
       ],
     };
     this.astral = {
       x: 720,
-      y: gy - 126,
+      y: gy - 134,
       vx: 0,
       vy: 0,
       targetX: 720,
-      targetY: gy - 126,
+      targetY: gy - 134,
       ringAngle: 0,
       open: 0.55,
       hitFlash: 0,
       stalledTimer: 0,
       orbFlash: 0,
+      state: 'IDLE',
+      stateTimer: 0,
+      currentPattern: 'ASTRAL_STAR_BARRAGE',
+      patternStep: 0,
+      lastPatterns: [],
+      recoverDur: 26,
     };
+    this.p2ComboActive = false;
+    this.p2ComboPending = false;
+    this.p2ComboPattern = 'COMBO_BIND_SNIPE';
+    this.p2ComboLastPattern = null;
+    this.p2ComboTimer = 0;
+    this.p2ComboStep = 0;
+    this.p2ComboActionCount = 0;
+    this.p2ComboUsedCount = 0;
+    this.p2ComboDir = -1;
+    this.p2ComboSnipeTimer = 0;
+    this.p2ComboSnipeAimX = 420;
+    this.p2ComboSnipeAimY = gy - 20;
+    this.p2ComboSnipeLocked = false;
+    this.p2ComboSnipeFired = false;
 
     if (typeof document !== 'undefined') ensureSprites();
   },
@@ -1037,15 +1141,32 @@ export const NatureBoss: NatureBossEntity = {
     if (this.phase < 2) this.phase = 2;
     const gy = GY();
     this.flora.x = clamp(this.x - 55, 110, WW() - 110);
-    this.flora.y = gy - 54;
+    this.flora.y = gy - 66;
     this.flora.targetX = this.flora.x;
     this.flora.targetY = this.flora.y;
+    this.flora.state = 'IDLE';
+    this.flora.stateTimer = 0;
+    this.flora.comboHitsLeft = 0;
+    this.flora.lastPatterns = [];
     this.astral.x = clamp(this.x + 70, 120, WW() - 120);
-    this.astral.y = gy - 126;
+    this.astral.y = gy - 134;
     this.astral.targetX = this.astral.x;
     this.astral.targetY = this.astral.y;
-    this.state = 'RECOVER';
-    this.stateTimer = 18;
+    this.astral.state = 'IDLE';
+    this.astral.stateTimer = 10;
+    this.astral.stalledTimer = 0;
+    this.astral.lastPatterns = [];
+    this.p2ComboActive = false;
+    this.p2ComboPending = false;
+    this.p2ComboActionCount = 0;
+    this.p2ComboUsedCount = 0;
+    this.p2ComboLastPattern = null;
+    this.p2ComboTimer = 0;
+    this.p2ComboStep = 0;
+    this.p2ComboSnipeLocked = false;
+    this.p2ComboSnipeFired = false;
+    this.state = 'IDLE';
+    this.stateTimer = 0;
     this.coreExposed = false;
   },
 
@@ -1216,10 +1337,11 @@ export const NatureBoss: NatureBossEntity = {
     this.vortexActive = false;
     this.bitMode = 'ORBIT';
     this.bitRecoil = [0, 0, 0, 0, 0, 0];
-    this.prisonWaveActive = false;
+    this.bindGrabActive = false;
+    this.bindGrabSucceeded = false;
     this.beams = [];
     this.sigils = [];
-    this.rifts = [];
+    this.drainOrbs = [];
     this.meteors = [];
     this.mines = [];
     this.comboHitsLeft = 0;
@@ -1233,6 +1355,17 @@ export const NatureBoss: NatureBossEntity = {
       t.telegraph = 'NONE';
       t.active = false;
     }
+    this.flora.state = 'IDLE';
+    this.flora.stateTimer = 0;
+    this.flora.comboHitsLeft = 0;
+    this.astral.state = 'IDLE';
+    this.astral.stateTimer = 0;
+    this.astral.orbFlash = 0;
+    this.astral.stalledTimer = 0;
+    this.p2ComboActive = false;
+    this.p2ComboPending = false;
+    this.p2ComboSnipeLocked = false;
+    this.p2ComboSnipeFired = false;
     Sound.bossSlam();
     Effects.triggerHitStop(9, 6);
     const fx = this.phase === 2 ? this.flora.x : this.x;
@@ -1280,22 +1413,50 @@ export const NatureBoss: NatureBossEntity = {
       return;
     }
 
-    if (this.phase === 1 && this.hp <= this.maxHp * 0.55) {
+    if (this.phase === 1 && this.hp <= this.maxHp * 0.45) {
       this.triggerPhaseSplit();
     }
   },
 
+  onFloraParried(knockDir: number) {
+    if (this.state === 'DEAD' || this.state === 'SPLITTING' || this.state === 'STAGGER') return;
+    if (this.flora.comboHitsLeft > 1) {
+      this.flora.comboHitsLeft--;
+      this.flora.hitFlash = 8;
+      this.flora.x = clamp(this.flora.x + knockDir * 12, 75, WW() - 75);
+      this.addPosture(12);
+      return;
+    }
+    this.flora.comboHitsLeft = 0;
+    for (const t of this.flora.tentacles) {
+      t.telegraph = 'NONE';
+      t.active = false;
+    }
+    this.flora.hitFlash = 14;
+    this.flora.x = clamp(this.flora.x + knockDir * 22, 75, WW() - 75);
+    this.flora.state = 'RECOVER';
+    this.flora.stateTimer = 0;
+    this.flora.recoverDur = 36;
+    if (this.p2ComboActive && this.p2ComboPattern === 'COMBO_CROSS_AMBUSH') {
+      this.p2ComboActive = false;
+      this.astral.state = 'RECOVER';
+      this.astral.stateTimer = 0;
+      this.astral.recoverDur = 26;
+    }
+    this.addPosture(28);
+  },
+
   onParried(knockDir: number) {
     if (this.state === 'DEAD' || this.state === 'SPLITTING' || this.state === 'STAGGER') return;
+    if (this.phase === 2) {
+      this.onFloraParried(knockDir);
+      return;
+    }
     if (this.comboHitsLeft && this.comboHitsLeft > 1) {
       this.comboHitsLeft--;
-      if (this.phase === 1) {
-        this.hitFlash = 8;
-        this.x = clamp(this.x + knockDir * 10, 75, WW() - 75);
-      } else {
-        this.flora.hitFlash = 8;
-        this.flora.x = clamp(this.flora.x + knockDir * 12, 75, WW() - 75);
-      }
+      this.hitFlash = 8;
+      this.x = clamp(this.x + knockDir * 10, 75, WW() - 75);
+      this.addPosture(12);
       return;
     }
 
@@ -1303,40 +1464,110 @@ export const NatureBoss: NatureBossEntity = {
     this.vortexActive = false;
     this.bitMode = 'ORBIT';
     this.bitRecoil = [0, 0, 0, 0, 0, 0];
-    this.prisonWaveActive = false;
+    this.bindGrabActive = false;
     this.coreExposed = true;
     for (const b of this.bits) b.telegraph = 'NONE';
     for (const t of this.tentacles) {
       t.telegraph = 'NONE';
       t.active = false;
     }
-    for (const t of this.flora.tentacles) {
-      t.telegraph = 'NONE';
-      t.active = false;
-    }
-    if (this.phase === 1) {
-      this.hitFlash = 14;
-      this.x = clamp(this.x + knockDir * 24, 75, WW() - 75);
-    } else {
-      this.flora.hitFlash = 14;
-      this.flora.x = clamp(this.flora.x + knockDir * 24, 75, WW() - 75);
-    }
+    this.hitFlash = 14;
+    this.x = clamp(this.x + knockDir * 24, 75, WW() - 75);
     this.state = 'RECOVER';
     this.stateTimer = 46;
+    this.addPosture(28);
   },
 
   onHeavyFlinch(knockDir: number) {
     if (this.state === 'DEAD' || this.state === 'SPLITTING' || this.state === 'STAGGER') return;
-    if (this.state === 'RECOVER' || this.state === 'IDLE' || this.state === 'MOVE') {
-      if (this.phase === 1) {
+    if (this.phase === 1) {
+      if (this.state === 'RECOVER' || this.state === 'IDLE' || this.state === 'MOVE') {
         this.hitFlash = 12;
         this.hurtSquash = 0.35;
         this.x = clamp(this.x + knockDir * 14, 75, WW() - 75);
-      } else {
-        this.flora.hitFlash = 12;
-        this.flora.hurtSquash = 0.35;
-        this.flora.x = clamp(this.flora.x + knockDir * 16, 75, WW() - 75);
       }
+    } else if (this.flora.state === 'RECOVER' || this.flora.state === 'IDLE' || this.flora.state === 'MOVE') {
+      this.flora.hitFlash = 12;
+      this.flora.hurtSquash = 0.35;
+      this.flora.x = clamp(this.flora.x + knockDir * 16, 75, WW() - 75);
+    }
+  },
+
+  getEngulfTarget(_player: PlayerInterface) {
+    const bx = this.phase === 2 ? this.flora.x : this.x;
+    const by = this.phase === 2 ? this.flora.y : this.y;
+    return {
+      x: clamp(bx + this.bindGrabDir * 44, 48, WW() - 48),
+      y: Math.min(GY() - 10, by + 18),
+    };
+  },
+
+  onEngulfStruggle() {
+    if (this.phase === 2) {
+      this.flora.hitFlash = 4;
+      this.flora.hurtSquash = 0.14;
+    } else {
+      this.hitFlash = 4;
+    }
+    Effects.shakeMag = Math.max(Effects.shakeMag, 2.5);
+    const tgt = this.getEngulfTarget?.({} as PlayerInterface) ?? {
+      x: clamp((this.phase === 2 ? this.flora.x : this.x) + this.bindGrabDir * 44, 48, WW() - 48),
+      y: Math.min(GY() - 10, (this.phase === 2 ? this.flora.y : this.y) + 18),
+    };
+    Effects.spawnParticles(tgt.x, tgt.y - 10, '#ffe066', 6, 3.0, 2);
+  },
+
+  onEngulfDrainTick(_dmg: number, player: PlayerInterface) {
+    const healAmt = this.phase === 2 ? 70 : 90;
+    const tx = this.phase === 2 ? this.flora.x : this.x;
+    const ty = this.phase === 2 ? this.flora.y : this.y;
+    this.hp = Math.min(this.maxHp, this.hp + healAmt);
+    for (let k = 0; k < 4; k++) {
+      this.drainOrbs.push({
+        x: player.x + (Math.random() - 0.5) * 10,
+        y: player.y - 12 + (Math.random() - 0.5) * 8,
+        tx,
+        ty,
+        life: -k * 2,
+        maxLife: 16,
+      });
+    }
+    Effects.addShockwave(tx, ty, '#ff4488', 46, 2);
+    Effects.spawnFloatingText(tx, ty - 30, `+${healAmt} HP吸収`, '#55ff99', 18);
+  },
+
+  onEngulfEscape(brokeOut: boolean, player: PlayerInterface) {
+    this.bindGrabActive = false;
+    const limbs = this.phase === 2 ? this.flora.tentacles : this.tentacles;
+    for (const limb of limbs) {
+      limb.active = false;
+      limb.telegraph = 'NONE';
+    }
+    const bx = this.phase === 2 ? this.flora.x : this.x;
+    const by = this.phase === 2 ? this.flora.y : this.y;
+    if (brokeOut) {
+      const dmg = 130;
+      if (this.phase === 2) {
+        this.flora.hitFlash = 10;
+        this.flora.hurtSquash = 0.35;
+        this.flora.open = 1.0;
+      } else {
+        this.hitFlash = 8;
+        this.hurtSquash = 0.35;
+        this.petalOpen = 1.05;
+      }
+      player.registerHit(dmg, true);
+      this.onHit(dmg, bx, by, true, `蔓切断 ${dmg}!!`, this.phase === 2 ? 'FLORA' : undefined);
+      this.addPosture(45);
+    } else {
+      const finHeal = 160;
+      this.hp = Math.min(this.maxHp, this.hp + finHeal);
+      Effects.addShockwave(bx, by, '#ff4477', 78, 3);
+      Effects.spawnFloatingText(bx, by - 30, `+${finHeal} HP吸収!!`, '#ff6699', 22);
+    }
+    if (this.phase === 1 && this.state !== 'STAGGER' && this.state !== 'SPLITTING' && this.state !== 'DEAD') {
+      this.state = 'RECOVER';
+      this.stateTimer = 0;
     }
   },
 
@@ -1347,13 +1578,13 @@ export const NatureBoss: NatureBossEntity = {
     this.splitAnimProg = 0;
     this.vortexActive = false;
     this.bitMode = 'ORBIT';
-    this.prisonWaveActive = false;
+    this.bindGrabActive = false;
     this.beams = [];
     this.sigils = [];
     this.orbs = [];
     this.waves = [];
     this.whipRibbons = [];
-    this.rifts = [];
+    this.drainOrbs = [];
     this.meteors = [];
     this.mines = [];
     this.comboHitsLeft = 0;
@@ -1361,9 +1592,27 @@ export const NatureBoss: NatureBossEntity = {
     this._posture = Math.min(this._posture ?? 0, 80);
 
     this.flora.x = this.x;
-    this.flora.y = this.y + 12;
+    this.flora.y = this.y + 10;
+    this.flora.state = 'IDLE';
+    this.flora.stateTimer = 0;
+    this.flora.comboHitsLeft = 0;
+    this.flora.lastPatterns = [];
     this.astral.x = this.x;
     this.astral.y = this.y - 10;
+    this.astral.state = 'IDLE';
+    this.astral.stateTimer = 10;
+    this.astral.stalledTimer = 0;
+    this.astral.orbFlash = 0;
+    this.astral.lastPatterns = [];
+    this.p2ComboActive = false;
+    this.p2ComboPending = false;
+    this.p2ComboActionCount = 0;
+    this.p2ComboUsedCount = 0;
+    this.p2ComboLastPattern = null;
+    this.p2ComboTimer = 0;
+    this.p2ComboStep = 0;
+    this.p2ComboSnipeLocked = false;
+    this.p2ComboSnipeFired = false;
     for (const b of this.bits) b.telegraph = 'NONE';
     for (const t of this.flora.tentacles) {
       t.telegraph = 'NONE';
@@ -1383,12 +1632,14 @@ export const NatureBoss: NatureBossEntity = {
     this.deathTimer = 0;
     this.vortexActive = false;
     this.bitMode = 'ORBIT';
-    this.prisonWaveActive = false;
+    this.bindGrabActive = false;
+    this.p2ComboActive = false;
+    this.p2ComboPending = false;
     this.beams = [];
     this.sigils = [];
     this.orbs = [];
     this.waves = [];
-    this.rifts = [];
+    this.drainOrbs = [];
     this.meteors = [];
     this.mines = [];
     Sound.bossRoar();
@@ -1564,8 +1815,9 @@ export const NatureBoss: NatureBossEntity = {
         o.y += o.vy * dt;
 
         if (d < 32) {
-          const reflDmg = o.isLarge ? 260 : 205;
-          const postAmt = o.isLarge ? 48 : 32;
+          const isP2 = o.targetType === 'ASTRAL';
+          const reflDmg = isP2 ? (o.isLarge ? 230 : 170) : o.isLarge ? 260 : 205;
+          const postAmt = isP2 ? (o.isLarge ? 40 : 24) : o.isLarge ? 48 : 32;
           Sound.hit(true);
           Effects.triggerHitStop(o.isLarge ? 10 : 6, o.isLarge ? 7 : 4);
           Effects.addShockwave(tx, ty, '#66ffff', o.isLarge ? 105 : 64, 3);
@@ -1576,11 +1828,14 @@ export const NatureBoss: NatureBossEntity = {
             ty,
             true,
             o.isLarge ? `大魔導反射 ${reflDmg}!!` : `反射 ${reflDmg}!`,
-            o.targetType === 'ASTRAL' ? 'ASTRAL' : undefined
+            isP2 ? 'ASTRAL' : undefined
           );
           this.addPosture(postAmt);
-          if (o.targetType === 'ASTRAL' && o.isLarge && this.state !== 'STAGGER') {
+          if (isP2 && o.isLarge && this.state !== 'STAGGER') {
             this.astral.stalledTimer = 115;
+            this.astral.state = 'RECOVER';
+            this.astral.stateTimer = 0;
+            this.astral.recoverDur = 28;
             Effects.spawnFloatingText(tx, ty - 30, '蒼核墜落チャンス！', '#66eeff', 22);
           } else if (this.phase === 1) {
             this.coreExposed = true;
@@ -1687,35 +1942,13 @@ export const NatureBoss: NatureBossEntity = {
       }
     }
 
-    // 5. 星辰禁域・空間花牢破砕（ASTRAL RIFT / RED UNBLOCKABLE）
-    for (let i = this.rifts.length - 1; i >= 0; i--) {
-      const rf = this.rifts[i];
-      rf.timer += dt;
-      rf.rot += 0.06 * dt;
-      if (rf.timer >= rf.warnDur && rf.timer < rf.warnDur + rf.activeDur) {
-        if (rf.timer - dt < rf.warnDur) {
-          Sound.bossSlam();
-          Sound.magicCast();
-          Effects.shakeMag = Math.max(Effects.shakeMag, 5.2);
-          Effects.addShockwave(rf.x, rf.y, '#ff4488', rf.r + 22, 3);
-          Effects.spawnParticles(rf.x, rf.y, '#ff77aa', 22, 4.6, 2.5, -0.04);
-          for (let k = 0; k < 6; k++) {
-            Effects.addSparkLine(rf.x, rf.y, (k * Math.PI) / 3 + rf.rot, rf.r * 0.9, '#ffffff');
-          }
-        }
-        if (
-          !rf.hitPlayer &&
-          Math.abs(player.x - rf.x) < rf.r * 0.85 &&
-          player.y > gy - rf.r * 1.65 &&
-          player.y <= gy + 8
-        ) {
-          rf.hitPlayer = true;
-          const knockDir = player.x >= rf.x ? 1 : -1;
-          player.receiveAttack(rf.dmg, knockDir, rf.x, rf.y, false, this);
-        }
-      }
-      if (rf.timer >= rf.warnDur + rf.activeDur) {
-        this.rifts.splice(i, 1);
+    // 5. 捕縛棘蔓・生命吸収オーブ（プレイヤーからボスへ吸収される生命粒子）
+    for (let i = this.drainOrbs.length - 1; i >= 0; i--) {
+      const doObj = this.drainOrbs[i];
+      doObj.life += dt;
+      if (doObj.life >= doObj.maxLife) {
+        Effects.spawnParticles(doObj.tx, doObj.ty, '#55ff99', 4, 2.2, 1.5);
+        this.drainOrbs.splice(i, 1);
       }
     }
 
@@ -1754,9 +1987,14 @@ export const NatureBoss: NatureBossEntity = {
         m.y = m.ty;
         if (m.timer - dt < m.warnDur + m.fallDur && !m.reflected) {
           Sound.bossSlam();
-          Effects.shakeMag = Math.max(Effects.shakeMag, m.parryable ? 5.5 : 4.0);
-          Effects.addShockwave(m.tx, gy - 4, m.parryable ? '#ffe055' : '#ff4466', m.r + 18, 3);
-          Effects.spawnParticles(m.tx, gy - 6, m.parryable ? '#ffe877' : '#ff88aa', 16, 4.0, 2.2, -0.06);
+          Effects.shakeMag = Math.max(Effects.shakeMag, m.parryable ? 6.0 : 4.5);
+          Effects.addShockwave(m.tx, gy - 4, m.parryable ? '#ffe055' : '#ff4466', m.r + 24, 3);
+          Effects.addSlash(m.tx, gy - 14, -Math.PI / 2, m.parryable ? 44 : 34, 1.45, m.parryable ? '#ffe877' : '#ff5588', true);
+          for (let sk = 0; sk < 5; sk++) {
+            const ang = -Math.PI * (0.15 + sk * 0.175);
+            Effects.addSparkLine(m.tx, gy - 4, ang, m.parryable ? 36 : 28, m.parryable ? '#ffe055' : '#ff7799');
+          }
+          Effects.spawnParticles(m.tx, gy - 6, m.parryable ? '#ffe877' : '#ff88aa', 20, 4.4, 2.4, -0.06);
         }
         if (!m.hitPlayer && !m.reflected && m.timer < m.warnDur + m.fallDur + 8) {
           if (Math.abs(player.x - m.tx) < m.r && player.y > gy - m.r * 1.45 && player.y <= gy + 8) {
@@ -1838,7 +2076,7 @@ export const NatureBoss: NatureBossEntity = {
             'FLOWER_SIGIL_BLOOM',
           ];
     const pool: P1Attack[] = unlockedMid
-      ? [...basePool, 'SKYROOT_METEOR_SLAM', 'ASTRAL_RUNE_PRISON']
+      ? [...basePool, 'SKYROOT_METEOR_SLAM', 'THORN_BIND_DRAIN']
       : basePool;
     const filtered = pool.filter((p) => !this.lastPatterns.includes(p));
     const pickFrom = filtered.length > 0 ? filtered : pool;
@@ -1848,26 +2086,95 @@ export const NatureBoss: NatureBossEntity = {
     return chosen;
   },
 
-  chooseP2Pattern(): P2Attack {
-    const pool: P2Attack[] = [
-      'P2_WHIP_AND_ORB',
-      'P2_SIGIL_AND_LANCE',
-      'P2_RESONANCE_BARRAGE',
-      'P2_THORN_AND_SWEEP',
-      'P2_KALEIDOSCOPE_FINALE',
-      'P2_SPIRAL_ORB_AND_WAVE',
-      'P2_BIT_PRISM_CROSSFIRE',
-      'P2_TWIN_VORTEX_CONVERGENCE',
+  hasImminentUnblockable(source: 'FLORA' | 'ASTRAL', leadFrames: number): boolean {
+    const minT = leadFrames - 18;
+    const maxT = leadFrames + 18;
+    for (const s of this.sigils) {
+      const hitAt = s.warnDur - s.timer;
+      if (hitAt >= minT && hitAt <= maxT) return true;
+      if (s.timer >= s.warnDur && s.timer < s.warnDur + s.activeDur && leadFrames <= 24) return true;
+    }
+    for (const b of this.beams) {
+      const startAt = b.warnDur - b.timer;
+      const endAt = b.warnDur + b.activeDur - b.timer;
+      if (endAt >= minT && startAt <= maxT) return true;
+    }
+    for (const m of this.meteors) {
+      if (!m.parryable) {
+        const hitAt = m.warnDur + m.fallDur - m.timer;
+        if (hitAt >= minT && hitAt <= maxT) return true;
+      }
+    }
+    if (source === 'FLORA' && this.astral.state === 'ATTACK') {
+      const p = this.astral.currentPattern;
+      if (p === 'ASTRAL_PRISM_LASER' || p === 'ASTRAL_DUAL_SIGILS' || p === 'ASTRAL_THORN_PILLARS') {
+        if (this.astral.stateTimer < 72) return true;
+      }
+    }
+    if (source === 'ASTRAL' && this.flora.state === 'ATTACK') {
+      const p = this.flora.currentPattern;
+      if ((p === 'FLORA_ROOT_WAVE' || p === 'FLORA_LEAP_SLAM') && this.flora.stateTimer < 56) {
+        return true;
+      }
+    }
+    return false;
+  },
+
+  chooseFloraPattern(player: PlayerInterface): P2FloraAttack {
+    const dist = Math.abs(player.x - this.flora.x);
+    const closePool: P2FloraAttack[] = [
+      'FLORA_TRIPLE_WHIP',
+      'FLORA_SPIN_SLASH',
+      'FLORA_DUEL_SLASH',
+      'FLORA_ROOT_WAVE',
+      'FLORA_LEAP_SLAM',
+      'FLORA_THORN_LANCE',
     ];
-    const filtered = pool.filter((p) => !this.lastPatterns.includes(p));
+    const farPool: P2FloraAttack[] = [
+      'FLORA_THORN_LANCE',
+      'FLORA_LEAP_SLAM',
+      'FLORA_ROOT_WAVE',
+      'FLORA_TRIPLE_WHIP',
+      'FLORA_DUEL_SLASH',
+      'FLORA_SPIN_SLASH',
+    ];
+    let pool = dist < 155 ? closePool : farPool;
+    if (this.hasImminentUnblockable('FLORA', 36)) {
+      const safe = pool.filter((p) => p !== 'FLORA_ROOT_WAVE' && p !== 'FLORA_LEAP_SLAM');
+      if (safe.length > 0) pool = safe;
+    }
+    const filtered = pool.filter((p) => !this.flora.lastPatterns.includes(p));
     const pickFrom = filtered.length > 0 ? filtered : pool;
     const chosen = pickFrom[Math.floor(Math.random() * pickFrom.length)];
-    this.lastPatterns.push(chosen);
-    if (this.lastPatterns.length > 3) this.lastPatterns.shift();
+    this.flora.lastPatterns.push(chosen);
+    if (this.flora.lastPatterns.length > 3) this.flora.lastPatterns.shift();
     return chosen;
   },
 
-  startAttackState(pat: P1Attack | P2Attack) {
+  chooseAstralPattern(): P2AstralAttack {
+    let pool: P2AstralAttack[] = [
+      'ASTRAL_STAR_BARRAGE',
+      'ASTRAL_DUAL_SIGILS',
+      'ASTRAL_THORN_PILLARS',
+      'ASTRAL_PRISM_LASER',
+      'ASTRAL_LOTUS_MINES',
+      'ASTRAL_METEOR_SHOWER',
+    ];
+    if (this.hasImminentUnblockable('ASTRAL', 44)) {
+      const safe = pool.filter(
+        (p) => p !== 'ASTRAL_PRISM_LASER' && p !== 'ASTRAL_DUAL_SIGILS' && p !== 'ASTRAL_THORN_PILLARS'
+      );
+      if (safe.length > 0) pool = safe;
+    }
+    const filtered = pool.filter((p) => !this.astral.lastPatterns.includes(p));
+    const pickFrom = filtered.length > 0 ? filtered : pool;
+    const chosen = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+    this.astral.lastPatterns.push(chosen);
+    if (this.astral.lastPatterns.length > 3) this.astral.lastPatterns.shift();
+    return chosen;
+  },
+
+  startAttackState(pat: P1Attack) {
     this.currentPattern = pat;
     this.state = 'ATTACK';
     this.stateTimer = 0;
@@ -1876,8 +2183,8 @@ export const NatureBoss: NatureBossEntity = {
     this.vortexActive = false;
     this.bitMode = 'ORBIT';
     this.bitRecoil = [0, 0, 0, 0, 0, 0];
-    this.prisonWaveActive = false;
-    this.prisonPullProg = 0;
+    this.bindGrabActive = false;
+    this.bindGrabSucceeded = false;
     this.rootStabs = [];
     this.flurryLocks = [];
     for (const b of this.bits) b.telegraph = 'NONE';
@@ -1889,6 +2196,27 @@ export const NatureBoss: NatureBossEntity = {
       limb.telegraph = 'NONE';
       limb.active = false;
     }
+  },
+
+  startFloraAttack(pat: P2FloraAttack, player: PlayerInterface) {
+    this.flora.currentPattern = pat;
+    this.flora.state = 'ATTACK';
+    this.flora.stateTimer = 0;
+    this.flora.patternStep = 0;
+    this.flora.comboHitsLeft = 0;
+    this.flora.attackDir = player.x >= this.flora.x ? 1 : -1;
+    this.flora.slamTargetX = clamp(player.x, 76, WW() - 76);
+    for (const limb of this.flora.tentacles) {
+      limb.telegraph = 'NONE';
+      limb.active = false;
+    }
+  },
+
+  startAstralAttack(pat: P2AstralAttack) {
+    this.astral.currentPattern = pat;
+    this.astral.state = 'ATTACK';
+    this.astral.stateTimer = 0;
+    this.astral.patternStep = 0;
   },
 
   update(dt: number, player: PlayerInterface) {
@@ -1927,7 +2255,6 @@ export const NatureBoss: NatureBossEntity = {
       } else {
         this.flora.y = lerp(this.flora.y, gy - 26, 0.06 * dt);
         this.astral.y = lerp(this.astral.y, gy - 32, 0.05 * dt);
-        this.astral.x = lerp(this.astral.x, this.flora.x, 0.03 * dt);
         if (Math.floor(this.deathTimer) % 5 === 0 && this.deathTimer < 110) {
           Effects.spawnParticles(this.flora.x + (Math.random() - 0.5) * 48, this.flora.y, '#55ffaa', 6, 2.8, 2, -0.05);
           Effects.spawnParticles(this.astral.x + (Math.random() - 0.5) * 38, this.astral.y, '#66eeff', 6, 2.8, 2, -0.05);
@@ -1939,13 +2266,11 @@ export const NatureBoss: NatureBossEntity = {
         const cx = this.phase === 2 ? this.flora.x : this.x;
         Effects.addShockwave(cx, gy - 30, '#88ffdd', 180, 4);
       }
-      this.updateTentaclesIdle(
-        this.phase === 2 ? this.flora.x : this.x,
-        this.phase === 2 ? this.flora.y : this.y,
-        this.phase === 2 ? this.flora.tentacles : this.tentacles,
-        dt,
-        0.5
-      );
+      if (this.phase === 2) {
+        this.updateTentaclesIdle(this.flora.x, this.flora.y, this.flora.tentacles, dt, 0.55, false);
+      } else {
+        this.updateTentaclesIdle(this.x, this.y, this.tentacles, dt, 0.5);
+      }
       return;
     }
 
@@ -1967,92 +2292,104 @@ export const NatureBoss: NatureBossEntity = {
           Effects.triggerFlash(0.45, '#88ffff');
           Effects.addShockwave(this.x, this.y, '#44ddff', 175, 4);
         }
-        const p = easeOut((t - 40) / 46);
-        const fDestX = clamp(this.x - 75, 120, ww - 160);
-        const aDestX = clamp(this.x + 88, 160, ww - 120);
-        this.flora.x = lerp(this.x, fDestX, p);
-        this.flora.y = lerp(this.y + 10, gy - 54, p);
-        this.astral.x = lerp(this.x, aDestX, p);
-        this.astral.y = lerp(this.y - 10, gy - 126, p);
-      } else {
-        if (t - dt < 86) {
-          Sound.eyeFlash();
-          Effects.addShockwave(this.astral.x, this.astral.y, '#66eeff', 110, 3);
-          Effects.addShockwave(this.flora.x, this.flora.y, '#55ff99', 110, 3);
-        }
-        this.flora.y = gy - 54 + Math.sin(this.hoverPhase) * 4;
-        this.astral.y = gy - 126 + Math.cos(this.hoverPhase) * 5;
+      const p = easeOut((t - 40) / 46);
+      const fDestX = clamp(this.x - 75, 120, ww - 160);
+      const aDestX = clamp(this.x + 88, 160, ww - 120);
+      this.flora.x = lerp(this.x, fDestX, p);
+      this.flora.y = lerp(this.y + 10, gy - 66, p);
+      this.astral.x = lerp(this.x, aDestX, p);
+      this.astral.y = lerp(this.y - 10, gy - 134, p);
+    } else {
+      if (t - dt < 86) {
+        Sound.eyeFlash();
+        Effects.addShockwave(this.astral.x, this.astral.y, '#66eeff', 110, 3);
+        Effects.addShockwave(this.flora.x, this.flora.y, '#55ff99', 110, 3);
       }
-
-      this.updateTentaclesIdle(this.flora.x, this.flora.y, this.flora.tentacles, dt, 1.05);
-      if (t >= 124) {
-        this.state = 'IDLE';
-        this.stateTimer = 14;
-      }
-      return;
+      this.flora.y = gy - 66 + Math.sin(this.hoverPhase * 1.15) * 4;
+      this.astral.y = gy - 134 + Math.cos(this.hoverPhase) * 5;
     }
 
-    if (this.state === 'STAGGER') {
-      this.stateTimer = (this.stateTimer ?? 0) - dt;
-      if (this.phase === 1) {
-        this.y = lerp(this.y, gy - 38, 0.14 * dt);
-        this.petalOpen = 1.0;
-        this.updateTentaclesIdle(this.x, this.y, this.tentacles, dt, 1.25);
-        this.updateBits(dt);
-      } else {
-        this.flora.y = lerp(this.flora.y, gy - 36, 0.14 * dt);
-        this.astral.y = lerp(this.astral.y, gy - 48, 0.12 * dt);
-        this.astral.x = lerp(this.astral.x, clamp(this.flora.x + 56, 80, ww - 80), 0.08 * dt);
-        this.updateTentaclesIdle(this.flora.x, this.flora.y, this.flora.tentacles, dt, 1.2);
-      }
+    this.updateTentaclesIdle(this.flora.x, this.flora.y, this.flora.tentacles, dt, 0.76, true);
+    if (t >= 124) {
+      this.state = 'IDLE';
+      this.stateTimer = 0;
+      this.flora.state = 'IDLE';
+      this.flora.stateTimer = 0;
+      this.astral.state = 'IDLE';
+      this.astral.stateTimer = 10;
+    }
+    return;
+  }
 
-      if (this.fatalResetTimer > 0) {
-        this.fatalResetTimer -= dt;
-        if (this.fatalResetTimer <= 0) {
-          this.triggerPetalResetPulse(player);
-        }
-      } else if ((this.stateTimer ?? 0) <= 0) {
+  if (this.state === 'STAGGER') {
+    this.stateTimer = (this.stateTimer ?? 0) - dt;
+    if (this.phase === 1) {
+      this.y = lerp(this.y, gy - 38, 0.14 * dt);
+      this.petalOpen = 1.0;
+      this.updateTentaclesIdle(this.x, this.y, this.tentacles, dt, 1.25);
+      this.updateBits(dt);
+    } else {
+      // エルダはその場に沈み込み、蒼核はエルダへ引き寄せられず現在位置から真下へ落下する
+      this.flora.y = lerp(this.flora.y, gy - 32, 0.14 * dt);
+      this.astral.y = lerp(this.astral.y, gy - 34, 0.13 * dt);
+      this.updateTentaclesIdle(this.flora.x, this.flora.y, this.flora.tentacles, dt, 1.18, true);
+    }
+
+    if (this.fatalResetTimer > 0) {
+      this.fatalResetTimer -= dt;
+      if (this.fatalResetTimer <= 0) {
         this.triggerPetalResetPulse(player);
       }
-      this.updateProjectiles(dt, player);
-      return;
+    } else if ((this.stateTimer ?? 0) <= 0) {
+      this.triggerPetalResetPulse(player);
     }
-
     this.updateProjectiles(dt, player);
+    return;
+  }
 
-    if (this.phase === 1) {
-      this.updatePhase1(dt, player);
-    } else {
-      this.updatePhase2(dt, player);
-    }
-  },
+  this.updateProjectiles(dt, player);
 
-  triggerPetalResetPulse(player: PlayerInterface) {
-    const cx = this.phase === 2 ? this.flora.x : this.x;
-    const cy = this.phase === 2 ? this.flora.y : this.y;
-    this.pulseAnim = 24;
-    this._fatalTaken = false;
-    this._posture = 0;
-    this.coreExposed = false;
-    Sound.magicCast();
-    Effects.addShockwave(cx, cy, '#66ffdd', 135, 3);
-    Effects.spawnParticles(cx, cy, '#aaffee', 28, 4.6, 2.2, -0.04);
-    Effects.spawnFloatingText(cx, cy - 36, '星辰復帰・態勢リセット', '#77ffdd', 20);
+  if (this.phase === 1) {
+    this.updatePhase1(dt, player);
+  } else {
+    this.updatePhase2(dt, player);
+  }
+},
 
-    if (Math.abs(player.x - cx) < 80) {
-      const dir = player.x >= cx ? 1 : -1;
-      player.vx = dir * 3.8;
-    }
+triggerPetalResetPulse(player: PlayerInterface) {
+  const cx = this.phase === 2 ? this.flora.x : this.x;
+  const cy = this.phase === 2 ? this.flora.y : this.y;
+  this.pulseAnim = 24;
+  this._fatalTaken = false;
+  this._posture = 0;
+  this.coreExposed = false;
+  Sound.magicCast();
+  Effects.addShockwave(cx, cy, '#66ffdd', 135, 3);
+  Effects.spawnParticles(cx, cy, '#aaffee', 28, 4.6, 2.2, -0.04);
+  Effects.spawnFloatingText(cx, cy - 36, '星辰復帰・態勢リセット', '#77ffdd', 20);
 
-    if (this.phase === 1) {
-      this.y = GY() - 102;
-    } else {
-      this.flora.y = GY() - 56;
-      this.astral.y = GY() - 126;
-    }
+  if (Math.abs(player.x - cx) < 80) {
+    const dir = player.x >= cx ? 1 : -1;
+    player.vx = dir * 3.8;
+  }
+
+  if (this.phase === 1) {
+    this.y = GY() - 102;
     this.state = 'RECOVER';
     this.stateTimer = 26;
-  },
+  } else {
+    this.flora.y = GY() - 66;
+    this.astral.y = GY() - 134;
+    this.state = 'IDLE';
+    this.stateTimer = 0;
+    this.flora.state = 'RECOVER';
+    this.flora.stateTimer = 0;
+    this.flora.recoverDur = 16;
+    this.astral.state = 'RECOVER';
+    this.astral.stateTimer = 0;
+    this.astral.recoverDur = 22;
+  }
+},
 
   updatePhase1(dt: number, player: PlayerInterface) {
     const gy = GY();
@@ -2064,7 +2401,7 @@ export const NatureBoss: NatureBossEntity = {
     if (this.state === 'IDLE') {
       this.coreExposed = false;
       this.bitMode = 'ORBIT';
-      this.prisonWaveActive = false;
+      this.bindGrabActive = false;
       this.petalOpen = lerp(this.petalOpen, 0.38, 0.1 * dt);
       this.y = lerp(this.y, gy - 102 + Math.sin(this.hoverPhase) * 6, 0.08 * dt);
       if (t >= (lateP1 ? 16 : 22)) {
@@ -2088,7 +2425,7 @@ export const NatureBoss: NatureBossEntity = {
       const armorBroken = this.partBreaker.isBroken('PETAL_ARMOR');
       this.coreExposed = true;
       this.bitMode = 'ORBIT';
-      this.prisonWaveActive = false;
+      this.bindGrabActive = false;
       this.petalOpen = lerp(this.petalOpen, armorBroken ? 0.92 : 0.72, 0.12 * dt);
       this.y = lerp(this.y, gy - 82 + Math.sin(this.hoverPhase) * 4, 0.08 * dt);
       if (t >= (armorBroken ? (lateP1 ? 38 : 44) : lateP1 ? 28 : 34)) {
@@ -2238,10 +2575,10 @@ export const NatureBoss: NatureBossEntity = {
                 x: clamp(baseX + offsets[k], 48, ww - 48),
                 y: gy,
                 w: 54,
-                h: 135,
+                h: 268,
                 timer: 0,
                 warnDur: 68,
-                activeDur: 22,
+                activeDur: 24,
                 dmg: 26,
                 hitPlayer: false,
                 isThorn: false,
@@ -2671,75 +3008,79 @@ export const NatureBoss: NatureBossEntity = {
           break;
         }
 
-        case 'ASTRAL_RUNE_PRISON': {
-          // 10. 星辰禁域・空間花牢 ＆ 万華鏡破砕（HP82%以下解禁・空間収束の構え→6蔓全開放で鏡界展開）
-          this.coreExposed = true;
-          this.y = lerp(this.y, gy - 122 + Math.sin(this.hoverPhase) * 4, 0.08 * dt);
-
-          if (t < 48) {
-            this.petalOpen = lerp(this.petalOpen, 0.3, 0.14 * dt);
-            this.ringAngle += 0.055 * dt;
-            this.prisonWaveActive = true;
-            this.prisonPullProg = clamp(t / 44, 0, 1);
+        case 'THORN_BIND_DRAIN': {
+          // 10. 捕縛棘蔓・生命吸収（HP82%以下解禁・赤捕縛突進→蔓で拘束しHP吸収／[Space]連打で蔓切断脱出可！）
+          const dir: 1 | -1 = player.x >= this.x ? 1 : -1;
+          if (!this.bindGrabSucceeded && t < 34) {
+            if (t < 24) this.bindGrabDir = dir;
+            const d = this.bindGrabDir;
+            this.x = lerp(this.x, clamp(player.x - d * 106, 95, ww - 95), 0.09 * dt);
+            this.y = lerp(this.y, gy - 88, 0.12 * dt);
+            this.petalOpen = lerp(this.petalOpen, 0.24, 0.14 * dt);
+            for (const li of [0, 1]) {
+              const limb = this.tentacles[li];
+              limb.active = true;
+              limb.telegraph = 'RED';
+              limb.telegraphProg = clamp(t / 34, 0, 1);
+              limb.tipX = lerp(limb.tipX, this.x - d * 42, 0.22 * dt);
+              limb.tipY = lerp(limb.tipY, this.y + (li === 0 ? 32 : -22), 0.22 * dt);
+            }
             if (this.patternStep === 0) {
               this.patternStep = 1;
-              this.slamTargetX = clamp(player.x, 90, ww - 90);
-              Sound.magicCast();
-              Sound.bossWarn(false);
+              Sound.bossWarn(true);
             }
-            for (const limb of this.tentacles) {
+          } else if (!this.bindGrabSucceeded && t < 50) {
+            const d = this.bindGrabDir;
+            const p = easeOut((t - 34) / 10);
+            this.petalOpen = lerp(this.petalOpen, 0.95, 0.18 * dt);
+            for (const li of [0, 1]) {
+              const limb = this.tentacles[li];
               limb.active = true;
-              limb.telegraph = 'YELLOW';
-              limb.telegraphProg = clamp(t / 44, 0, 1);
-              limb.tipX = lerp(limb.tipX, lerp(this.x + limb.side * 40, this.slamTargetX, 0.25), 0.18 * dt);
-              limb.tipY = lerp(limb.tipY, this.y + 42, 0.18 * dt);
+              limb.telegraph = 'NONE';
+              limb.tipX = lerp(this.x - d * 38, clamp(this.x + d * 136, 36, ww - 36), p);
+              limb.tipY = lerp(this.y + (li === 0 ? 32 : -22), gy - 20 + (li === 0 ? 6 : -14), p);
             }
-            const dx = this.slamTargetX - player.x;
-            if (Math.abs(dx) > 12 && Math.abs(dx) < 145) {
-              player.x += Math.sign(dx) * 0.95 * dt;
-            }
-            if (this.patternStep === 1 && t >= 44) {
+            if (this.patternStep === 1 && t >= 35) {
               this.patternStep = 2;
-              this.prisonWaveActive = false;
-              Sound.eyeFlash();
-              Effects.addShockwave(this.slamTargetX, gy - 18, '#ffe055', 96, 3);
-              Effects.spawnParticles(this.slamTargetX, gy - 16, '#ffe055', 18, 3.8, 2.2);
-              if (Math.abs(player.x - this.slamTargetX) < 88 && player.y > gy - 82) {
-                player.receiveAttack(20, player.x >= this.slamTargetX ? 1 : -1, this.slamTargetX, gy - 20, true, this, () => {
-                  Sound.magicCast();
-                  Effects.addShockwave(this.x, this.y, '#66ffff', 74, 3);
-                  this.onHit(140, this.x, this.y, true, '空間反響 140!!');
-                  this.addPosture(30);
-                });
-              }
+              Sound.swordSwing();
+              this.addWhipRibbon(this.x, this.y, this.x + d * 134, gy - 20, '#ff4488');
+              Effects.addShockwave(this.x + d * 68, gy - 22, '#ff4477', 66, 3);
+            }
+            const grabCenterX = this.x + d * 72;
+            if (
+              player.state !== 'ENGULFED' &&
+              player.invulnTimer <= 0 &&
+              Math.abs(player.x - grabCenterX) < 76 &&
+              player.y > gy - 72
+            ) {
+              this.bindGrabSucceeded = true;
+              this.bindGrabActive = true;
+              player.startEngulfed?.(this, 'VINE_DRAIN');
+            }
+          } else if (this.bindGrabSucceeded && player.state === 'ENGULFED') {
+            this.coreExposed = true;
+            this.petalOpen = lerp(this.petalOpen, 1.05, 0.14 * dt);
+            this.y = lerp(this.y, gy - 94 + Math.sin(this.hoverPhase) * 3, 0.1 * dt);
+            const tgt = this.getEngulfTarget?.(player) ?? {
+              x: clamp(this.x + this.bindGrabDir * 44, 48, WW() - 48),
+              y: Math.min(GY() - 10, this.y + 18),
+            };
+            for (let li = 0; li < 4; li++) {
+              const limb = this.tentacles[li];
+              limb.active = true;
+              limb.telegraph = 'NONE';
+              const ang = this.hoverPhase * 3.2 + (li * Math.PI) / 2;
+              limb.tipX = tgt.x + Math.cos(ang) * 14;
+              limb.tipY = tgt.y - 10 + Math.sin(ang) * 12;
             }
           } else {
-            this.petalOpen = lerp(this.petalOpen, 1.12, 0.18 * dt);
+            this.bindGrabActive = false;
+            this.coreExposed = false;
             for (const limb of this.tentacles) {
+              limb.active = false;
               limb.telegraph = 'NONE';
-              limb.active = t < 66;
-              if (t < 66) {
-                limb.tipX = lerp(limb.tipX, this.x + limb.side * (88 + limb.tier * 14), 0.22 * dt);
-                limb.tipY = lerp(limb.tipY, this.y - 16 + limb.tier * 20, 0.22 * dt);
-              }
             }
-            if (this.patternStep === 2 && t >= 50) {
-              this.patternStep = 3;
-              this.castBurst = 16;
-              Sound.bossWarn(true);
-              Effects.addShockwave(this.x, this.y, '#ff55aa', 92, 3);
-              Effects.addSlash(this.x, this.y, 0, 74, Math.PI * 1.9, '#ff77cc', true);
-              const cx = this.slamTargetX;
-              this.rifts.push(
-                { x: cx, y: gy - 46, r: 52, timer: 0, warnDur: 40, activeDur: 18, dmg: 28, hitPlayer: false, rot: 0 },
-                { x: clamp(cx - 108, 48, ww - 48), y: gy - 46, r: 52, timer: -16, warnDur: 40, activeDur: 18, dmg: 28, hitPlayer: false, rot: 0.4 },
-                { x: clamp(cx + 108, 48, ww - 48), y: gy - 46, r: 52, timer: -16, warnDur: 40, activeDur: 18, dmg: 28, hitPlayer: false, rot: 0.8 }
-              );
-            }
-            if (t >= 114) {
-              this.coreExposed = false;
-              this.prisonWaveActive = false;
-              for (const limb of this.tentacles) limb.active = false;
+            if (t >= 72) {
               this.state = 'RECOVER';
               this.stateTimer = 0;
             }
@@ -2748,7 +3089,7 @@ export const NatureBoss: NatureBossEntity = {
         }
 
         case 'LOTUS_MINE_FIELD': {
-          // 11. 万華花雷・浮遊ルーン機雷陣（蕾収束→大開花モーションとともに結晶花雷を放出し時限爆発！）
+          // 11. 万華花雷・浮遊ルーン機雷陣（赤と黄の起爆タイミング・空間配置を完全分離しジャスガが被らない設計）
           this.coreExposed = true;
           this.y = lerp(this.y, gy - 118 + Math.sin(this.hoverPhase) * 4, 0.08 * dt);
 
@@ -2769,8 +3110,8 @@ export const NatureBoss: NatureBossEntity = {
             this.ringAngle += 0.05 * dt;
             for (const limb of this.tentacles) {
               limb.telegraph = 'NONE';
-              limb.active = t < 50;
-              if (t < 50) {
+              limb.active = t < 54;
+              if (t < 54) {
                 limb.tipX = lerp(limb.tipX, this.x + limb.side * (84 + limb.tier * 12), 0.2 * dt);
                 limb.tipY = lerp(limb.tipY, this.y + (limb.tier - 1) * 24, 0.2 * dt);
               }
@@ -2778,17 +3119,18 @@ export const NatureBoss: NatureBossEntity = {
           }
 
           if (this.patternStep === 0 && t >= 18) {
+            // 第1波（赤）：外周左右＋真上空間に配置（t=68に爆発・t=76で消滅完了）
             this.patternStep = 1;
             this.castBurst = 16;
             Sound.magicCast();
             Sound.bossWarn(true);
             Effects.addShockwave(this.x, this.y, '#ff4488', 88, 3);
             Effects.addSlash(this.x, this.y, 0, 72, Math.PI * 1.9, '#ff6699', false);
-            const cx = clamp(player.x, 128, ww - 128);
+            const cx = clamp(player.x, 155, ww - 155);
             const wave1 = [
-              { x: cx - 108, y: gy - 20 },
-              { x: cx, y: gy - 72 },
-              { x: cx + 108, y: gy - 20 },
+              { x: cx - 135, y: gy - 20 },
+              { x: cx, y: gy - 92 },
+              { x: cx + 135, y: gy - 20 },
             ];
             for (let k = 0; k < wave1.length; k++) {
               this.mines.push({
@@ -2797,10 +3139,10 @@ export const NatureBoss: NatureBossEntity = {
                 startX: this.x,
                 startY: this.y,
                 timer: 0,
-                deployDur: 16,
-                warnDur: 46,
-                activeDur: 16,
-                r: 36,
+                deployDur: 14,
+                warnDur: 36,
+                activeDur: 14,
+                r: 32,
                 dmg: 24,
                 parryable: false,
                 hitPlayer: false,
@@ -2809,23 +3151,24 @@ export const NatureBoss: NatureBossEntity = {
               });
             }
           }
-          if (this.patternStep === 1 && t >= 34) {
+          if (this.patternStep === 1 && t >= 44) {
+            // 第2波（黄パリィ可）：赤爆発が完全に終わったあと（t=102）にプレイヤー付近で起爆するため判定が一切被らない
             this.patternStep = 2;
             this.castBurst = 14;
             Sound.bossWarn(false);
             Effects.addShockwave(this.x, this.y, '#ffe055', 68, 2);
             const px = clamp(player.x, 90, ww - 90);
-            for (const dx of [-52, 52]) {
+            for (const dx of [-42, 42]) {
               this.mines.push({
                 x: clamp(px + dx, 54, ww - 54),
-                y: gy - 24,
+                y: gy - 20,
                 startX: this.x,
                 startY: this.y,
                 timer: 0,
                 deployDur: 14,
-                warnDur: 48,
+                warnDur: 44,
                 activeDur: 16,
-                r: 34,
+                r: 36,
                 dmg: 22,
                 parryable: true,
                 hitPlayer: false,
@@ -2834,7 +3177,7 @@ export const NatureBoss: NatureBossEntity = {
               });
             }
           }
-          if (t >= 116) {
+          if (t >= 126) {
             this.coreExposed = false;
             for (const limb of this.tentacles) limb.active = false;
             this.state = 'RECOVER';
@@ -2849,390 +3192,752 @@ export const NatureBoss: NatureBossEntity = {
     this.updateBits(dt);
   },
 
-  updatePhase2(dt: number, player: PlayerInterface) {
+  updateFloraAI(dt: number, player: PlayerInterface) {
     const gy = GY();
     const ww = WW();
-    this.stateTimer = (this.stateTimer ?? 0) + dt;
-    const t = this.stateTimer;
+    this.flora.stateTimer += dt;
+    const t = this.flora.stateTimer;
 
-    if (this.astral.stalledTimer > 0) {
-      this.astral.stalledTimer = Math.max(0, this.astral.stalledTimer - dt);
-      this.astral.y = lerp(this.astral.y, gy - 54, 0.12 * dt);
-    }
-
-    if (this.state === 'IDLE') {
-      this.flora.y = lerp(this.flora.y, gy - 54 + Math.sin(this.hoverPhase) * 4, 0.09 * dt);
-      if (this.astral.stalledTimer <= 0) {
-        this.astral.y = lerp(this.astral.y, gy - 126 + Math.cos(this.hoverPhase) * 5, 0.08 * dt);
+    if (this.flora.state === 'IDLE') {
+      for (const limb of this.flora.tentacles) {
+        limb.active = false;
+        limb.telegraph = 'NONE';
       }
-      if (t >= 18) {
-        this.state = 'MOVE';
-        this.stateTimer = 0;
+      this.flora.y = lerp(this.flora.y, gy - 66 + Math.sin(this.hoverPhase * 1.15) * 4, 0.08 * dt);
+      this.flora.tilt = lerp(this.flora.tilt, 0, 0.1 * dt);
+      this.flora.open = lerp(this.flora.open, 0.46, 0.09 * dt);
+      if (t >= 14 && !this.p2ComboPending) {
+        this.flora.state = 'MOVE';
+        this.flora.stateTimer = 0;
       }
-    } else if (this.state === 'MOVE') {
+    } else if (this.flora.state === 'MOVE') {
       const side = player.x < this.flora.x ? 1 : -1;
-      const fx = clamp(player.x + side * 148, 95, ww - 95);
-      const ax = clamp(player.x - side * 115, 100, ww - 100);
-      this.flora.x = lerp(this.flora.x, fx, 0.06 * dt);
-      this.flora.y = lerp(this.flora.y, gy - 54 + Math.sin(this.hoverPhase) * 4, 0.08 * dt);
-      this.astral.x = lerp(this.astral.x, ax, 0.055 * dt);
-      if (this.astral.stalledTimer <= 0) {
-        this.astral.y = lerp(this.astral.y, gy - 126 + Math.cos(this.hoverPhase) * 5, 0.08 * dt);
+      const desiredX = clamp(player.x + side * 126, 82, ww - 82);
+      this.flora.targetX = desiredX;
+      const moveDiff = desiredX - this.flora.x;
+      const stepVx = clamp(moveDiff * 0.04, -1.35, 1.35);
+      this.flora.x = clamp(this.flora.x + stepVx * dt, 74, ww - 74);
+      this.flora.y = lerp(this.flora.y, gy - 66 + Math.sin(this.hoverPhase * 1.15) * 4, 0.08 * dt);
+      this.flora.tilt = lerp(this.flora.tilt, clamp(stepVx * 0.045, -0.1, 0.1), 0.1 * dt);
+      this.flora.open = lerp(this.flora.open, 0.54, 0.09 * dt);
+
+      if (this.p2ComboPending) {
+        this.flora.state = 'IDLE';
+        this.flora.stateTimer = 0;
+      } else if (t >= 34 || Math.abs(moveDiff) < 18) {
+        const pat = this.chooseFloraPattern(player);
+        this.startFloraAttack(pat, player);
       }
-      if (t >= 24) {
-        const pat = this.chooseP2Pattern();
-        this.startAttackState(pat);
+    } else if (this.flora.state === 'RECOVER') {
+      for (const limb of this.flora.tentacles) {
+        limb.active = false;
+        limb.telegraph = 'NONE';
       }
-    } else if (this.state === 'RECOVER') {
-      this.flora.y = lerp(this.flora.y, gy - 50 + Math.sin(this.hoverPhase) * 4, 0.08 * dt);
-      if (this.astral.stalledTimer <= 0) {
-        this.astral.y = lerp(this.astral.y, gy - 122 + Math.cos(this.hoverPhase) * 5, 0.08 * dt);
+      this.flora.y = lerp(this.flora.y, gy - 64 + Math.sin(this.hoverPhase * 1.15) * 3, 0.08 * dt);
+      this.flora.tilt = lerp(this.flora.tilt, 0, 0.1 * dt);
+      this.flora.open = lerp(this.flora.open, 0.7, 0.09 * dt);
+      if (t >= this.flora.recoverDur) {
+        this.flora.state = 'IDLE';
+        this.flora.stateTimer = 0;
       }
-      if (t >= 30) {
-        this.state = 'IDLE';
-        this.stateTimer = 0;
-      }
-    } else if (this.state === 'ATTACK') {
-      switch (this.currentPattern as P2Attack) {
-        case 'P2_WHIP_AND_ORB': {
-          // 1. 翠花：大振り3連巨蔓鞭（黄）＋ 蒼核：魔導弾（黄）
-          const dir = player.x >= this.flora.x ? 1 : -1;
+    } else if (this.flora.state === 'ATTACK') {
+      const dir = this.flora.attackDir;
+      switch (this.flora.currentPattern) {
+        case 'FLORA_TRIPLE_WHIP': {
+          // 1. 3連巨蔓鞭（黄×3）：浮遊のまま仰け反り＋前蔓2本を高くS字に掲げて1本ずつ閃く
+          this.flora.y = lerp(this.flora.y, gy - 68, 0.08 * dt);
           if (t < 24) {
-            this.flora.x = lerp(this.flora.x, clamp(player.x - dir * 94, 85, ww - 85), 0.09 * dt);
-            this.astral.x = lerp(this.astral.x, clamp(player.x + dir * 145, 95, ww - 95), 0.07 * dt);
-            if (this.patternStep === 0) {
-              this.patternStep = 1;
-              this.comboHitsLeft = 3;
+            const wantX = clamp(player.x - dir * 88, 78, ww - 78);
+            this.flora.x = clamp(this.flora.x + clamp((wantX - this.flora.x) * 0.035, -1.35, 1.35) * dt, 74, ww - 74);
+            this.flora.tilt = lerp(this.flora.tilt, -dir * 0.22, 0.14 * dt);
+            this.flora.open = lerp(this.flora.open, 0.88, 0.12 * dt);
+            if (this.flora.patternStep === 0) {
+              this.flora.patternStep = 1;
+              this.flora.comboHitsLeft = 3;
               Sound.bossWarn(false);
             }
           }
-          const whipBeats = [26, 52, 82];
+          const beats = [26, 50, 76];
           for (let b = 0; b < 3; b++) {
-            const bt = whipBeats[b];
-            const limb = this.flora.tentacles[b % 3];
+            const bt = beats[b];
+            const limb = this.flora.tentacles[b === 2 ? 4 : 4 + (b % 2)];
+            const secondLimb = b === 2 ? this.flora.tentacles[5] : null;
             if (t >= bt - 14 && t < bt) {
+              this.flora.tilt = lerp(this.flora.tilt, -dir * 0.2, 0.16 * dt);
               limb.active = true;
               limb.telegraph = 'YELLOW';
               limb.telegraphProg = (t - (bt - 14)) / 14;
-              limb.tipX = this.flora.x - dir * 58;
-              limb.tipY = gy - 84;
-            } else if (t >= bt && t < bt + 14) {
+              limb.tipX = this.flora.x - dir * 48;
+              limb.tipY = gy - 112;
+              if (secondLimb) {
+                secondLimb.active = true;
+                secondLimb.telegraph = 'YELLOW';
+                secondLimb.telegraphProg = limb.telegraphProg;
+                secondLimb.tipX = this.flora.x - dir * 32;
+                secondLimb.tipY = gy - 120;
+              }
+            } else if (t >= bt && t < bt + 12) {
+              this.flora.tilt = lerp(this.flora.tilt, dir * 0.16, 0.2 * dt);
               limb.telegraph = 'NONE';
-              const p = easeOut((t - bt) / 12);
-              limb.tipX = lerp(this.flora.x - dir * 52, this.flora.x + dir * 136, p);
-              limb.tipY = lerp(gy - 80, gy - 16, p);
-              if (this.patternStep === b + 1 && t >= bt + 3) {
-                this.patternStep = b + 2;
+              const p = easeOut((t - bt) / 10);
+              limb.tipX = lerp(this.flora.x - dir * 46, this.flora.x + dir * 130, p);
+              limb.tipY = lerp(gy - 110, gy - 14, p);
+              if (secondLimb) {
+                secondLimb.telegraph = 'NONE';
+                secondLimb.tipX = lerp(this.flora.x - dir * 32, this.flora.x + dir * 138, p);
+                secondLimb.tipY = lerp(gy - 118, gy - 18, p);
+              }
+              if (this.flora.patternStep === b + 1 && t >= bt + 2) {
+                this.flora.patternStep = b + 2;
                 Sound.swordSwing();
-                Effects.shakeMag = Math.max(Effects.shakeMag, 4.5);
-                this.addWhipRibbon(this.flora.x - dir * 24, gy - 68, this.flora.x + dir * 132, gy - 18, b === 2 ? '#ffe066' : '#66ffbb');
-                Effects.addSlash(this.flora.x + dir * 60, gy - 36, dir > 0 ? 0.1 : Math.PI - 0.1, 78, 2.4, b === 2 ? '#ffe066' : '#66ffbb', true);
-                Effects.addShockwave(this.flora.x + dir * 92, gy - 12, '#66ffbb', 52, 2);
-                if (Math.abs(player.x - (this.flora.x + dir * 58)) < 76 && player.y > gy - 64) {
-                  player.receiveAttack(b === 2 ? 26 : 22, dir, limb.tipX, gy - 24, true, this);
+                Effects.shakeMag = Math.max(Effects.shakeMag, 3.8);
+                this.addWhipRibbon(
+                  this.flora.x - dir * 20,
+                  gy - 92,
+                  this.flora.x + dir * 130,
+                  gy - 16,
+                  b === 2 ? '#ffe066' : '#66ffbb'
+                );
+                Effects.addSlash(
+                  this.flora.x + dir * 58,
+                  gy - 36,
+                  dir > 0 ? 0.1 : Math.PI - 0.1,
+                  76,
+                  2.2,
+                  b === 2 ? '#ffe066' : '#66ffbb',
+                  true
+                );
+                if (Math.abs(player.x - (this.flora.x + dir * 58)) < 76 && player.y > gy - 66) {
+                  player.receiveAttack(b === 2 ? 18 : 14, dir, limb.tipX, gy - 22, true, this, () =>
+                    this.onFloraParried(dir)
+                  );
                 }
               }
-            } else if (t >= bt + 14) {
+            } else if (t >= bt + 12) {
               limb.active = false;
+              if (secondLimb) secondLimb.active = false;
             }
           }
-          if (t >= 64 && t - dt < 64) {
-            this.spawnReflectableOrb(this.astral.x, this.astral.y, player.x, player.y - 12, 3.15, 22, false);
-          }
-          if (t >= 106) {
-            this.state = 'RECOVER';
-            this.stateTimer = 0;
+          if (t >= 98) {
+            this.flora.state = 'RECOVER';
+            this.flora.stateTimer = 0;
+            this.flora.recoverDur = 22;
+            this.p2ComboActionCount++;
           }
           break;
         }
 
-        case 'P2_SIGIL_AND_LANCE': {
-          // 2. 蒼核双光柱（赤）＋ 翠花・疾風棘槍突進（黄）
-          const dir = player.x >= this.flora.x ? 1 : -1;
-          if (t < 38) {
-            this.flora.x = lerp(this.flora.x, clamp(player.x - dir * 145, 76, ww - 76), 0.1 * dt);
-            this.flora.y = lerp(this.flora.y, gy - 46, 0.1 * dt);
-            this.flora.tentacles[0].active = true;
-            this.flora.tentacles[0].telegraph = 'YELLOW';
-            this.flora.tentacles[0].telegraphProg = t / 38;
-            this.flora.tentacles[0].tipX = this.flora.x + dir * 44;
-            this.flora.tentacles[0].tipY = gy - 26;
-            if (this.patternStep === 0) {
-              this.patternStep = 1;
-              Sound.bossWarn(true);
-              this.sigils.push(
-                { x: clamp(player.x - 108, 48, ww - 48), y: gy, w: 52, h: 125, timer: 0, warnDur: 44, activeDur: 22, dmg: 26, hitPlayer: false, isThorn: false },
-                { x: clamp(player.x + 108, 48, ww - 48), y: gy, w: 52, h: 125, timer: 0, warnDur: 44, activeDur: 22, dmg: 26, hitPlayer: false, isThorn: false }
-              );
-            }
-            if (t >= 20 && this.patternStep === 1) {
-              this.patternStep = 2;
+        case 'FLORA_THORN_LANCE': {
+          // 2. 疾風棘槍突進（黄）：低空（gy-54）に構え前方水平へ直線予兆→一定速の貫通滑空
+          const f1 = this.flora.tentacles[dir > 0 ? 5 : 4];
+          const f2 = this.flora.tentacles[dir > 0 ? 3 : 2];
+          if (t < 34) {
+            this.flora.y = lerp(this.flora.y, gy - 54, 0.1 * dt);
+            this.flora.tilt = lerp(this.flora.tilt, dir * 0.14, 0.14 * dt);
+            this.flora.open = lerp(this.flora.open, 0.2, 0.12 * dt);
+            f1.active = true;
+            f1.telegraph = 'YELLOW';
+            f1.telegraphProg = t / 34;
+            f1.tipX = this.flora.x + dir * 54;
+            f1.tipY = gy - 34;
+            f2.active = true;
+            f2.telegraph = 'YELLOW';
+            f2.telegraphProg = t / 34;
+            f2.tipX = this.flora.x + dir * 44;
+            f2.tipY = gy - 44;
+            if (this.flora.patternStep === 0) {
+              this.flora.patternStep = 1;
               Sound.bossWarn(false);
             }
           } else if (t < 64) {
-            this.flora.tentacles[0].telegraph = 'NONE';
-            this.flora.x = clamp(this.flora.x + dir * 7.2 * dt, 70, ww - 70);
-            this.flora.tentacles[0].tipX = this.flora.x + dir * 74;
-            this.flora.tentacles[0].tipY = gy - 22;
-            if (Math.floor(t) % 2 === 0) {
-              Effects.spawnParticles(this.flora.x + dir * 32, gy - 20, '#ffe055', 3, 3.0, 2);
+            this.flora.y = lerp(this.flora.y, gy - 54, 0.14 * dt);
+            f1.telegraph = 'NONE';
+            f2.telegraph = 'NONE';
+            this.flora.x = clamp(this.flora.x + dir * 3.8 * dt, 70, ww - 70);
+            f1.tipX = this.flora.x + dir * 74;
+            f1.tipY = gy - 34;
+            f2.tipX = this.flora.x + dir * 60;
+            f2.tipY = gy - 42;
+            if (Math.floor(t) % 3 === 0) {
+              Effects.spawnParticles(this.flora.x - dir * 18, this.flora.y + 8, '#ffe055', 2, 2.2, 1.5);
             }
-            if (this.patternStep === 2) {
-              this.patternStep = 3;
+            if (this.flora.patternStep === 1) {
+              this.flora.patternStep = 2;
               Sound.slash(3);
-              Effects.addShockwave(this.flora.x, this.flora.y, '#ffe055', 75, 3);
+              Effects.addShockwave(this.flora.x, gy - 36, '#ffe055', 66, 2);
             }
-            if (this.patternStep === 3 && Math.abs(player.x - (this.flora.x + dir * 36)) < 50 && player.y > gy - 58) {
-              this.patternStep = 4;
-              player.receiveAttack(28, dir, this.flora.x + dir * 40, gy - 24, true, this);
+            if (this.flora.patternStep === 2 && Math.abs(player.x - (this.flora.x + dir * 40)) < 50 && player.y > gy - 62) {
+              this.flora.patternStep = 3;
+              player.receiveAttack(18, dir, this.flora.x + dir * 44, gy - 30, true, this, () =>
+                this.onFloraParried(dir)
+              );
             }
           } else {
-            this.flora.tentacles[0].active = false;
-            if (t >= 86) {
-              this.state = 'RECOVER';
-              this.stateTimer = 0;
+            f1.active = false;
+            f2.active = false;
+            this.flora.y = lerp(this.flora.y, gy - 66, 0.1 * dt);
+            if (t >= 78) {
+              this.flora.state = 'RECOVER';
+              this.flora.stateTimer = 0;
+              this.flora.recoverDur = 24;
+              this.p2ComboActionCount++;
             }
           }
           break;
         }
 
-        case 'P2_RESONANCE_BARRAGE': {
-          // 3. 蒼核・4連共鳴星弾＆大星弾（黄×4・大星弾反射で墜落チャンス）
-          const dir = player.x >= this.astral.x ? 1 : -1;
-          this.astral.x = lerp(this.astral.x, clamp(player.x - dir * 170, 95, ww - 95), 0.06 * dt);
-          this.flora.x = lerp(this.flora.x, clamp(player.x + dir * 160, 95, ww - 95), 0.05 * dt);
-          const shots = [24, 48, 72, 98];
-          if (this.patternStep < shots.length && t >= shots[this.patternStep]) {
-            const idx = this.patternStep;
-            this.patternStep++;
-            const isLast = idx === 3;
-            this.astral.orbFlash = isLast ? 24 : 14;
-            this.spawnReflectableOrb(this.astral.x, this.astral.y, player.x, player.y - 12, isLast ? 2.95 : 3.3, isLast ? 30 : 20, isLast);
-          }
-          if (t >= 126) {
-            this.state = 'RECOVER';
-            this.stateTimer = 0;
+        case 'FLORA_SPIN_SLASH': {
+          // 3. 大暴風回転スラッシュ（黄）：浮遊のまま全6蔓を水平大の字に広げて風渦回転
+          if (t < 36) {
+            const wantX = clamp(player.x - dir * 46, 82, ww - 82);
+            this.flora.x = clamp(this.flora.x + clamp((wantX - this.flora.x) * 0.035, -1.3, 1.3) * dt, 74, ww - 74);
+            this.flora.y = lerp(this.flora.y, gy - 68, 0.1 * dt);
+            this.flora.tilt = Math.sin(t * 0.44) * 0.22;
+            this.flora.open = lerp(this.flora.open, 1.05, 0.12 * dt);
+            for (const limb of this.flora.tentacles) {
+              limb.active = true;
+              limb.telegraph = 'YELLOW';
+              limb.telegraphProg = t / 36;
+              limb.tipX = this.flora.x + limb.side * (64 + limb.tier * 8);
+              limb.tipY = this.flora.y + (limb.tier - 1) * 14;
+            }
+            if (Math.floor(t) % 3 === 0) {
+              const ang = t * 0.45;
+              Effects.spawnParticles(
+                this.flora.x + Math.cos(ang) * 58,
+                this.flora.y + Math.sin(ang) * 24,
+                '#ffe866',
+                2,
+                2.2,
+                1.8
+              );
+            }
+            if (this.flora.patternStep === 0) {
+              this.flora.patternStep = 1;
+              Sound.bossWarn(false);
+            }
+          } else if (t < 52) {
+            const wantX = clamp(player.x, 80, ww - 80);
+            this.flora.x = clamp(this.flora.x + clamp((wantX - this.flora.x) * 0.03, -1.25, 1.25) * dt, 74, ww - 74);
+            this.flora.tilt += dir * 0.45 * dt;
+            for (const limb of this.flora.tentacles) {
+              limb.telegraph = 'NONE';
+              const a = this.flora.tilt + limb.phase;
+              limb.tipX = this.flora.x + Math.cos(a) * 86;
+              limb.tipY = this.flora.y + Math.sin(a) * 28;
+            }
+            if (this.flora.patternStep === 1 && t >= 38) {
+              this.flora.patternStep = 2;
+              Sound.swordSwing();
+              Sound.bossSlam();
+              Effects.shakeMag = Math.max(Effects.shakeMag, 5.0);
+              Effects.addShockwave(this.flora.x, this.flora.y, '#ffe055', 105, 3);
+              Effects.addSlash(this.flora.x, this.flora.y, 0, 88, Math.PI * 1.95, '#66ffaa', true);
+              Effects.spawnHeavyImpact(this.flora.x, this.flora.y, dir, '#ffe055');
+              if (Math.hypot(player.x - this.flora.x, player.y - 12 - this.flora.y) < 88) {
+                player.receiveAttack(20, dir, this.flora.x, this.flora.y, true, this, () => this.onFloraParried(dir));
+              }
+            }
+          } else {
+            for (const limb of this.flora.tentacles) limb.active = false;
+            this.flora.y = lerp(this.flora.y, gy - 66, 0.1 * dt);
+            this.flora.tilt = lerp(this.flora.tilt, 0, 0.15 * dt);
+            if (t >= 68) {
+              this.flora.state = 'RECOVER';
+              this.flora.stateTimer = 0;
+              this.flora.recoverDur = 24;
+              this.p2ComboActionCount++;
+            }
           }
           break;
         }
 
-        case 'P2_THORN_AND_SWEEP': {
-          // 4. 翠花3連茨柱（赤）＋ 蒼核・極太レーザー掃射（赤）
-          if (this.patternStep === 0 && t >= 16) {
-            this.patternStep = 1;
+        case 'FLORA_ROOT_WAVE': {
+          // 4. 大地裂き茨波（赤）：浮遊高く上昇＋前蔓2本を真上へ合掌掲げ→叩き下ろして地這い波
+          const l0 = this.flora.tentacles[0];
+          const l1 = this.flora.tentacles[1];
+          if (t < 32) {
+            this.flora.y = lerp(this.flora.y, gy - 78, 0.1 * dt);
+            this.flora.tilt = lerp(this.flora.tilt, -dir * 0.15, 0.12 * dt);
+            this.flora.open = lerp(this.flora.open, 0.25, 0.12 * dt);
+            for (let li = 0; li < 2; li++) {
+              const limb = li === 0 ? l0 : l1;
+              limb.active = true;
+              limb.telegraph = 'RED';
+              limb.telegraphProg = t / 32;
+              limb.tipX = lerp(limb.tipX, this.flora.x + (li === 0 ? -16 : 16), 0.2 * dt);
+              limb.tipY = lerp(limb.tipY, this.flora.y - 62, 0.2 * dt);
+            }
+            if (this.flora.patternStep === 0) {
+              this.flora.patternStep = 1;
+              Sound.bossWarn(true);
+            }
+          } else if (t < 48) {
+            this.flora.y = lerp(this.flora.y, gy - 58, 0.15 * dt);
+            this.flora.tilt = lerp(this.flora.tilt, dir * 0.18, 0.18 * dt);
+            if (this.flora.patternStep === 1) {
+              this.flora.patternStep = 2;
+              this.flora.open = 1.05;
+              l0.telegraph = 'NONE';
+              l1.telegraph = 'NONE';
+              l0.tipX = this.flora.x + dir * 28;
+              l0.tipY = gy - 2;
+              l1.tipX = this.flora.x + dir * 44;
+              l1.tipY = gy - 2;
+              Sound.bossSlam();
+              Effects.shakeMag = Math.max(Effects.shakeMag, 4.8);
+              Effects.addShockwave(this.flora.x + dir * 24, gy - 4, '#ff4444', 76, 3);
+              this.waves.push({
+                x: this.flora.x + dir * 20,
+                vx: dir * 4.5,
+                w: 36,
+                h: 34,
+                dmg: 18,
+                life: 0,
+                hitPlayer: false,
+              });
+            }
+          } else {
+            l0.active = false;
+            l1.active = false;
+            this.flora.y = lerp(this.flora.y, gy - 66, 0.1 * dt);
+            if (t >= 60) {
+              this.flora.state = 'RECOVER';
+              this.flora.stateTimer = 0;
+              this.flora.recoverDur = 22;
+              this.p2ComboActionCount++;
+            }
+          }
+          break;
+        }
+
+        case 'FLORA_LEAP_SLAM': {
+          // 5. 高空星降ろし叩きつけ（赤）：ゆったり高空へ舞い上がり、落下地点を示して降下衝撃波
+          if (t < 16) {
+            this.flora.y = lerp(this.flora.y, gy - 76, 0.12 * dt);
+            this.flora.open = lerp(this.flora.open, 0.16, 0.14 * dt);
+            this.flora.slamTargetX = lerp(this.flora.slamTargetX, clamp(player.x, 76, ww - 76), 0.14 * dt);
+            if (this.flora.patternStep === 0) {
+              this.flora.patternStep = 1;
+              Sound.bossWarn(true);
+            }
+          } else if (t < 50) {
+            const p = easeOut((t - 16) / 34);
+            const dx = this.flora.slamTargetX - this.flora.x;
+            this.flora.x = clamp(this.flora.x + clamp(dx * 0.045, -1.9, 1.9) * dt, 74, ww - 74);
+            this.flora.y = lerp(gy - 76, gy - 144, p);
+            this.flora.tilt = lerp(this.flora.tilt, 0, 0.15 * dt);
+            for (const limb of this.flora.tentacles) {
+              limb.active = true;
+              limb.telegraph = 'RED';
+              limb.telegraphProg = (t - 16) / 34;
+              limb.tipX = this.flora.x + limb.side * (24 + limb.tier * 6);
+              limb.tipY = this.flora.y + 34;
+            }
+          } else if (t < 62) {
+            const p = easeOut((t - 50) / 8);
+            this.flora.y = lerp(gy - 144, gy - 58, p);
+            for (const limb of this.flora.tentacles) {
+              limb.telegraph = 'NONE';
+              limb.active = false;
+            }
+            if (this.flora.patternStep === 1 && t >= 56) {
+              this.flora.patternStep = 2;
+              Sound.bossSlam();
+              Effects.shakeMag = Math.max(Effects.shakeMag, 6.2);
+              Effects.addShockwave(this.flora.x, gy - 4, '#ff4444', 92, 3);
+              Effects.spawnParticles(this.flora.x, gy - 8, '#66ffaa', 18, 4.0, 2.0);
+              if (Math.abs(player.x - this.flora.x) < 52 && player.y > gy - 66) {
+                player.receiveAttack(20, player.x >= this.flora.x ? 1 : -1, this.flora.x, gy - 20, false, this);
+              }
+            }
+          } else {
+            this.flora.y = lerp(this.flora.y, gy - 66, 0.1 * dt);
+            if (t >= 78) {
+              this.flora.state = 'RECOVER';
+              this.flora.stateTimer = 0;
+              this.flora.recoverDur = 24;
+              this.p2ComboActionCount++;
+            }
+          }
+          break;
+        }
+
+        case 'FLORA_DUEL_SLASH': {
+          // 6. 中央決闘2連斬（黄×2）：優雅な浮遊のまま斜め前傾＋左右片側1本を後方へ引き絞る居合構え
+          const bladeA = this.flora.tentacles[dir > 0 ? 4 : 5];
+          const bladeB = this.flora.tentacles[dir > 0 ? 5 : 4];
+          if (t < 24) {
+            if (this.flora.patternStep === 0) {
+              this.flora.patternStep = 1;
+              this.flora.comboHitsLeft = 2;
+              Sound.bossWarn(false);
+            }
+            const wantX = clamp(player.x - dir * 86, 76, ww - 76);
+            this.flora.x = clamp(this.flora.x + clamp((wantX - this.flora.x) * 0.035, -1.35, 1.35) * dt, 74, ww - 74);
+            this.flora.y = lerp(this.flora.y, gy - 64, 0.1 * dt);
+            this.flora.tilt = lerp(this.flora.tilt, dir * 0.2, 0.14 * dt);
+            bladeA.active = true;
+            bladeA.telegraph = 'YELLOW';
+            bladeA.telegraphProg = t / 24;
+            bladeA.tipX = this.flora.x - dir * 56;
+            bladeA.tipY = gy - 44;
+          } else if (t < 40) {
+            bladeA.telegraph = 'NONE';
+            const p = easeOut((t - 24) / 10);
+            bladeA.tipX = lerp(this.flora.x - dir * 56, this.flora.x + dir * 124, p);
+            bladeA.tipY = lerp(gy - 44, gy - 18, p);
+            if (this.flora.patternStep === 1 && t >= 26) {
+              this.flora.patternStep = 2;
+              Sound.swordSwing();
+              this.addWhipRibbon(this.flora.x - dir * 24, gy - 60, this.flora.x + dir * 124, gy - 18, '#66ffbb');
+              Effects.addSlash(this.flora.x + dir * 52, gy - 32, dir > 0 ? 0 : Math.PI, 72, 2.1, '#66ffbb', true);
+              if (Math.abs(player.x - (this.flora.x + dir * 52)) < 74 && player.y > gy - 64) {
+                player.receiveAttack(15, dir, this.flora.x + dir * 60, gy - 22, true, this, () =>
+                  this.onFloraParried(dir)
+                );
+              }
+            }
+          } else if (t < 62) {
+            bladeA.active = false;
+            const wantX = clamp(player.x - dir * 82, 76, ww - 76);
+            this.flora.x = clamp(this.flora.x + clamp((wantX - this.flora.x) * 0.035, -1.35, 1.35) * dt, 74, ww - 74);
+            this.flora.tilt = lerp(this.flora.tilt, -dir * 0.16, 0.14 * dt);
+            bladeB.active = true;
+            bladeB.telegraph = 'YELLOW';
+            bladeB.telegraphProg = (t - 40) / 22;
+            bladeB.tipX = this.flora.x - dir * 60;
+            bladeB.tipY = gy - 48;
+            if (this.flora.patternStep === 2 && t >= 42) {
+              this.flora.patternStep = 3;
+              Sound.bossWarn(false);
+            }
+          } else if (t < 78) {
+            bladeB.telegraph = 'NONE';
+            this.flora.tilt = lerp(this.flora.tilt, dir * 0.22, 0.2 * dt);
+            const p = easeOut((t - 62) / 10);
+            bladeB.tipX = lerp(this.flora.x - dir * 60, this.flora.x + dir * 134, p);
+            bladeB.tipY = lerp(gy - 48, gy - 16, p);
+            if (this.flora.patternStep === 3 && t >= 64) {
+              this.flora.patternStep = 4;
+              Sound.swordSwing();
+              Effects.shakeMag = Math.max(Effects.shakeMag, 4.2);
+              this.addWhipRibbon(this.flora.x - dir * 24, gy - 64, this.flora.x + dir * 134, gy - 16, '#ffe066');
+              Effects.addSlash(
+                this.flora.x + dir * 58,
+                gy - 32,
+                dir > 0 ? -0.08 : Math.PI + 0.08,
+                80,
+                2.3,
+                '#ffe066',
+                true
+              );
+              if (Math.abs(player.x - (this.flora.x + dir * 58)) < 80 && player.y > gy - 66) {
+                player.receiveAttack(19, dir, this.flora.x + dir * 66, gy - 22, true, this, () =>
+                  this.onFloraParried(dir)
+                );
+              }
+            }
+          } else {
+            bladeB.active = false;
+            if (t >= 88) {
+              this.flora.state = 'RECOVER';
+              this.flora.stateTimer = 0;
+              this.flora.recoverDur = 22;
+              this.p2ComboActionCount++;
+            }
+          }
+          break;
+        }
+      }
+    }
+
+    this.flora.facing = player.x >= this.flora.x ? 1 : -1;
+    this.updateTentaclesIdle(
+      this.flora.x,
+      this.flora.y,
+      this.flora.tentacles,
+      dt,
+      this.flora.state === 'ATTACK' ? 0.88 : 0.76,
+      true
+    );
+  },
+
+  updateAstralAI(dt: number, player: PlayerInterface) {
+    const gy = GY();
+    const ww = WW();
+
+    if (this.astral.stalledTimer > 0) {
+      this.astral.stalledTimer = Math.max(0, this.astral.stalledTimer - dt);
+      this.astral.y = lerp(this.astral.y, gy - 46, 0.14 * dt);
+      this.astral.state = 'RECOVER';
+      this.astral.stateTimer = 0;
+      this.astral.recoverDur = 20;
+      return;
+    }
+
+    this.astral.stateTimer += dt;
+    const t = this.astral.stateTimer;
+
+    if (this.astral.state === 'IDLE') {
+      this.astral.y = lerp(this.astral.y, gy - 134 + Math.cos(this.hoverPhase) * 5, 0.08 * dt);
+      if (t >= 16 && !this.p2ComboPending) {
+        this.astral.state = 'MOVE';
+        this.astral.stateTimer = 0;
+      }
+    } else if (this.astral.state === 'MOVE') {
+      const awaySide = this.flora.x <= player.x ? 1 : -1;
+      const ax = clamp(player.x + awaySide * 135, 95, ww - 95);
+      this.astral.targetX = ax;
+      const diff = ax - this.astral.x;
+      this.astral.x = clamp(this.astral.x + clamp(diff * 0.035, -1.3, 1.3) * dt, 95, ww - 95);
+      this.astral.y = lerp(this.astral.y, gy - 134 + Math.cos(this.hoverPhase) * 5, 0.08 * dt);
+      if (this.p2ComboPending) {
+        this.astral.state = 'IDLE';
+        this.astral.stateTimer = 0;
+      } else if (t >= 26) {
+        const pat = this.chooseAstralPattern();
+        this.startAstralAttack(pat);
+      }
+    } else if (this.astral.state === 'RECOVER') {
+      this.astral.y = lerp(this.astral.y, gy - 130 + Math.cos(this.hoverPhase) * 5, 0.08 * dt);
+      if (t >= this.astral.recoverDur) {
+        this.astral.state = 'IDLE';
+        this.astral.stateTimer = 0;
+      }
+    } else if (this.astral.state === 'ATTACK') {
+      this.astral.y = lerp(this.astral.y, gy - 136 + Math.cos(this.hoverPhase * 1.3) * 4, 0.08 * dt);
+      switch (this.astral.currentPattern) {
+        case 'ASTRAL_STAR_BARRAGE': {
+          // 1. 共鳴魔導弾（黄×3：3発目が大星弾→反射で蒼核墜落）
+          const dir = player.x >= this.astral.x ? 1 : -1;
+          const wantX = clamp(player.x - dir * 165, 95, ww - 95);
+          this.astral.x = clamp(this.astral.x + clamp((wantX - this.astral.x) * 0.03, -1.2, 1.2) * dt, 95, ww - 95);
+          const shots = [20, 44, 70];
+          if (this.astral.patternStep < shots.length && t >= shots[this.astral.patternStep]) {
+            const idx = this.astral.patternStep;
+            this.astral.patternStep++;
+            const isLast = idx === 2;
+            this.astral.orbFlash = isLast ? 22 : 14;
+            this.spawnReflectableOrb(
+              this.astral.x,
+              this.astral.y,
+              player.x,
+              player.y - 12,
+              isLast ? 2.95 : 3.3,
+              isLast ? 19 : 15,
+              isLast
+            );
+          }
+          if (t >= 94) {
+            this.astral.state = 'RECOVER';
+            this.astral.stateTimer = 0;
+            this.astral.recoverDur = 26;
+            this.p2ComboActionCount++;
+          }
+          break;
+        }
+
+        case 'ASTRAL_DUAL_SIGILS': {
+          // 2. 蒼核双光柱（赤×2）：左右に天井まで貫く光柱を展開
+          if (this.astral.patternStep === 0 && t >= 16) {
+            this.astral.patternStep = 1;
+            this.astral.orbFlash = 20;
+            Sound.bossWarn(true);
+            this.sigils.push(
+              {
+                x: clamp(player.x - 96, 48, ww - 48),
+                y: gy,
+                w: 46,
+                h: 268,
+                timer: 0,
+                warnDur: 46,
+                activeDur: 20,
+                dmg: 18,
+                hitPlayer: false,
+                isThorn: false,
+              },
+              {
+                x: clamp(player.x + 96, 48, ww - 48),
+                y: gy,
+                w: 46,
+                h: 268,
+                timer: 0,
+                warnDur: 46,
+                activeDur: 20,
+                dmg: 18,
+                hitPlayer: false,
+                isThorn: false,
+              }
+            );
+          }
+          if (t >= 86) {
+            this.astral.state = 'RECOVER';
+            this.astral.stateTimer = 0;
+            this.astral.recoverDur = 24;
+            this.p2ComboActionCount++;
+          }
+          break;
+        }
+
+        case 'ASTRAL_THORN_PILLARS': {
+          // 3. 3連茨棘魔法陣（赤×3）：時間差3連茨柱
+          if (this.astral.patternStep === 0 && t >= 16) {
+            this.astral.patternStep = 1;
+            this.astral.orbFlash = 18;
             Sound.bossWarn(true);
             const sideSign = player.x < ww * 0.5 ? 1 : -1;
             for (let k = 0; k < 3; k++) {
               this.sigils.push({
-                x: clamp(player.x + sideSign * (24 + k * 58), 50, ww - 50),
+                x: clamp(player.x + sideSign * (20 + k * 56), 50, ww - 50),
                 y: gy,
-                w: 46,
-                h: 122,
-                timer: -k * 8,
+                w: 42,
+                h: 115,
+                timer: -k * 10,
                 warnDur: 44,
-                activeDur: 22,
-                dmg: 26,
+                activeDur: 20,
+                dmg: 18,
                 hitPlayer: false,
                 isThorn: true,
               });
             }
+          }
+          if (t >= 86) {
+            this.astral.state = 'RECOVER';
+            this.astral.stateTimer = 0;
+            this.astral.recoverDur = 24;
+            this.p2ComboActionCount++;
+          }
+          break;
+        }
+
+        case 'ASTRAL_PRISM_LASER': {
+          // 4. 星辰レーザー掃射（赤）：高空から斜め掃射（重なり防止対象）
+          if (this.astral.patternStep === 0 && t >= 16) {
+            this.astral.patternStep = 1;
+            this.astral.orbFlash = 24;
+            Sound.bossWarn(true);
             const baseAng = Math.atan2(gy - this.astral.y, player.x - this.astral.x);
             this.beams.push({
               x1: this.astral.x,
               y1: this.astral.y,
               x2: player.x,
               y2: gy,
-              startAngle: baseAng - 0.36,
-              endAngle: baseAng + 0.36,
+              startAngle: baseAng - 0.32,
+              endAngle: baseAng + 0.32,
               length: 320,
               timer: 0,
-              warnDur: 48,
-              activeDur: 34,
-              dmg: 30,
+              warnDur: 50,
+              activeDur: 30,
+              dmg: 20,
               hitCooldown: 0,
             });
           }
-          if (t >= 104) {
-            this.state = 'RECOVER';
-            this.stateTimer = 0;
+          if (t >= 98) {
+            this.astral.state = 'RECOVER';
+            this.astral.stateTimer = 0;
+            this.astral.recoverDur = 28;
+            this.p2ComboActionCount++;
           }
           break;
         }
 
-        case 'P2_KALEIDOSCOPE_FINALE': {
-          // 5. 蒼核双陣（赤）＋ 翠花・大暴風回転スラッシュ（黄）
-          const dir = player.x >= this.flora.x ? 1 : -1;
-          if (t < 48) {
-            this.astral.x = lerp(this.astral.x, clamp(player.x, 120, ww - 120), 0.08 * dt);
-            this.flora.x = lerp(this.flora.x, clamp(player.x - dir * 96, 85, ww - 85), 0.07 * dt);
-            if (this.patternStep === 0 && t >= 14) {
-              this.patternStep = 1;
-              Sound.bossWarn(true);
-              this.sigils.push(
-                { x: clamp(player.x - 62, 48, ww - 48), y: gy, w: 48, h: 120, timer: 0, warnDur: 42, activeDur: 20, dmg: 24, hitPlayer: false, isThorn: false },
-                { x: clamp(player.x + 62, 48, ww - 48), y: gy, w: 48, h: 120, timer: 0, warnDur: 42, activeDur: 20, dmg: 24, hitPlayer: false, isThorn: false }
-              );
-            }
-            if (t >= 34 && this.patternStep === 1) {
-              this.patternStep = 2;
-              Sound.bossWarn(false);
-            }
-            if (t >= 34) {
-              for (const limb of this.flora.tentacles) {
-                limb.telegraph = 'YELLOW';
-                limb.telegraphProg = (t - 34) / 24;
-              }
-            }
-          } else if (t < 74) {
-            for (const limb of this.flora.tentacles) limb.telegraph = 'NONE';
-            this.flora.x = lerp(this.flora.x, clamp(player.x, 80, ww - 80), 0.14 * dt);
-            if (this.patternStep === 2 && t >= 58) {
-              this.patternStep = 3;
-              Sound.swordSwing();
-              Sound.bossSlam();
-              Effects.shakeMag = Math.max(Effects.shakeMag, 6.5);
-              Effects.addShockwave(this.flora.x, this.flora.y, '#ffe055', 130, 4);
-              Effects.addSlash(this.flora.x, this.flora.y, 0, 98, Math.PI * 1.95, '#66ffaa', true);
-              Effects.spawnHeavyImpact(this.flora.x, this.flora.y, dir, '#ffe055');
-              if (Math.hypot(player.x - this.flora.x, player.y - 12 - this.flora.y) < 96) {
-                player.receiveAttack(32, dir, this.flora.x, this.flora.y, true, this);
-              }
-            }
-          } else {
-            this.state = 'RECOVER';
-            this.stateTimer = 0;
-          }
-          break;
-        }
-
-        case 'P2_SPIRAL_ORB_AND_WAVE': {
-          // 6. 大地裂き茨波（赤）＋ 蒼核・浮遊花雷3連陣（赤2＋黄パリィ可1）
-          const dir = player.x >= this.flora.x ? 1 : -1;
-          if (t < 32) {
-            this.flora.y = lerp(this.flora.y, gy - 46, 0.14 * dt);
-            this.flora.open = lerp(this.flora.open, 0.25, 0.16 * dt);
-            for (let li = 0; li < 2; li++) {
-              const limb = this.flora.tentacles[li];
-              limb.active = true;
-              limb.telegraph = 'RED';
-              limb.telegraphProg = clamp(t / 32, 0, 1);
-              limb.tipX = lerp(limb.tipX, this.flora.x + (li === 0 ? -1 : 1) * 42, 0.18 * dt);
-              limb.tipY = lerp(limb.tipY, this.flora.y - 54, 0.18 * dt);
-            }
-            if (this.patternStep === 0) {
-              this.patternStep = 1;
-              this.astral.orbFlash = 20;
-              Sound.bossWarn(true);
-            }
-          } else if (t < 46 && this.patternStep === 1) {
-            this.patternStep = 2;
-            this.flora.open = 1.1;
-            this.astral.orbFlash = 22;
-            for (let li = 0; li < 2; li++) {
-              const limb = this.flora.tentacles[li];
-              limb.telegraph = 'NONE';
-              limb.tipX = this.flora.x + dir * (28 + li * 20);
-              limb.tipY = gy - 2;
-            }
-            Sound.bossSlam();
-            Sound.magicCast();
-            Effects.shakeMag = Math.max(Effects.shakeMag, 5.5);
-            Effects.addShockwave(this.flora.x, gy - 4, '#ff4444', 84, 3);
-            Effects.addShockwave(this.astral.x, this.astral.y, '#ffe055', 66, 2);
-            this.waves.push({
-              x: this.flora.x + dir * 20,
-              vx: dir * 4.8,
-              w: 38,
-              h: 36,
-              dmg: 26,
-              life: 0,
-              hitPlayer: false,
-            });
-            const cx = clamp(player.x, 110, ww - 110);
-            const spots = [
-              { x: cx - 84, y: gy - 22, parry: false },
-              { x: cx + 84, y: gy - 22, parry: false },
-              { x: cx, y: gy - 26, parry: true },
-            ];
-            for (let k = 0; k < spots.length; k++) {
+        case 'ASTRAL_LOTUS_MINES': {
+          // 5. 浮遊ルーン機雷陣（赤2 → 時間差 黄1）
+          if (this.astral.patternStep === 0 && t >= 16) {
+            this.astral.patternStep = 1;
+            this.astral.orbFlash = 18;
+            Sound.bossWarn(true);
+            const cx = clamp(player.x, 145, ww - 145);
+            for (let k = 0; k < 2; k++) {
               this.mines.push({
-                x: spots[k].x,
-                y: spots[k].y,
+                x: k === 0 ? cx - 116 : cx + 116,
+                y: gy - 20,
                 startX: this.astral.x,
                 startY: this.astral.y,
-                timer: -k * 6,
-                deployDur: 15,
-                warnDur: 44,
-                activeDur: 16,
-                r: 34,
-                dmg: 24,
-                parryable: spots[k].parry,
+                timer: 0,
+                deployDur: 14,
+                warnDur: 34,
+                activeDur: 14,
+                r: 28,
+                dmg: 16,
+                parryable: false,
                 hitPlayer: false,
                 reflected: false,
                 rot: k * 0.6,
               });
             }
-          } else if (t >= 46 && t < 64) {
-            this.flora.y = lerp(this.flora.y, gy - 36, 0.14 * dt);
-          } else if (t >= 64) {
-            this.flora.tentacles[0].active = false;
-            this.flora.tentacles[1].active = false;
           }
-          if (t >= 110) {
-            this.flora.tentacles[0].active = false;
-            this.flora.tentacles[1].active = false;
-            this.state = 'RECOVER';
-            this.stateTimer = 0;
+          if (this.astral.patternStep === 1 && t >= 46) {
+            this.astral.patternStep = 2;
+            this.astral.orbFlash = 20;
+            Sound.bossWarn(false);
+            Effects.addShockwave(this.astral.x, this.astral.y, '#ffe055', 56, 2);
+            this.mines.push({
+              x: clamp(player.x, 70, ww - 70),
+              y: gy - 22,
+              startX: this.astral.x,
+              startY: this.astral.y,
+              timer: 0,
+              deployDur: 14,
+              warnDur: 42,
+              activeDur: 16,
+              r: 36,
+              dmg: 16,
+              parryable: true,
+              hitPlayer: false,
+              reflected: false,
+              rot: 0.3,
+            });
+          }
+          if (t >= 122) {
+            this.astral.state = 'RECOVER';
+            this.astral.stateTimer = 0;
+            this.astral.recoverDur = 24;
+            this.p2ComboActionCount++;
           }
           break;
         }
 
-        case 'P2_BIT_PRISM_CROSSFIRE': {
-          // 7. 新連携：蒼核・3連星辰メテオシャワー（赤2＋黄1）＋ 翠花・跳躍根撃叩きつけ（赤）
-          if (t < 24) {
-            this.astral.x = lerp(this.astral.x, clamp(player.x, 120, ww - 120), 0.08 * dt);
-            this.slamTargetX = clamp(player.x, 80, ww - 80);
-            if (this.patternStep === 0) {
-              this.patternStep = 1;
-              this.astral.orbFlash = 24;
-              Sound.bossWarn(true);
-            }
-          }
-          if (this.patternStep === 1 && t >= 20) {
-            this.patternStep = 2;
+        case 'ASTRAL_METEOR_SHOWER': {
+          // 6. 星辰メテオシャワー（赤2 → 黄1）
+          if (this.astral.patternStep === 0 && t >= 18) {
+            this.astral.patternStep = 1;
+            this.astral.orbFlash = 20;
+            Sound.bossWarn(true);
             const px = clamp(player.x, 95, ww - 95);
             this.meteors.push(
               {
-                sx: this.astral.x - 56,
+                sx: this.astral.x - 52,
                 sy: this.astral.y - 12,
                 tx: clamp(px - 68, 46, ww - 46),
                 ty: gy,
-                x: this.astral.x - 56,
+                x: this.astral.x - 52,
                 y: this.astral.y - 12,
                 timer: 0,
                 warnDur: 34,
                 fallDur: 11,
                 burstDur: 16,
-                r: 32,
-                dmg: 24,
+                r: 30,
+                dmg: 18,
                 parryable: false,
                 reflected: false,
                 hitPlayer: false,
                 trail: [],
               },
               {
-                sx: this.astral.x + 56,
+                sx: this.astral.x + 52,
                 sy: this.astral.y - 12,
                 tx: clamp(px + 68, 46, ww - 46),
                 ty: gy,
-                x: this.astral.x + 56,
+                x: this.astral.x + 52,
                 y: this.astral.y - 12,
                 timer: -10,
                 warnDur: 34,
                 fallDur: 11,
                 burstDur: 16,
-                r: 32,
-                dmg: 24,
+                r: 30,
+                dmg: 18,
                 parryable: false,
                 reflected: false,
                 hitPlayer: false,
@@ -3240,10 +3945,10 @@ export const NatureBoss: NatureBossEntity = {
               }
             );
           }
-          if (this.patternStep === 2 && t >= 46) {
-            this.patternStep = 3;
+          if (this.astral.patternStep === 1 && t >= 44) {
+            this.astral.patternStep = 2;
+            this.astral.orbFlash = 18;
             Sound.bossWarn(false);
-            this.slamTargetX = clamp(player.x, 80, ww - 80);
             this.meteors.push({
               sx: this.astral.x,
               sy: this.astral.y - 16,
@@ -3255,138 +3960,441 @@ export const NatureBoss: NatureBossEntity = {
               warnDur: 36,
               fallDur: 12,
               burstDur: 16,
-              r: 36,
-              dmg: 26,
+              r: 34,
+              dmg: 20,
               parryable: true,
               reflected: false,
               hitPlayer: false,
               trail: [],
             });
           }
-          if (t >= 34 && t < 68) {
-            this.flora.x = lerp(this.flora.x, this.slamTargetX, 0.16 * dt);
-            this.flora.y = lerp(this.flora.y, gy - 134, 0.16 * dt);
-            for (const limb of this.flora.tentacles) {
-              limb.telegraph = 'RED';
-              limb.telegraphProg = (t - 34) / 34;
-            }
-          } else if (t >= 68 && t < 82) {
-            const p = easeOut((t - 68) / 8);
-            this.flora.y = lerp(gy - 134, gy - 42, p);
-            for (const limb of this.flora.tentacles) limb.telegraph = 'NONE';
-            if (this.patternStep === 3 && t >= 75) {
-              this.patternStep = 4;
-              Sound.bossSlam();
-              Effects.shakeMag = Math.max(Effects.shakeMag, 7.5);
-              Effects.addShockwave(this.flora.x, gy - 4, '#ff4444', 96, 3);
-              Effects.spawnParticles(this.flora.x, gy - 8, '#66ffaa', 22, 4.4, 2.2);
-              if (Math.abs(player.x - this.flora.x) < 56 && player.y > gy - 68) {
-                player.receiveAttack(26, player.x >= this.flora.x ? 1 : -1, this.flora.x, gy - 20, false, this);
-              }
-            }
-          } else if (t >= 106) {
-            this.state = 'RECOVER';
-            this.stateTimer = 0;
-          }
-          break;
-        }
-
-        case 'P2_TWIN_VORTEX_CONVERGENCE': {
-          // 8. 新連携：蒼核・双星挟みレーザー（赤）＋ 翠花・中央決闘2連斬（黄×2）
-          const dir = player.x >= this.flora.x ? 1 : -1;
-          if (this.patternStep === 0 && t >= 16) {
-            this.patternStep = 1;
-            this.comboHitsLeft = 2;
-            Sound.bossWarn(true);
-            const lx = clamp(player.x - 118, 48, ww - 200);
-            const rx = clamp(player.x + 118, 200, ww - 48);
-            this.beams.push(
-              {
-                x1: this.astral.x - 36,
-                y1: this.astral.y,
-                x2: lx,
-                y2: gy,
-                startAngle: Math.atan2(gy - this.astral.y, lx - (this.astral.x - 36)),
-                endAngle: Math.atan2(gy - this.astral.y, lx - (this.astral.x - 36)),
-                length: 300,
-                timer: 0,
-                warnDur: 44,
-                activeDur: 46,
-                dmg: 28,
-                hitCooldown: 0,
-              },
-              {
-                x1: this.astral.x + 36,
-                y1: this.astral.y,
-                x2: rx,
-                y2: gy,
-                startAngle: Math.atan2(gy - this.astral.y, rx - (this.astral.x + 36)),
-                endAngle: Math.atan2(gy - this.astral.y, rx - (this.astral.x + 36)),
-                length: 300,
-                timer: 0,
-                warnDur: 44,
-                activeDur: 46,
-                dmg: 28,
-                hitCooldown: 0,
-              }
-            );
-          }
-
-          if (t >= 20 && t < 38) {
-            this.flora.x = lerp(this.flora.x, clamp(player.x - dir * 82, 78, ww - 78), 0.12 * dt);
-            this.flora.tentacles[0].active = true;
-            this.flora.tentacles[0].telegraph = 'YELLOW';
-            this.flora.tentacles[0].telegraphProg = (t - 20) / 18;
-            if (this.patternStep === 1 && t >= 22) {
-              this.patternStep = 2;
-              Sound.bossWarn(false);
-            }
-          } else if (t >= 38 && t < 56) {
-            this.flora.tentacles[0].telegraph = 'NONE';
-            this.flora.tentacles[0].tipX = this.flora.x + dir * 124;
-            this.flora.tentacles[0].tipY = gy - 18;
-            if (this.patternStep === 2 && t >= 40) {
-              this.patternStep = 3;
-              Sound.swordSwing();
-              this.addWhipRibbon(this.flora.x - dir * 20, gy - 60, this.flora.x + dir * 124, gy - 18, '#66ffbb');
-              Effects.addSlash(this.flora.x + dir * 52, gy - 32, dir > 0 ? 0 : Math.PI, 74, 2.2, '#66ffbb', true);
-              if (Math.abs(player.x - (this.flora.x + dir * 52)) < 74 && player.y > gy - 62) {
-                player.receiveAttack(22, dir, this.flora.x + dir * 64, gy - 24, true, this);
-              }
-            }
-          } else if (t >= 56 && t < 74) {
-            this.flora.tentacles[0].active = false;
-            this.flora.tentacles[1].active = true;
-            this.flora.tentacles[1].telegraph = 'YELLOW';
-            this.flora.tentacles[1].telegraphProg = (t - 56) / 18;
-          } else if (t >= 74 && t < 92) {
-            this.flora.tentacles[1].telegraph = 'NONE';
-            this.flora.tentacles[1].tipX = this.flora.x + dir * 138;
-            this.flora.tentacles[1].tipY = gy - 16;
-            if (this.patternStep === 3 && t >= 76) {
-              this.patternStep = 4;
-              Sound.swordSwing();
-              Effects.shakeMag = Math.max(Effects.shakeMag, 5);
-              this.addWhipRibbon(this.flora.x - dir * 20, gy - 72, this.flora.x + dir * 138, gy - 16, '#ffe066');
-              Effects.addSlash(this.flora.x + dir * 60, gy - 36, dir > 0 ? -0.1 : Math.PI + 0.1, 84, 2.4, '#ffe066', true);
-              if (Math.abs(player.x - (this.flora.x + dir * 58)) < 80 && player.y > gy - 64) {
-                player.receiveAttack(28, dir, this.flora.x + dir * 70, gy - 24, true, this);
-              }
-            }
-          } else if (t >= 104) {
-            this.flora.tentacles[1].active = false;
-            this.state = 'RECOVER';
-            this.stateTimer = 0;
+          if (t >= 106) {
+            this.astral.state = 'RECOVER';
+            this.astral.stateTimer = 0;
+            this.astral.recoverDur = 24;
+            this.p2ComboActionCount++;
           }
           break;
         }
       }
     }
+  },
+
+  startP2Combo(pat: P2ComboPattern, player: PlayerInterface) {
+    this.p2ComboActive = true;
+    this.p2ComboPending = false;
+    this.p2ComboPattern = pat;
+    this.p2ComboLastPattern = pat;
+    this.p2ComboTimer = 0;
+    this.p2ComboStep = 0;
+    this.p2ComboActionCount = 0;
+    this.p2ComboUsedCount++;
+    this.p2ComboDir = player.x >= this.flora.x ? 1 : -1;
+    this.bindGrabDir = this.p2ComboDir;
+    this.bindGrabActive = false;
+    this.bindGrabSucceeded = false;
+    this.p2ComboSnipeTimer = 0;
+    this.p2ComboSnipeAimX = player.x;
+    this.p2ComboSnipeAimY = player.y - 12;
+    this.p2ComboSnipeLocked = false;
+    this.p2ComboSnipeFired = false;
+
+    this.flora.state = 'IDLE';
+    this.flora.stateTimer = 0;
+    this.flora.comboHitsLeft = pat === 'COMBO_CROSS_AMBUSH' ? 2 : 0;
+    this.astral.state = 'IDLE';
+    this.astral.stateTimer = 0;
+    for (const limb of this.flora.tentacles) {
+      limb.active = false;
+      limb.telegraph = 'NONE';
+    }
+
+    Sound.bossWarn(true);
+    Effects.addShockwave(this.flora.x, this.flora.y, '#ff5588', 78, 3);
+    Effects.addShockwave(this.astral.x, this.astral.y, '#66eeff', 78, 3);
+    Effects.spawnFloatingText(
+      (this.flora.x + this.astral.x) * 0.5,
+      Math.min(this.flora.y, this.astral.y) - 24,
+      pat === 'COMBO_BIND_SNIPE' ? '双星連携・棘蔓狙撃砲！' : '双星連携・プリズム封殺斬！',
+      pat === 'COMBO_BIND_SNIPE' ? '#ff6688' : '#66eeff',
+      22
+    );
+  },
+
+  updateP2Combo(dt: number, player: PlayerInterface) {
+    const gy = GY();
+    const ww = WW();
+    this.p2ComboTimer += dt;
+    const ct = this.p2ComboTimer;
+
+    if (this.p2ComboPattern === 'COMBO_BIND_SNIPE') {
+      // コンビ技①：エルダが棘蔓で捕縛 → コアが照準チャージして35ダメ狙撃レーザー（[Space]連打で緊張感ある脱出）
+      this.astral.y = lerp(this.astral.y, gy - 138 + Math.cos(this.hoverPhase) * 4, 0.08 * dt);
+
+      if (!this.bindGrabSucceeded && ct < 36) {
+        if (ct < 24) this.bindGrabDir = player.x >= this.flora.x ? 1 : -1;
+        const d = this.bindGrabDir;
+        const wantX = clamp(player.x - d * 94, 82, ww - 82);
+        this.flora.x = clamp(this.flora.x + clamp((wantX - this.flora.x) * 0.04, -1.6, 1.6) * dt, 74, ww - 74);
+        this.flora.y = lerp(this.flora.y, gy - 66, 0.09 * dt);
+        this.flora.open = lerp(this.flora.open, 0.24, 0.12 * dt);
+        this.astral.orbFlash = 6;
+        for (const li of [0, 1]) {
+          const limb = this.flora.tentacles[li];
+          limb.active = true;
+          limb.telegraph = 'RED';
+          limb.telegraphProg = clamp(ct / 36, 0, 1);
+          limb.tipX = lerp(limb.tipX, this.flora.x - d * 42, 0.2 * dt);
+          limb.tipY = lerp(limb.tipY, this.flora.y + (li === 0 ? 30 : -20), 0.2 * dt);
+        }
+      } else if (!this.bindGrabSucceeded && ct < 52) {
+        const d = this.bindGrabDir;
+        const p = easeOut((ct - 36) / 10);
+        this.flora.open = lerp(this.flora.open, 0.96, 0.16 * dt);
+        for (const li of [0, 1]) {
+          const limb = this.flora.tentacles[li];
+          limb.active = true;
+          limb.telegraph = 'NONE';
+          limb.tipX = lerp(this.flora.x - d * 36, clamp(this.flora.x + d * 132, 36, ww - 36), p);
+          limb.tipY = lerp(this.flora.y + (li === 0 ? 30 : -20), gy - 20 + (li === 0 ? 6 : -14), p);
+        }
+        if (this.p2ComboStep === 0 && ct >= 37) {
+          this.p2ComboStep = 1;
+          Sound.swordSwing();
+          this.addWhipRibbon(this.flora.x, this.flora.y, this.flora.x + d * 132, gy - 20, '#ff4488');
+          Effects.addShockwave(this.flora.x + d * 66, gy - 22, '#ff4477', 66, 3);
+        }
+        const grabCenterX = this.flora.x + d * 68;
+        if (
+          player.state !== 'ENGULFED' &&
+          player.invulnTimer <= 0 &&
+          Math.abs(player.x - grabCenterX) < 74 &&
+          player.y > gy - 70
+        ) {
+          this.bindGrabSucceeded = true;
+          this.bindGrabActive = true;
+          this.p2ComboStep = 2;
+          this.p2ComboSnipeTimer = 0;
+          this.p2ComboSnipeAimX = player.x;
+          this.p2ComboSnipeAimY = player.y - 12;
+          this.p2ComboSnipeLocked = false;
+          this.p2ComboSnipeFired = false;
+          player.startEngulfed?.(this, 'VINE_DRAIN');
+          Sound.bossWarn(true);
+          Effects.spawnFloatingText(this.astral.x, this.astral.y - 34, '狙撃チャージ！[Space]連打で抜け出せ！', '#ff4466', 20);
+        }
+      } else if (this.bindGrabSucceeded) {
+        this.p2ComboSnipeTimer += dt;
+        const st = this.p2ComboSnipeTimer;
+
+        if (player.state === 'ENGULFED') {
+          this.flora.open = lerp(this.flora.open, 1.0, 0.12 * dt);
+          this.flora.y = lerp(this.flora.y, gy - 68 + Math.sin(this.hoverPhase) * 3, 0.08 * dt);
+          const tgt = this.getEngulfTarget?.(player) ?? {
+            x: clamp(this.flora.x + this.bindGrabDir * 44, 48, ww - 48),
+            y: Math.min(gy - 10, this.flora.y + 18),
+          };
+          for (let li = 0; li < 4; li++) {
+            const limb = this.flora.tentacles[li];
+            limb.active = true;
+            limb.telegraph = 'NONE';
+            const ang = this.hoverPhase * 3.2 + (li * Math.PI) / 2;
+            limb.tipX = tgt.x + Math.cos(ang) * 14;
+            limb.tipY = tgt.y - 10 + Math.sin(ang) * 12;
+          }
+        } else {
+          this.bindGrabActive = false;
+          for (const limb of this.flora.tentacles) {
+            limb.active = false;
+            limb.telegraph = 'NONE';
+          }
+        }
+
+        if (!this.p2ComboSnipeLocked) {
+          if (player.state !== 'ENGULFED' || st >= 50) {
+            this.p2ComboSnipeLocked = true;
+          } else {
+            this.p2ComboSnipeAimX = lerp(this.p2ComboSnipeAimX, player.x, 0.35 * dt);
+            this.p2ComboSnipeAimY = lerp(this.p2ComboSnipeAimY, player.y - 12, 0.35 * dt);
+          }
+        }
+
+        if (!this.p2ComboSnipeFired) {
+          this.astral.orbFlash = 10;
+          if (Math.floor(st) % 3 === 0) {
+            Effects.spawnParticles(this.astral.x + (Math.random() - 0.5) * 28, this.astral.y, '#ff5577', 3, 2.2, 1.8);
+          }
+        }
+
+        if (st >= 64 && !this.p2ComboSnipeFired) {
+          this.p2ComboSnipeFired = true;
+          const ang = Math.atan2(this.p2ComboSnipeAimY - this.astral.y, this.p2ComboSnipeAimX - this.astral.x);
+          const len = 460;
+          const bx2 = this.astral.x + Math.cos(ang) * len;
+          const by2 = this.astral.y + Math.sin(ang) * len;
+          let hitNow = false;
+          if (player.state === 'ENGULFED') {
+            this.bindGrabActive = false;
+            player.state = 'IDLE';
+            player.invulnTimer = 0;
+            hitNow = true;
+          } else if (pointToSeg(player.x, player.y - 12, this.astral.x, this.astral.y, bx2, by2) < 18) {
+            hitNow = true;
+          }
+          Sound.eyeFlash();
+          Sound.bossSlam();
+          Effects.shakeMag = Math.max(Effects.shakeMag, 6.8);
+          Effects.addShockwave(this.astral.x, this.astral.y, '#ff3366', 84, 3);
+          if (hitNow) {
+            const knockDir = player.x >= this.astral.x ? 1 : -1;
+            player.receiveAttack(35, knockDir, this.p2ComboSnipeAimX, this.p2ComboSnipeAimY, false, this);
+          }
+          this.beams.push({
+            x1: this.astral.x,
+            y1: this.astral.y,
+            x2: bx2,
+            y2: by2,
+            startAngle: ang,
+            endAngle: ang,
+            length: len,
+            timer: 1,
+            warnDur: 1,
+            activeDur: 20,
+            dmg: 35,
+            hitCooldown: hitNow ? 36 : 0,
+          });
+        }
+
+        if (st >= 92) {
+          this.bindGrabActive = false;
+          for (const limb of this.flora.tentacles) {
+            limb.active = false;
+            limb.telegraph = 'NONE';
+          }
+          this.p2ComboActive = false;
+          this.flora.state = 'RECOVER';
+          this.flora.stateTimer = 0;
+          this.flora.recoverDur = 24;
+          this.astral.state = 'RECOVER';
+          this.astral.stateTimer = 0;
+          this.astral.recoverDur = 26;
+        }
+      } else {
+        // 捕縛不発時：エルダが引き戻し、コアがプレイヤーへ向けて1射だけ狙撃レーザーを放つ
+        this.bindGrabActive = false;
+        for (const limb of this.flora.tentacles) {
+          limb.active = false;
+          limb.telegraph = 'NONE';
+        }
+        if (this.p2ComboStep <= 1) {
+          this.p2ComboStep = 3;
+          this.p2ComboSnipeAimX = player.x;
+          this.p2ComboSnipeAimY = player.y - 12;
+          this.p2ComboSnipeLocked = false;
+        }
+        if (!this.p2ComboSnipeLocked) {
+          if (ct >= 74) {
+            this.p2ComboSnipeLocked = true;
+          } else {
+            this.p2ComboSnipeAimX = lerp(this.p2ComboSnipeAimX, player.x, 0.2 * dt);
+            this.p2ComboSnipeAimY = lerp(this.p2ComboSnipeAimY, player.y - 12, 0.2 * dt);
+          }
+        }
+        if (ct < 86) this.astral.orbFlash = 8;
+        if (ct >= 86 && !this.p2ComboSnipeFired) {
+          this.p2ComboSnipeFired = true;
+          const ang = Math.atan2(this.p2ComboSnipeAimY - this.astral.y, this.p2ComboSnipeAimX - this.astral.x);
+          const len = 460;
+          Sound.eyeFlash();
+          Sound.bossSlam();
+          Effects.shakeMag = Math.max(Effects.shakeMag, 5.5);
+          Effects.addShockwave(this.astral.x, this.astral.y, '#ff3366', 74, 3);
+          this.beams.push({
+            x1: this.astral.x,
+            y1: this.astral.y,
+            x2: this.p2ComboSnipeAimX,
+            y2: this.p2ComboSnipeAimY,
+            startAngle: ang,
+            endAngle: ang,
+            length: len,
+            timer: 1,
+            warnDur: 1,
+            activeDur: 20,
+            dmg: 35,
+            hitCooldown: 0,
+          });
+        }
+        if (ct >= 112) {
+          this.p2ComboActive = false;
+          this.flora.state = 'RECOVER';
+          this.flora.stateTimer = 0;
+          this.flora.recoverDur = 22;
+          this.astral.state = 'RECOVER';
+          this.astral.stateTimer = 0;
+          this.astral.recoverDur = 24;
+        }
+      }
+    } else if (this.p2ComboPattern === 'COMBO_CROSS_AMBUSH') {
+      // コンビ技②：コアが左右の赤交差レーザーで中央へ追い込み＋エルダが中央で黄色2連居合斬り
+      const dir = this.p2ComboDir;
+      this.astral.y = lerp(this.astral.y, gy - 140 + Math.cos(this.hoverPhase) * 4, 0.08 * dt);
+      this.flora.y = lerp(this.flora.y, gy - 64, 0.08 * dt);
+
+      if (this.p2ComboStep === 0 && ct >= 14) {
+        this.p2ComboStep = 1;
+        this.astral.orbFlash = 22;
+        Sound.bossWarn(true);
+        const cx = clamp(player.x, 140, ww - 140);
+        const lx = clamp(cx - 118, 40, ww - 160);
+        const rx = clamp(cx + 118, 160, ww - 40);
+        const angL1 = Math.atan2(gy - this.astral.y, lx - (this.astral.x - 24));
+        const angL2 = Math.atan2(gy - this.astral.y, lx + 42 - (this.astral.x - 24));
+        const angR1 = Math.atan2(gy - this.astral.y, rx - (this.astral.x + 24));
+        const angR2 = Math.atan2(gy - this.astral.y, rx - 42 - (this.astral.x + 24));
+        this.beams.push(
+          {
+            x1: this.astral.x - 24,
+            y1: this.astral.y,
+            x2: lx,
+            y2: gy,
+            startAngle: angL1,
+            endAngle: angL2,
+            length: 340,
+            timer: 0,
+            warnDur: 48,
+            activeDur: 24,
+            dmg: 18,
+            hitCooldown: 0,
+          },
+          {
+            x1: this.astral.x + 24,
+            y1: this.astral.y,
+            x2: rx,
+            y2: gy,
+            startAngle: angR1,
+            endAngle: angR2,
+            length: 340,
+            timer: 0,
+            warnDur: 48,
+            activeDur: 24,
+            dmg: 18,
+            hitCooldown: 0,
+          }
+        );
+      }
+
+      const bladeA = this.flora.tentacles[dir > 0 ? 4 : 5];
+      const bladeB = this.flora.tentacles[dir > 0 ? 5 : 4];
+      if (ct < 66) {
+        const wantX = clamp(player.x - dir * 82, 76, ww - 76);
+        this.flora.x = clamp(this.flora.x + clamp((wantX - this.flora.x) * 0.035, -1.4, 1.4) * dt, 74, ww - 74);
+        if (ct >= 44) {
+          if (this.p2ComboStep === 1) {
+            this.p2ComboStep = 2;
+            Sound.bossWarn(false);
+          }
+          this.flora.tilt = lerp(this.flora.tilt, dir * 0.2, 0.14 * dt);
+          bladeA.active = true;
+          bladeA.telegraph = 'YELLOW';
+          bladeA.telegraphProg = (ct - 44) / 22;
+          bladeA.tipX = this.flora.x - dir * 56;
+          bladeA.tipY = gy - 44;
+        }
+      } else if (ct < 76) {
+        bladeA.telegraph = 'NONE';
+        const p = easeOut((ct - 66) / 8);
+        bladeA.tipX = lerp(this.flora.x - dir * 56, this.flora.x + dir * 124, p);
+        bladeA.tipY = lerp(gy - 44, gy - 18, p);
+        if (this.p2ComboStep === 2 && ct >= 68) {
+          this.p2ComboStep = 3;
+          Sound.swordSwing();
+          this.addWhipRibbon(this.flora.x - dir * 24, gy - 60, this.flora.x + dir * 124, gy - 18, '#66ffbb');
+          Effects.addSlash(this.flora.x + dir * 54, gy - 32, dir > 0 ? 0 : Math.PI, 74, 2.1, '#66ffbb', true);
+          if (Math.abs(player.x - (this.flora.x + dir * 54)) < 76 && player.y > gy - 64) {
+            player.receiveAttack(15, dir, this.flora.x + dir * 60, gy - 22, true, this, () =>
+              this.onFloraParried(dir)
+            );
+          }
+        }
+      } else if (ct < 88) {
+        bladeA.active = false;
+        if (this.p2ComboStep === 3) {
+          this.p2ComboStep = 4;
+          Sound.bossWarn(false);
+        }
+        this.flora.tilt = lerp(this.flora.tilt, -dir * 0.16, 0.16 * dt);
+        bladeB.active = true;
+        bladeB.telegraph = 'YELLOW';
+        bladeB.telegraphProg = (ct - 76) / 12;
+        bladeB.tipX = this.flora.x - dir * 60;
+        bladeB.tipY = gy - 48;
+      } else if (ct < 100) {
+        bladeB.telegraph = 'NONE';
+        this.flora.tilt = lerp(this.flora.tilt, dir * 0.22, 0.2 * dt);
+        const p = easeOut((ct - 88) / 8);
+        bladeB.tipX = lerp(this.flora.x - dir * 60, this.flora.x + dir * 134, p);
+        bladeB.tipY = lerp(gy - 48, gy - 16, p);
+        if (this.p2ComboStep === 4 && ct >= 90) {
+          this.p2ComboStep = 5;
+          Sound.swordSwing();
+          Effects.shakeMag = Math.max(Effects.shakeMag, 4.4);
+          this.addWhipRibbon(this.flora.x - dir * 24, gy - 64, this.flora.x + dir * 134, gy - 16, '#ffe066');
+          Effects.addSlash(this.flora.x + dir * 58, gy - 32, dir > 0 ? -0.08 : Math.PI + 0.08, 80, 2.3, '#ffe066', true);
+          if (Math.abs(player.x - (this.flora.x + dir * 58)) < 80 && player.y > gy - 66) {
+            player.receiveAttack(19, dir, this.flora.x + dir * 66, gy - 22, true, this, () =>
+              this.onFloraParried(dir)
+            );
+          }
+        }
+      } else {
+        bladeB.active = false;
+        if (ct >= 112) {
+          this.p2ComboActive = false;
+          this.flora.state = 'RECOVER';
+          this.flora.stateTimer = 0;
+          this.flora.recoverDur = 24;
+          this.astral.state = 'RECOVER';
+          this.astral.stateTimer = 0;
+          this.astral.recoverDur = 24;
+        }
+      }
+    }
 
     this.flora.facing = player.x >= this.flora.x ? 1 : -1;
-    this.flora.tilt = lerp(this.flora.tilt, clamp((this.flora.targetX - this.flora.x) * 0.005, -0.2, 0.2), 0.1 * dt);
-    this.flora.open = lerp(this.flora.open, this.state === 'ATTACK' ? 0.92 : 0.46, 0.1 * dt);
-    this.updateTentaclesIdle(this.flora.x, this.flora.y, this.flora.tentacles, dt, 1.0, true);
+    this.updateTentaclesIdle(this.flora.x, this.flora.y, this.flora.tentacles, dt, 0.84, true);
+  },
+
+  updatePhase2(dt: number, player: PlayerInterface) {
+    if (this.p2ComboActive) {
+      this.updateP2Combo(dt, player);
+      return;
+    }
+
+    const needActions = this.p2ComboUsedCount === 0 ? 2 : 4;
+    if (!this.p2ComboPending && this.p2ComboActionCount >= needActions) {
+      this.p2ComboPending = true;
+    }
+
+    if (
+      this.p2ComboPending &&
+      this.astral.stalledTimer <= 0 &&
+      this.flora.state !== 'ATTACK' &&
+      this.astral.state !== 'ATTACK'
+    ) {
+      const pat: P2ComboPattern =
+        this.p2ComboLastPattern === 'COMBO_BIND_SNIPE'
+          ? 'COMBO_CROSS_AMBUSH'
+          : this.p2ComboLastPattern === 'COMBO_CROSS_AMBUSH'
+            ? 'COMBO_BIND_SNIPE'
+            : Math.random() < 0.65
+              ? 'COMBO_BIND_SNIPE'
+              : 'COMBO_CROSS_AMBUSH';
+      this.startP2Combo(pat, player);
+      return;
+    }
+
+    this.updateFloraAI(dt, player);
+    this.updateAstralAI(dt, player);
   },
 
   drawRuneRings(
@@ -3593,13 +4601,17 @@ export const NatureBoss: NatureBossEntity = {
       } else {
         const activeP = clamp((s.timer - s.warnDur) / s.activeDur, 0, 1);
         const env = activeP < 0.2 ? activeP / 0.2 : 1 - (activeP - 0.2) * 0.62;
-        const h = Math.max(8, Math.round(s.h * env));
+        const h = s.isThorn
+          ? Math.max(8, Math.round(s.h * env))
+          : Math.max(12, Math.round(s.h * easeOut(clamp(activeP / 0.15, 0, 1))));
+        const beamAlpha = !s.isThorn && activeP > 0.72 ? clamp(1 - (activeP - 0.72) / 0.28, 0, 1) : 1;
         ctx.save();
+        ctx.globalAlpha = beamAlpha;
 
         if (!s.isThorn) {
-          // 蓮華霊光柱：地面で開く蓮弁冠＋先細り放射光柱＋二重螺旋リボン＋星晶粒子
-          const baseHalf = Math.round(s.w * 0.48 * env);
-          const topHalf = Math.round(s.w * 0.22 * env);
+          // 蓮華霊光柱：地面で開く蓮弁冠＋天井まで突き抜ける放射光柱＋二重螺旋リボン＋星晶粒子
+          const baseHalf = Math.max(3, Math.round(s.w * 0.48 * env));
+          const topHalf = Math.max(2, Math.round(s.w * 0.26 * env));
 
           // 地面の開花光冠
           ctx.fillStyle = 'rgba(255, 65, 115, 0.52)';
@@ -3616,7 +4628,7 @@ export const NatureBoss: NatureBossEntity = {
             ctx.fill();
           }
 
-          // 外側グラデーション光柱（台形）
+          // 外側グラデーション光柱（台形・天井まで到達）
           ctx.fillStyle = 'rgba(255, 48, 102, 0.42)';
           ctx.beginPath();
           ctx.moveTo(rx - baseHalf, gy);
@@ -3630,8 +4642,8 @@ export const NatureBoss: NatureBossEntity = {
           ctx.fillStyle = 'rgba(255, 128, 168, 0.84)';
           ctx.beginPath();
           ctx.moveTo(rx - Math.round(baseHalf * 0.58), gy);
-          ctx.lineTo(rx - Math.round(topHalf * 0.48), gy - h);
-          ctx.lineTo(rx + Math.round(topHalf * 0.48), gy - h);
+          ctx.lineTo(rx - Math.round(topHalf * 0.55), gy - h);
+          ctx.lineTo(rx + Math.round(topHalf * 0.55), gy - h);
           ctx.lineTo(rx + Math.round(baseHalf * 0.58), gy);
           ctx.closePath();
           ctx.fill();
@@ -3640,29 +4652,29 @@ export const NatureBoss: NatureBossEntity = {
           ctx.fillStyle = '#fff5f8';
           ctx.beginPath();
           ctx.moveTo(rx - Math.max(3, Math.round(baseHalf * 0.24)), gy);
-          ctx.lineTo(rx - 2, gy - h);
-          ctx.lineTo(rx + 2, gy - h);
+          ctx.lineTo(rx - 3, gy - h);
+          ctx.lineTo(rx + 3, gy - h);
           ctx.lineTo(rx + Math.max(3, Math.round(baseHalf * 0.24)), gy);
           ctx.closePath();
           ctx.fill();
 
-          // 二重螺旋エネルギーリボン＆星晶粒子
+          // 二重螺旋エネルギーリボン＆星晶粒子（天井まで昇り続ける）
           for (let strand = 0; strand < 2; strand++) {
             ctx.strokeStyle = strand === 0 ? '#ffe888' : '#ffffff';
             ctx.lineWidth = strand === 0 ? 2 : 1.5;
-            ctx.globalAlpha = 0.85;
+            ctx.globalAlpha = 0.85 * beamAlpha;
             ctx.beginPath();
             for (let yy = 0; yy <= h; yy += 6) {
               const u = yy / h;
               const amp = lerp(baseHalf * 0.85, topHalf * 1.15, u);
-              const px = rx + Math.sin(yy * 0.14 - s.timer * 0.45 + strand * Math.PI) * amp;
+              const px = rx + Math.sin(yy * 0.12 - s.timer * 0.48 + strand * Math.PI) * amp;
               if (yy === 0) ctx.moveTo(Math.round(px), gy - yy);
               else ctx.lineTo(Math.round(px), gy - yy);
             }
             ctx.stroke();
           }
-          for (let m = 0; m < 4; m++) {
-            const my = gy - Math.round(((s.timer * 7 + m * 31) % Math.max(20, h - 8)));
+          for (let m = 0; m < 6; m++) {
+            const my = gy - Math.round(((s.timer * 8 + m * 43) % Math.max(20, h - 8)));
             const mx = rx + Math.round(Math.sin(m * 2.1 + s.timer * 0.25) * baseHalf * 0.65);
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(mx - 1, my - 3, 2, 6);
@@ -3728,74 +4740,19 @@ export const NatureBoss: NatureBossEntity = {
       ctx.restore();
     }
 
-    // 星辰禁域・空間花牢（ドット絵ダイヤモンド収束波＆空間結晶ミラー）
-    if (this.prisonWaveActive) {
-      const px = Math.round(this.slamTargetX);
-      const rad = Math.max(8, Math.round(lerp(96, 8, this.prisonPullProg)));
+    // 捕縛棘蔓・生命吸収オーブ＆吸収リンク描画
+    for (const doObj of this.drainOrbs) {
+      if (doObj.life < 0) continue;
+      const u = clamp(doObj.life / doObj.maxLife, 0, 1);
+      const ox = Math.round(lerp(doObj.x, doObj.tx, easeOut(u)));
+      const oy = Math.round(lerp(doObj.y, doObj.ty, easeOut(u)) - Math.sin(u * Math.PI) * 18);
       ctx.save();
-      BossUtil.drawDangerZone(ctx, px, gy, 176, 12, this.prisonPullProg, false);
-      ctx.strokeStyle = '#ffe055';
-      ctx.lineWidth = 2;
-      ctx.globalAlpha = 0.65 + this.prisonPullProg * 0.35;
-      // 回転ドット菱形リング
-      ctx.beginPath();
-      ctx.moveTo(px, gy - 20 - Math.round(rad * 0.5));
-      ctx.lineTo(px + rad, gy - 20);
-      ctx.lineTo(px, gy - 20 + Math.round(rad * 0.35));
-      ctx.lineTo(px - rad, gy - 20);
-      ctx.closePath();
-      ctx.stroke();
-
-      for (let d = 0; d < 8; d++) {
-        const a = this.ringAngle * 2.2 + (d * Math.PI) / 4;
-        const mx = Math.round(px + Math.cos(a) * rad);
-        const my = Math.round(gy - 20 + Math.sin(a) * Math.round(rad * 0.35));
-        ctx.fillStyle = d % 2 === 0 ? '#ffe055' : '#ffffff';
-        ctx.fillRect(mx - 2, my - 2, 4, 4);
-      }
-      ctx.restore();
-    }
-
-    for (const rf of this.rifts) {
-      if (rf.timer < 0) continue;
-      const rx = Math.round(rf.x);
-      const ry = Math.round(rf.y);
-      ctx.save();
-      if (rf.timer < rf.warnDur) {
-        const prog = clamp(rf.timer / rf.warnDur, 0, 1);
-        BossUtil.drawDangerZone(ctx, rf.x, gy, rf.r * 1.55, 12, prog, true);
-        const sc = 0.55 + prog * 0.58;
-        ctx.translate(rx, ry);
-        ctx.rotate(rf.rot);
-        ctx.globalAlpha = 0.65 + prog * 0.35;
-        const dw = Math.round(spr.riftSeal.width * sc);
-        const dh = Math.round(spr.riftSeal.height * sc);
-        ctx.drawImage(spr.riftSeal, -Math.round(dw / 2), -Math.round(dh / 2), dw, dh);
-      } else {
-        const activeP = clamp((rf.timer - rf.warnDur) / rf.activeDur, 0, 1);
-        const alpha = 1 - activeP;
-        const expSc = 1.15 + activeP * 0.95;
-        ctx.globalAlpha = alpha;
-        ctx.save();
-        ctx.translate(rx, ry);
-        ctx.rotate(rf.rot);
-        const dw = Math.round(spr.riftSeal.width * expSc);
-        const dh = Math.round(spr.riftSeal.height * expSc);
-        ctx.drawImage(spr.riftSeal, -Math.round(dw / 2), -Math.round(dh / 2), dw, dh);
-        ctx.restore();
-
-        // ドット絵破砕クリスタル破片
-        const expR = Math.round(rf.r * (0.55 + activeP * 0.65));
-        for (let k = 0; k < 8; k++) {
-          const ang = rf.rot + (k * Math.PI) / 4;
-          const sx = Math.round(rx + Math.cos(ang) * expR);
-          const sy = Math.round(ry + Math.sin(ang) * expR);
-          ctx.fillStyle = k % 2 === 0 ? '#ff3377' : '#ffffff';
-          ctx.fillRect(sx - 3, sy - 3, 6, 6);
-          ctx.fillStyle = '#ffe0aa';
-          ctx.fillRect(sx - 1, sy - 1, 2, 2);
-        }
-      }
+      ctx.fillStyle = '#080a12';
+      ctx.fillRect(ox - 3, oy - 3, 6, 6);
+      ctx.fillStyle = '#44ff88';
+      ctx.fillRect(ox - 2, oy - 2, 4, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(ox - 1, oy - 1, 2, 2);
       ctx.restore();
     }
 
@@ -3932,22 +4889,69 @@ export const NatureBoss: NatureBossEntity = {
         ctx.drawImage(meteorSpr, -Math.round(meteorSpr.width / 2), -Math.round(meteorSpr.height / 2));
         ctx.restore();
       } else {
-        // 着弾時のドット絵クリスタル炸裂バースト
+        // 着弾時のドット絵・星辰クリスタル噴出爆裂（結晶冠＋クロスフラッシュ＋放物線飛散破片＋地這い衝撃波）
         const bp = clamp((m.timer - (m.warnDur + m.fallDur)) / m.burstDur, 0, 1);
-        const alpha = 1 - bp;
+        const alpha = bp > 0.62 ? clamp(1 - (bp - 0.62) / 0.38, 0, 1) : 1;
         const tx = Math.round(m.tx);
-        const burstH = Math.max(6, Math.round(m.r * 1.45 * (1 - bp * 0.65)));
+        const burstSpr = m.parryable ? spr.meteorBurstGold : spr.meteorBurstRed;
+        const col = m.reflected ? '#66ffff' : mainCol;
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.fillStyle = m.reflected ? '#66ffff' : mainCol;
-        ctx.fillRect(tx - Math.round(m.r * 0.45), gy - burstH, Math.round(m.r * 0.9), burstH);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(tx - Math.round(m.r * 0.2), gy - Math.round(burstH * 0.8), Math.round(m.r * 0.4), Math.round(burstH * 0.8));
-        for (let s = -2; s <= 2; s++) {
-          const sx = tx + s * Math.round(m.r * 0.34);
-          const sh = Math.round(burstH * (0.45 + (1 - Math.abs(s) * 0.2) * 0.4));
-          ctx.fillStyle = s % 2 === 0 ? '#ffffff' : mainCol;
-          ctx.fillRect(sx - 2, gy - sh - Math.round(bp * 12), 4, 4);
+
+        // 1) 着弾瞬間の星型十字フラッシュ（ドット絵）
+        if (bp < 0.34) {
+          const fRatio = 1 - bp / 0.34;
+          const armW = Math.round((m.parryable ? 44 : 34) * fRatio);
+          const armH = Math.round((m.parryable ? 36 : 26) * fRatio);
+          ctx.fillStyle = col;
+          ctx.fillRect(tx - armW, gy - 8, armW * 2, 4);
+          ctx.fillRect(tx - 2, gy - 8 - armH, 4, armH);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(tx - Math.round(armW * 0.55), gy - 7, Math.round(armW * 1.1), 2);
+          ctx.fillRect(tx - 1, gy - 8 - Math.round(armH * 0.65), 2, Math.round(armH * 0.65));
+        }
+
+        // 2) ドット絵・結晶炸裂冠スプライト（急隆起→余韻）
+        const rise = easeOut(clamp(bp / 0.22, 0, 1));
+        const scX = (m.parryable ? 1.12 : 0.92) * (0.72 + rise * 0.36);
+        const scY = (m.parryable ? 1.18 : 0.95) * rise * (1 - bp * 0.26);
+        const dw = Math.max(8, Math.round(burstSpr.width * scX));
+        const dh = Math.max(8, Math.round(burstSpr.height * scY));
+        ctx.drawImage(burstSpr, tx - Math.round(dw / 2), gy - dh, dw, dh);
+
+        // 3) 放射状に飛散するドット絵クリスタル破片（重力弧）
+        for (let k = 0; k < 8; k++) {
+          const side = k % 2 === 0 ? -1 : 1;
+          const tier = Math.floor(k / 2);
+          const vx = side * (16 + tier * 10);
+          const vy = 22 + ((k * 7) % 18);
+          const sx = Math.round(tx + vx * bp);
+          const sy = Math.round(gy - 4 - vy * bp + 26 * bp * bp);
+          ctx.fillStyle = '#080a12';
+          ctx.fillRect(sx - 3, sy - 3, 6, 6);
+          ctx.fillStyle = k % 3 === 0 ? '#ffffff' : col;
+          ctx.fillRect(sx - 2, sy - 2, 4, 4);
+        }
+
+        // 4) 地表を走る双方向ピクセル衝撃波スパーク
+        const rimDist = Math.round((m.r * 1.35) * easeOut(bp));
+        for (const sDir of [-1, 1]) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(tx + sDir * rimDist - 3, gy - 5, 6, 3);
+          ctx.fillStyle = col;
+          ctx.fillRect(tx + sDir * Math.round(rimDist * 0.68) - 4, gy - 3, 8, 2);
+        }
+
+        // 5) パリィ反射成立時の星辰カウンター光線
+        if (m.reflected && bp < 0.7) {
+          const bx = this.phase === 2 ? this.astral.x : this.x;
+          const by = this.phase === 2 ? this.astral.y : this.y;
+          ctx.strokeStyle = '#66ffff';
+          ctx.lineWidth = Math.max(1, Math.round(5 * (1 - bp / 0.7)));
+          ctx.beginPath();
+          ctx.moveTo(tx, gy - 12);
+          ctx.lineTo(Math.round(bx), Math.round(by));
+          ctx.stroke();
         }
         ctx.restore();
       }
@@ -4173,6 +5177,9 @@ export const NatureBoss: NatureBossEntity = {
         if (this.state === 'ATTACK' && this.currentPattern === 'SKYROOT_METEOR_SLAM' && st < 46) {
           BossUtil.drawDangerZone(ctx, this.slamTargetX, gy, 92, 16, clamp(st / 45, 0, 1), true);
         }
+        if (this.state === 'ATTACK' && this.currentPattern === 'THORN_BIND_DRAIN' && !this.bindGrabSucceeded && st < 36) {
+          BossUtil.drawDangerZone(ctx, this.x + this.bindGrabDir * 72, gy, 134, 14, clamp(st / 34, 0, 1), true);
+        }
         ctx.restore();
       }
     }
@@ -4184,9 +5191,18 @@ export const NatureBoss: NatureBossEntity = {
 
       if (this.state !== 'DEAD') {
         ctx.save();
-        ctx.strokeStyle = this.astral.stalledTimer > 0 ? 'rgba(255, 224, 85, 0.42)' : 'rgba(85, 255, 210, 0.3)';
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([5, 5]);
+        if (this.p2ComboActive) {
+          ctx.strokeStyle =
+            this.p2ComboPattern === 'COMBO_BIND_SNIPE'
+              ? 'rgba(255, 85, 136, 0.72)'
+              : 'rgba(102, 238, 255, 0.72)';
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([6, 4]);
+        } else {
+          ctx.strokeStyle = this.astral.stalledTimer > 0 ? 'rgba(255, 224, 85, 0.42)' : 'rgba(85, 255, 210, 0.3)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([5, 5]);
+        }
         ctx.beginPath();
         ctx.moveTo(Math.round(this.flora.x), Math.round(this.flora.y));
         ctx.lineTo(Math.round(this.astral.x), Math.round(this.astral.y));
@@ -4194,13 +5210,31 @@ export const NatureBoss: NatureBossEntity = {
         ctx.restore();
       }
 
-      // ① 翠花の霊花冠・エルダ（翠玉ルーン環＋展開する外殻花弁翼＋気高い王冠守護精ボディ）
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-      ctx.fillRect(Math.round(this.flora.x - 32), gy - 4, 64, 5);
+      // ① 翠花の霊花冠・エルダ（優雅浮遊・物理主体）
+      const ft = this.flora.stateTimer;
+      const fp = this.flora.currentPattern;
+      const ct = this.p2ComboTimer;
+      const floraIsAttack = !this.p2ComboActive && this.state !== 'DEAD' && this.state !== 'STAGGER' && this.flora.state === 'ATTACK';
+      const comboFloraRed =
+        this.p2ComboActive &&
+        this.p2ComboPattern === 'COMBO_BIND_SNIPE' &&
+        !this.bindGrabSucceeded &&
+        ct < 38;
+      const comboFloraYellow =
+        this.p2ComboActive &&
+        this.p2ComboPattern === 'COMBO_CROSS_AMBUSH' &&
+        ((ct >= 44 && ct < 68) || (ct >= 76 && ct < 90));
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      ctx.fillRect(Math.round(this.flora.x - 28), gy - 4, 56, 4);
       const floraWarn =
-        this.state === 'ATTACK' && (this.currentPattern === 'P2_BIT_PRISM_CROSSFIRE' || this.currentPattern === 'P2_THORN_AND_SWEEP')
+        comboFloraRed || (floraIsAttack && ((fp === 'FLORA_ROOT_WAVE' && ft < 34) || (fp === 'FLORA_LEAP_SLAM' && ft < 56)))
           ? '#ff3344'
-          : this.state === 'ATTACK' && this.currentPattern === 'P2_KALEIDOSCOPE_FINALE' && st >= 34 && st < 58
+          : comboFloraYellow ||
+              (floraIsAttack &&
+                ((fp === 'FLORA_THORN_LANCE' && ft < 34) ||
+                  (fp === 'FLORA_SPIN_SLASH' && ft < 38) ||
+                  (fp === 'FLORA_TRIPLE_WHIP' && (ft < 26 || (ft >= 36 && ft < 50) || (ft >= 62 && ft < 76))) ||
+                  (fp === 'FLORA_DUEL_SLASH' && (ft < 24 || (ft >= 40 && ft < 62)))))
             ? '#ffe055'
             : null;
       this.drawRuneRings(ctx, this.flora.x, this.flora.y, -this.ringAngle * 0.9, false, floraWarn, 0.74);
@@ -4234,29 +5268,161 @@ export const NatureBoss: NatureBossEntity = {
       );
       ctx.restore();
 
-      if (this.state === 'ATTACK' && this.currentPattern === 'P2_BIT_PRISM_CROSSFIRE' && st >= 34 && st < 75) {
-        BossUtil.drawDangerZone(ctx, this.slamTargetX, gy, 88, 16, clamp((st - 34) / 41, 0, 1), true);
-      }
-      if (
-        this.state === 'ATTACK' &&
-        ((this.currentPattern === 'P2_KALEIDOSCOPE_FINALE' && st >= 34 && st < 58) ||
-          (this.currentPattern === 'P2_SIGIL_AND_LANCE' && st >= 18 && st < 38))
-      ) {
-        BossUtil.drawWindupCross(ctx, this.flora.x, this.flora.y - 8, false);
+      // エルダ物理6技の差別化テレグラフ描画
+      if (floraIsAttack) {
+        const fdir = this.flora.attackDir;
+        if (fp === 'FLORA_TRIPLE_WHIP' && ft < 26) {
+          BossUtil.drawWindupCross(ctx, this.flora.x - fdir * 24, this.flora.y - 34, false);
+        } else if (fp === 'FLORA_THORN_LANCE' && ft < 34) {
+          const prog = clamp(ft / 34, 0, 1);
+          const aimY = Math.round(this.flora.y + 16);
+          const endX = clamp(this.flora.x + fdir * 175, 28, WW() - 28);
+          ctx.save();
+          ctx.strokeStyle = `rgba(255, 224, 85, ${(0.35 + prog * 0.55).toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.moveTo(Math.round(this.flora.x + fdir * 26), aimY);
+          ctx.lineTo(Math.round(endX), aimY);
+          ctx.stroke();
+          ctx.restore();
+          BossUtil.drawWindupCross(ctx, this.flora.x + fdir * 38, aimY, false);
+        } else if (fp === 'FLORA_SPIN_SLASH' && ft < 36) {
+          const prog = clamp(ft / 36, 0, 1);
+          ctx.save();
+          ctx.strokeStyle = `rgba(255, 224, 85, ${(0.3 + prog * 0.55).toFixed(2)})`;
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.arc(Math.round(this.flora.x), Math.round(this.flora.y), 88, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+          BossUtil.drawWindupCross(ctx, this.flora.x, this.flora.y - 4, false);
+        } else if (fp === 'FLORA_ROOT_WAVE' && ft < 32) {
+          const prog = clamp(ft / 32, 0, 1);
+          ctx.save();
+          ctx.strokeStyle = `rgba(255, 68, 85, ${(0.45 + prog * 0.5).toFixed(2)})`;
+          ctx.lineWidth = 2.5;
+          for (let ci = 0; ci < 3; ci++) {
+            const cx = Math.round(this.flora.x + fdir * (36 + ci * 32) + fdir * ((ft * 0.9) % 10));
+            ctx.beginPath();
+            ctx.moveTo(cx - fdir * 8, gy - 18);
+            ctx.lineTo(cx, gy - 10);
+            ctx.lineTo(cx - fdir * 8, gy - 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+          BossUtil.drawWindupCross(ctx, this.flora.x, this.flora.y - 44, true);
+        } else if (fp === 'FLORA_LEAP_SLAM' && ft >= 10 && ft < 56) {
+          BossUtil.drawDangerZone(ctx, this.flora.slamTargetX, gy, 92, 16, clamp((ft - 10) / 46, 0, 1), true);
+          if (ft >= 16 && ft < 50) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 68, 85, 0.48)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(Math.round(this.flora.x), Math.round(this.flora.y + 18));
+            ctx.lineTo(Math.round(this.flora.slamTargetX), gy - 4);
+            ctx.stroke();
+            ctx.restore();
+          }
+        } else if (fp === 'FLORA_DUEL_SLASH' && (ft < 24 || (ft >= 40 && ft < 62))) {
+          BossUtil.drawWindupCross(ctx, this.flora.x - fdir * 28, gy - 44, false);
+        }
       }
 
-      // ② 蒼星の核晶・コア（大型回転ルーン環＋結晶コア）
+      // コンビ技テレグラフ描画
+      if (this.p2ComboActive && this.state !== 'DEAD' && this.state !== 'STAGGER') {
+        if (this.p2ComboPattern === 'COMBO_BIND_SNIPE') {
+          if (!this.bindGrabSucceeded && ct < 38) {
+            BossUtil.drawDangerZone(
+              ctx,
+              this.flora.x + this.bindGrabDir * 68,
+              gy,
+              132,
+              14,
+              clamp(ct / 36, 0, 1),
+              true
+            );
+            BossUtil.drawWindupCross(ctx, this.flora.x, this.flora.y - 12, true);
+          }
+          const isAiming =
+            !this.p2ComboSnipeFired &&
+            ((this.bindGrabSucceeded && this.p2ComboSnipeTimer < 64) || (!this.bindGrabSucceeded && ct >= 50 && ct < 86));
+          if (isAiming) {
+            const ang = Math.atan2(this.p2ComboSnipeAimY - this.astral.y, this.p2ComboSnipeAimX - this.astral.x);
+            const prog = this.bindGrabSucceeded
+              ? clamp(this.p2ComboSnipeTimer / 64, 0, 1)
+              : clamp((ct - 50) / 36, 0, 1);
+            const sx2 = this.astral.x + Math.cos(ang) * 460;
+            const sy2 = this.astral.y + Math.sin(ang) * 460;
+            ctx.save();
+            ctx.strokeStyle =
+              prog > 0.78 && Math.floor(ct) % 4 < 2
+                ? 'rgba(255, 255, 255, 0.92)'
+                : `rgba(255, 50, 90, ${(0.45 + prog * 0.5).toFixed(2)})`;
+            ctx.lineWidth = 1.5 + prog * 3.5;
+            if (!this.p2ComboSnipeLocked) ctx.setLineDash([6, 4]);
+            ctx.beginPath();
+            ctx.moveTo(Math.round(this.astral.x), Math.round(this.astral.y));
+            ctx.lineTo(Math.round(sx2), Math.round(sy2));
+            ctx.stroke();
+
+            // ロックオンレティクル
+            const rx = Math.round(this.p2ComboSnipeAimX);
+            const ry = Math.round(this.p2ComboSnipeAimY);
+            const rSize = Math.round(lerp(22, 9, prog));
+            ctx.setLineDash([]);
+            ctx.lineWidth = 1.8;
+            ctx.strokeRect(rx - rSize, ry - rSize, rSize * 2, rSize * 2);
+            ctx.restore();
+          }
+        } else if (this.p2ComboPattern === 'COMBO_CROSS_AMBUSH') {
+          if ((ct >= 44 && ct < 66) || (ct >= 76 && ct < 88)) {
+            BossUtil.drawWindupCross(ctx, this.flora.x - this.p2ComboDir * 28, gy - 44, false);
+          }
+        }
+      }
+
+      // ② 蒼星の核晶・コア（独立浮遊・魔法主体）
+      const at = this.astral.stateTimer;
+      const ap = this.astral.currentPattern;
+      const astralIsAttack = !this.p2ComboActive && this.state !== 'DEAD' && this.state !== 'STAGGER' && this.astral.state === 'ATTACK';
       ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
       ctx.fillRect(Math.round(this.astral.x - 24), gy - 3, 48, 3);
       const astralWarn =
-        this.astral.orbFlash > 0
+        this.astral.orbFlash > 0 || this.astral.stalledTimer > 0
           ? '#ffe055'
-          : this.state === 'ATTACK' &&
-              (this.currentPattern === 'P2_THORN_AND_SWEEP' || this.currentPattern === 'P2_TWIN_VORTEX_CONVERGENCE')
+          : (this.p2ComboActive &&
+                ((this.p2ComboPattern === 'COMBO_BIND_SNIPE' && !this.p2ComboSnipeFired) ||
+                  (this.p2ComboPattern === 'COMBO_CROSS_AMBUSH' && ct < 64))) ||
+              (astralIsAttack &&
+                ((ap === 'ASTRAL_PRISM_LASER' && at < 66) ||
+                  (ap === 'ASTRAL_DUAL_SIGILS' && at < 62) ||
+                  (ap === 'ASTRAL_THORN_PILLARS' && at < 60)))
             ? '#ff3344'
-            : null;
+            : astralIsAttack &&
+                ((ap === 'ASTRAL_STAR_BARRAGE' && at < 72) ||
+                  (ap === 'ASTRAL_LOTUS_MINES' && at >= 42 && at < 88) ||
+                  (ap === 'ASTRAL_METEOR_SHOWER' && at >= 40 && at < 80))
+              ? '#ffe055'
+              : null;
       this.drawRuneRings(ctx, this.astral.x, this.astral.y, this.astral.ringAngle, true, astralWarn, 0.88);
       this.drawBlossomBody(ctx, this.astral.x, this.astral.y, 0.85, true, this.astral.hitFlash, spr, true);
+
+      if (this.astral.stalledTimer > 0 && this.state !== 'DEAD') {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 224, 85, 0.82)';
+        ctx.lineWidth = 1.5;
+        for (let si = 0; si < 3; si++) {
+          const sa = this.hoverPhase * 3.2 + (si * Math.PI * 2) / 3;
+          const sx = Math.round(this.astral.x + Math.cos(sa) * 26);
+          const sy = Math.round(this.astral.y - 22 + Math.sin(sa) * 7);
+          ctx.fillStyle = '#ffe055';
+          ctx.fillRect(sx - 2, sy - 2, 4, 4);
+        }
+        ctx.restore();
+      }
       ctx.restore();
     }
 

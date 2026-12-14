@@ -61,7 +61,8 @@ export interface PlayerInterface {
   state: string;
   invulnTimer: number;
   attackType?: string;
-  startEngulfed?(boss: BossEntity): void;
+  engulfMode?: 'ACID' | 'VINE_DRAIN';
+  startEngulfed?(boss: BossEntity, mode?: 'ACID' | 'VINE_DRAIN'): void;
   registerHit(dmg: number, isCrit: boolean): void;
   receiveAttack(
     rawDmg: number,
@@ -129,6 +130,8 @@ export interface BossEntity {
   addPosture?(amount: number): void;
   updatePosture?(dt: number): void;
   onFatalHit?(totalDmg: number): void;
+  getEngulfTarget?(player: PlayerInterface): { x: number; y: number };
   onEngulfStruggle?(): void;
+  onEngulfDrainTick?(dmg: number, player: PlayerInterface): void;
   onEngulfEscape?(brokeOut: boolean, player: PlayerInterface): void;
 }
