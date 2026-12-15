@@ -5,12 +5,23 @@ import { SandwormBoss } from './bosses/sandworm';
 import { SlimeBoss } from './bosses/slime';
 import { VolcanosBoss } from './bosses/volcanos';
 import { Const } from './constants';
+import {
+  clearMapParticles,
+  CONTINENT_NODES,
+  drawContinentMap,
+  getSegmentPoints,
+  MapWalkerState,
+  RouteUnlockAnim,
+  samplePolyline,
+  spawnMapDust,
+  updateContinentParticles,
+} from './continentMap';
 import { Effects } from './effects';
 import { Input } from './input';
 import { PixelArt } from './pixelArt';
 import { Player } from './player';
 import { Sound } from './sound';
-import { BossEntity, BossRecord, GameState, MovieFlags } from './types';
+import { BossEntity, BossRecord, EngineUISnapshot, GameState, MovieFlags } from './types';
 
 const RECORDS_STORAGE_KEY = 'titan_parry_records';
 
@@ -29,6 +40,7 @@ export class GameEngine {
     AshuraBoss,
   ];
   selectedIndex = 0;
+  currentMapNode = 0; // 0 = Vanguard Outpost, 1..5 = Bosses
   boss: BossEntity = VolcanosBoss;
   battleTime = 0;
   movieTimer = 0;
@@ -36,6 +48,26 @@ export class GameEngine {
   playerDeathTimer = 0;
   endOverlayTimer = 0;
   records: Record<string, BossRecord> = {};
+  skipIntro = false;
+  hoveredMapNode: number | null = null;
+  uiModalOpen = false;
+
+  mapWalker: MapWalkerState = {
+    currentNode: 0,
+    queue: [],
+    stepFrom: 0,
+    stepTo: 0,
+    progress: 0,
+    x: CONTINENT_NODES[0].x,
+    y: CONTINENT_NODES[0].y,
+    facing: 1,
+    isMoving: false,
+    walkCycle: 0,
+  };
+  unlockAnim: RouteUnlockAnim | null = null;
+  private pendingUnlockRoute: number | null = null;
+  private onUiChange: ((snap: EngineUISnapshot) => void) | null = null;
+  private lastMuted = false;
 
   private rafId: number | null = null;
   private cleanupInput: (() => void) | null = null;
@@ -60,6 +92,41 @@ export class GameEngine {
     this.ctx = pCtx;
   }
 
+  setUiCallback(cb: ((snap: EngineUISnapshot) => void) | null) {
+    this.onUiChange = cb;
+    this.emitUiSnapshot();
+  }
+
+  getUnlockedMaxNode(): number {
+    let maxNode = 1; // Outpost (0) + Volcanos Ruins (1) always accessible
+    for (let i = 0; i < this.bossList.length - 1; i++) {
+      if (this.records[this.bossList[i].id]?.cleared) {
+        maxNode = i + 2;
+      } else {
+        break;
+      }
+    }
+    return Math.min(CONTINENT_NODES.length - 1, maxNode);
+  }
+
+  getUiSnapshot(): EngineUISnapshot {
+    return {
+      state: this.state,
+      selectedIndex: this.selectedIndex,
+      currentMapNode: this.currentMapNode,
+      unlockedMaxNode: this.getUnlockedMaxNode(),
+      isMoving: this.mapWalker.isMoving,
+      isUnlockAnimating: this.unlockAnim !== null,
+      unlockTargetNode: this.unlockAnim ? this.unlockAnim.targetNode : null,
+      muted: Sound.muted,
+      records: { ...this.records },
+    };
+  }
+
+  emitUiSnapshot() {
+    this.onUiChange?.(this.getUiSnapshot());
+  }
+
   mount(): () => void {
     this.destroyed = false;
     this.cleanupInput = Input.init();
@@ -76,16 +143,30 @@ export class GameEngine {
     try {
       const saved = localStorage.getItem(RECORDS_STORAGE_KEY);
       if (saved) {
-        this.records = JSON.parse(saved) as Record<string, BossRecord>;
+        const parsed = JSON.parse(saved) as Record<string, BossRecord>;
+        for (const key of Object.keys(parsed)) {
+          const r = parsed[key];
+          if (r && r.cleared && (r.attempts === undefined || r.attempts < 4)) {
+            r.attempts = 4;
+          }
+        }
+        this.records = parsed;
       }
     } catch {
       // Ignore storage errors
     }
 
+    this.lastMuted = Sound.muted;
+    this.emitUiSnapshot();
+
     const tick = () => {
       if (this.destroyed) return;
       this.update();
       this.draw();
+      if (this.lastMuted !== Sound.muted) {
+        this.lastMuted = Sound.muted;
+        this.emitUiSnapshot();
+      }
       this.rafId = window.requestAnimationFrame(tick);
     };
     this.rafId = window.requestAnimationFrame(tick);
@@ -105,9 +186,161 @@ export class GameEngine {
     }
   }
 
+  private persistRecords() {
+    try {
+      localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(this.records));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  private recordAttempt(bossId: string) {
+    const prev = this.records[bossId];
+    if (prev) {
+      this.records[bossId] = {
+        ...prev,
+        attempts: (prev.attempts ?? (prev.cleared ? 4 : 0)) + 1,
+      };
+    } else {
+      this.records[bossId] = {
+        cleared: false,
+        time: 0,
+        rank: 'B',
+        attempts: 1,
+      };
+    }
+    this.persistRecords();
+    this.emitUiSnapshot();
+  }
+
+  toggleMute() {
+    Sound.init();
+    Sound.muted = !Sound.muted;
+    this.lastMuted = Sound.muted;
+    this.emitUiSnapshot();
+  }
+
+  setSkipIntro(skip: boolean) {
+    this.skipIntro = skip;
+  }
+
+  setUiModalOpen(open: boolean) {
+    this.uiModalOpen = open;
+    Input.clearAll();
+  }
+
+  setHoveredMapNode(nodeIndex: number | null) {
+    this.hoveredMapNode = nodeIndex;
+  }
+
+  goToSelect(keepCurrentNode = false) {
+    Sound.init();
+    if (!keepCurrentNode) {
+      this.currentMapNode = 0;
+    }
+    const clampedNode = Math.max(0, Math.min(this.getUnlockedMaxNode(), this.currentMapNode));
+    this.currentMapNode = clampedNode;
+    if (clampedNode >= 1) {
+      this.selectedIndex = clampedNode - 1;
+      this.boss = this.bossList[this.selectedIndex];
+      this.boss.reset();
+    }
+    const geo = CONTINENT_NODES[clampedNode];
+    this.mapWalker = {
+      currentNode: clampedNode,
+      queue: [],
+      stepFrom: clampedNode,
+      stepTo: clampedNode,
+      progress: 0,
+      x: geo.x,
+      y: geo.y,
+      facing: clampedNode === 0 ? 1 : -1,
+      isMoving: false,
+      walkCycle: 0,
+    };
+    clearMapParticles();
+    this.state = 'SELECT';
+    Input.clearAll();
+
+    if (this.pendingUnlockRoute !== null) {
+      const rIdx = this.pendingUnlockRoute;
+      this.pendingUnlockRoute = null;
+      this.unlockAnim = {
+        routeIndex: rIdx,
+        targetNode: rIdx + 1,
+        progress: 0,
+        completedBurstTimer: 0,
+      };
+      Sound.magicCast();
+    }
+    this.emitUiSnapshot();
+  }
+
+  goToTitle() {
+    Sound.init();
+    this.mapWalker.isMoving = false;
+    this.mapWalker.queue = [];
+    this.unlockAnim = null;
+    this.boss = this.bossList[0];
+    this.boss.reset();
+    this.state = 'TITLE';
+    Input.clearAll();
+    this.emitUiSnapshot();
+  }
+
+  walkToNode(targetNode: number) {
+    if (this.state !== 'SELECT' || this.unlockAnim !== null || this.uiModalOpen) return;
+    Sound.init();
+    const maxNode = this.getUnlockedMaxNode();
+    if (targetNode < 0 || targetNode > maxNode) {
+      Sound.playTone(130, 90, 0.09, 'triangle', 0.08);
+      return;
+    }
+    const startNode = this.mapWalker.isMoving ? this.mapWalker.stepTo : this.currentMapNode;
+    if (targetNode === startNode && !this.mapWalker.isMoving) return;
+
+    const queue: number[] = [];
+    const dir = targetNode > startNode ? 1 : -1;
+    for (let n = startNode + dir; dir > 0 ? n <= targetNode : n >= targetNode; n += dir) {
+      queue.push(n);
+    }
+
+    if (this.mapWalker.isMoving) {
+      this.mapWalker.queue = queue;
+      this.emitUiSnapshot();
+      return;
+    }
+
+    const firstNext = queue.shift();
+    if (firstNext === undefined) return;
+    this.mapWalker.stepFrom = startNode;
+    this.mapWalker.stepTo = firstNext;
+    this.mapWalker.queue = queue;
+    this.mapWalker.progress = 0;
+    this.mapWalker.isMoving = true;
+    this.mapWalker.facing = CONTINENT_NODES[firstNext].x >= CONTINENT_NODES[startNode].x ? 1 : -1;
+    Sound.select();
+    this.emitUiSnapshot();
+  }
+
+  launchSelectedBoss(overrideSkip?: boolean) {
+    if (this.state !== 'SELECT' || this.mapWalker.isMoving || this.unlockAnim !== null) return;
+    if (this.currentMapNode < 1) {
+      this.walkToNode(1);
+      return;
+    }
+    this.selectedIndex = this.currentMapNode - 1;
+    Sound.init();
+    Sound.confirm();
+    const useMovie = overrideSkip !== undefined ? !overrideSkip : !this.skipIntro;
+    this.startBossBattle(useMovie);
+  }
+
   startBossBattle(playMovie: boolean) {
     const b = this.bossList[this.selectedIndex];
     this.boss = b;
+    this.currentMapNode = this.selectedIndex + 1;
+    this.recordAttempt(b.id);
     Player.reset();
     Effects.clear();
     Input.clearAll();
@@ -132,6 +365,7 @@ export class GameEngine {
         )
       );
     }
+    this.emitUiSnapshot();
   }
 
   onPlayerDied() {
@@ -151,22 +385,29 @@ export class GameEngine {
     Effects.triggerZoom(1.1, 88);
     Effects.triggerFlash(0.42, '#bb1122');
     Sound.damage();
+    this.emitUiSnapshot();
   }
 
   saveRecord(rank: 'S' | 'A' | 'B') {
     const id = this.boss.id;
     const prev = this.records[id];
-    const isBetter = !prev || this.battleTime < prev.time;
+    const wasCleared = Boolean(prev?.cleared);
+    const isBetter = !prev || !prev.cleared || this.battleTime < prev.time;
+    const prevRankOrder = prev?.rank === 'S' ? 3 : prev?.rank === 'A' ? 2 : 1;
+    const newRankOrder = rank === 'S' ? 3 : rank === 'A' ? 2 : 1;
+    const bestRank = prev && prev.cleared && prevRankOrder > newRankOrder ? prev.rank : rank;
+
     this.records[id] = {
       cleared: true,
       time: isBetter ? this.battleTime : prev.time,
-      rank: prev && prev.rank === 'S' ? 'S' : rank,
+      rank: bestRank,
+      attempts: Math.max(prev?.attempts ?? 1, 1),
     };
-    try {
-      localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(this.records));
-    } catch {
-      // Ignore storage errors
+    if (!wasCleared && this.selectedIndex < this.bossList.length - 1) {
+      this.pendingUnlockRoute = this.selectedIndex + 1;
     }
+    this.persistRecords();
+    this.emitUiSnapshot();
   }
 
   updateCamera(dt: number) {
@@ -191,32 +432,98 @@ export class GameEngine {
       E.updateAmbient();
       E.camX = 320;
       if (this.boss.breathPhase !== undefined) this.boss.breathPhase += 0.03;
-      if (I.anyPressed()) {
+      if (!this.uiModalOpen && I.anyPressed() && !I.wasPressed('back') && !I.justPressed['KeyM']) {
         S.confirm();
-        this.state = 'SELECT';
+        this.goToSelect(false);
       }
       I.endFrame();
       return;
     }
 
     if (this.state === 'SELECT') {
-      E.updateAmbient();
-      if (I.wasPressed('left') || I.wasPressed('up')) {
-        this.selectedIndex = (this.selectedIndex - 1 + this.bossList.length) % this.bossList.length;
-        this.boss = this.bossList[this.selectedIndex];
-        this.boss.reset();
-        S.select();
-      } else if (I.wasPressed('right') || I.wasPressed('down')) {
-        this.selectedIndex = (this.selectedIndex + 1) % this.bossList.length;
-        this.boss = this.bossList[this.selectedIndex];
-        this.boss.reset();
-        S.select();
-      } else if (I.wasPressed('selectConfirm')) {
-        S.confirm();
-        this.startBossBattle(true);
-      } else if (I.wasPressed('back')) {
-        this.state = 'TITLE';
+      updateContinentParticles(1);
+
+      if (this.unlockAnim) {
+        if (this.unlockAnim.progress < 1) {
+          this.unlockAnim.progress = Math.min(1, this.unlockAnim.progress + 0.018);
+          const pts = getSegmentPoints(this.unlockAnim.routeIndex, this.unlockAnim.targetNode);
+          const tip = samplePolyline(pts, this.unlockAnim.progress);
+          if (Math.random() < 0.65) {
+            spawnMapDust(tip.x, tip.y, '#ffe066', 1, 0.9);
+          }
+          if (this.unlockAnim.progress >= 1) {
+            this.unlockAnim.completedBurstTimer = 28;
+            const tgt = CONTINENT_NODES[this.unlockAnim.targetNode];
+            spawnMapDust(tgt.x, tgt.y - 4, '#66eeff', 14, 1.4);
+            S.confirm();
+          }
+        } else {
+          this.unlockAnim.completedBurstTimer--;
+          if (this.unlockAnim.completedBurstTimer <= 0) {
+            this.unlockAnim = null;
+            this.emitUiSnapshot();
+          }
+        }
+        I.endFrame();
+        return;
       }
+
+      if (this.mapWalker.isMoving) {
+        const pts = getSegmentPoints(this.mapWalker.stepFrom, this.mapWalker.stepTo);
+        this.mapWalker.progress = Math.min(1, this.mapWalker.progress + 0.032);
+        this.mapWalker.walkCycle += 0.28;
+        const pos = samplePolyline(pts, this.mapWalker.progress);
+        this.mapWalker.x = pos.x;
+        this.mapWalker.y = pos.y;
+        if (Math.abs(pos.dx) > 0.05) {
+          this.mapWalker.facing = pos.dx >= 0 ? 1 : -1;
+        }
+        if (Math.floor(this.mapWalker.walkCycle * 10) % 7 === 0) {
+          spawnMapDust(pos.x, pos.y + 1, '#c8b88a', 1, 0.45);
+        }
+
+        if (this.mapWalker.progress >= 1) {
+          const arrived = this.mapWalker.stepTo;
+          this.mapWalker.currentNode = arrived;
+          this.currentMapNode = arrived;
+          if (this.mapWalker.queue.length > 0) {
+            const nextStep = this.mapWalker.queue.shift()!;
+            this.mapWalker.stepFrom = arrived;
+            this.mapWalker.stepTo = nextStep;
+            this.mapWalker.progress = 0;
+            this.mapWalker.facing = CONTINENT_NODES[nextStep].x >= CONTINENT_NODES[arrived].x ? 1 : -1;
+          } else {
+            this.mapWalker.isMoving = false;
+            this.mapWalker.progress = 0;
+            if (arrived >= 1) {
+              this.selectedIndex = arrived - 1;
+              this.boss = this.bossList[this.selectedIndex];
+              this.boss.reset();
+            }
+            S.select();
+            this.emitUiSnapshot();
+          }
+        }
+      }
+
+      if (!this.uiModalOpen) {
+        const activeBase = this.mapWalker.isMoving ? this.mapWalker.stepTo : this.currentMapNode;
+        if (I.wasPressed('left') || I.wasPressed('up')) {
+          this.walkToNode(activeBase - 1);
+        } else if (I.wasPressed('right') || I.wasPressed('down')) {
+          this.walkToNode(activeBase + 1);
+        } else if (I.wasPressed('selectConfirm') && !this.mapWalker.isMoving) {
+          if (this.currentMapNode >= 1) {
+            S.confirm();
+            this.startBossBattle(!this.skipIntro);
+          } else {
+            this.walkToNode(1);
+          }
+        } else if (I.wasPressed('back')) {
+          this.goToTitle();
+        }
+      }
+
       I.endFrame();
       return;
     }
@@ -239,6 +546,7 @@ export class GameEngine {
         }
         I.clearAll();
         this.state = 'BATTLE';
+        this.emitUiSnapshot();
       }
       I.endFrame();
       return;
@@ -292,6 +600,7 @@ export class GameEngine {
         E.targetZoom = 1.0;
         I.clearAll();
         this.state = 'BATTLE';
+        this.emitUiSnapshot();
       }
       I.endFrame();
       return;
@@ -332,6 +641,7 @@ export class GameEngine {
         I.clearAll();
         this.endOverlayTimer = 0;
         this.state = 'VICTORY';
+        this.emitUiSnapshot();
       }
       I.endFrame();
       return;
@@ -369,6 +679,7 @@ export class GameEngine {
         this.endOverlayTimer = 0;
         this.state = 'GAMEOVER';
         S.playTone(130, 52, 0.75, 'triangle', 0.22);
+        this.emitUiSnapshot();
       }
 
       I.endFrame();
@@ -385,7 +696,7 @@ export class GameEngine {
           this.startBossBattle(false);
         } else if (I.wasPressed('back') || I.wasPressed('wire')) {
           S.select();
-          this.state = 'SELECT';
+          this.goToSelect(true);
         }
       }
       I.endFrame();
@@ -425,6 +736,7 @@ export class GameEngine {
       Player.invulnTimer = 999;
       if (Player.state === 'ENGULFED') Player.state = Player.grounded ? 'IDLE' : 'JUMP';
       I.clearAll();
+      this.emitUiSnapshot();
     } else if (this.boss.state === 'PHASE_CHANGE' || this.boss.state === 'SPLITTING') {
       this.state = 'PHASE_MOVIE';
       this.movieTimer = 0;
@@ -436,6 +748,7 @@ export class GameEngine {
         Player.chargeLevel = 1;
       }
       I.clearAll();
+      this.emitUiSnapshot();
     }
 
     I.endFrame();
@@ -485,6 +798,26 @@ export class GameEngine {
     const dCtx = this.dCtx;
     const E = Effects;
     const C = Const;
+
+    if (this.state === 'SELECT') {
+      ctx.clearRect(0, 0, C.PW, C.PH);
+      drawContinentMap(
+        ctx,
+        this.getUnlockedMaxNode(),
+        this.mapWalker,
+        this.unlockAnim,
+        this.records,
+        this.hoveredMapNode,
+        performance.now()
+      );
+      const W = this.dispCanvas.width;
+      const H = this.dispCanvas.height;
+      dCtx.imageSmoothingEnabled = false;
+      dCtx.clearRect(0, 0, W, H);
+      dCtx.drawImage(this.pixCanvas, 0, 0, W, H);
+      return;
+    }
+
     const cx = Math.round(E.camX);
     const sx = E.shakeMag > 0.2 ? Math.round((Math.random() - 0.5) * E.shakeMag * 2) : 0;
     const sy = E.shakeMag > 0.2 ? Math.round((Math.random() - 0.5) * E.shakeMag * 2) : 0;
@@ -639,9 +972,9 @@ export class GameEngine {
     E.drawFloatingTextsHD(dCtx, W / C.PW, H / C.PH);
     dCtx.restore();
 
-    if (this.state === 'TITLE') this.drawTitleOverlay();
-    else if (this.state === 'SELECT') this.drawSelectOverlay();
-    else if (this.state === 'MOVIE') this.drawMovieOverlay('INTRO');
+    if (this.state === 'TITLE') {
+      return;
+    } else if (this.state === 'MOVIE') this.drawMovieOverlay('INTRO');
     else if (this.state === 'PHASE_MOVIE') this.drawMovieOverlay('PHASE2');
     else if (this.state === 'DEATH_MOVIE') this.drawMovieOverlay('DEATH');
     else {
@@ -763,122 +1096,6 @@ export class GameEngine {
     }
   }
 
-  private drawTitleOverlay() {
-    const dCtx = this.dCtx;
-    const W = this.dispCanvas.width;
-    const H = this.dispCanvas.height;
-    dCtx.fillStyle = 'rgba(4, 5, 12, 0.56)';
-    dCtx.fillRect(0, 0, W, H);
-    dCtx.textAlign = 'center';
-    dCtx.fillStyle = '#66eeff';
-    dCtx.font = 'bold 18px sans-serif';
-    dCtx.fillText('2D 立体機動 × パリィ剣戟ボスラッシュ', W / 2, 215);
-    dCtx.fillStyle = '#ffffff';
-    dCtx.font = 'bold 74px sans-serif';
-    dCtx.fillText('TITAN PARRY', W / 2, 295);
-    dCtx.fillStyle = '#ff6644';
-    dCtx.font = 'bold 22px sans-serif';
-    dCtx.fillText('― 全5体 巨大ボス・スレイヤーズ ―', W / 2, 345);
-    dCtx.fillStyle = '#dddddd';
-    dCtx.font = '16px sans-serif';
-    dCtx.fillText(
-      '攻撃/溜め:Space(長押し)  |  ガード/パリィ:C  |  回避:Shift  |  回復:E  |  ワイヤー:X  |  ジャンプ:W/↑',
-      W / 2,
-      415
-    );
-    if (Math.floor(performance.now() / 500) % 2 === 0) {
-      dCtx.fillStyle = '#ffe055';
-      dCtx.font = 'bold 26px sans-serif';
-      dCtx.fillText('PRESS ANY KEY TO SELECT BOSS', W / 2, 505);
-    }
-  }
-
-  private drawSelectOverlay() {
-    const dCtx = this.dCtx;
-    const W = this.dispCanvas.width;
-    const H = this.dispCanvas.height;
-    dCtx.fillStyle = 'rgba(5, 6, 14, 0.88)';
-    dCtx.fillRect(0, 0, W, H);
-    dCtx.textAlign = 'center';
-    dCtx.fillStyle = '#66eeff';
-    dCtx.font = 'bold 16px sans-serif';
-    dCtx.fillText('SELECT YOUR COLOSSUS', W / 2, 66);
-    dCtx.fillStyle = '#ffffff';
-    dCtx.font = 'bold 38px sans-serif';
-    dCtx.fillText('討伐対象を選択', W / 2, 114);
-
-    const cardW = 216;
-    const cardH = 310;
-    const gap = 22;
-    const totalW = this.bossList.length * cardW + (this.bossList.length - 1) * gap;
-    const startX = (W - totalW) / 2;
-    const y = 165;
-
-    for (let i = 0; i < this.bossList.length; i++) {
-      const b = this.bossList[i];
-      const sel = i === this.selectedIndex;
-      const x = startX + i * (cardW + gap);
-      const rec = this.records[b.id];
-
-      dCtx.fillStyle = sel ? 'rgba(30, 42, 74, 0.95)' : 'rgba(14, 17, 30, 0.85)';
-      dCtx.fillRect(x, y, cardW, cardH);
-      dCtx.strokeStyle = sel ? b.color : '#2c344f';
-      dCtx.lineWidth = sel ? 4 : 2;
-      dCtx.strokeRect(x, y, cardW, cardH);
-
-      dCtx.fillStyle = b.color;
-      dCtx.beginPath();
-      dCtx.arc(x + cardW / 2, y + 85, 36, 0, Math.PI * 2);
-      dCtx.fill();
-      dCtx.fillStyle = '#090b12';
-      dCtx.beginPath();
-      dCtx.arc(x + cardW / 2, y + 85, 24, 0, Math.PI * 2);
-      dCtx.fill();
-      dCtx.fillStyle = b.p2Color;
-      dCtx.beginPath();
-      dCtx.arc(x + cardW / 2, y + 85, 11, 0, Math.PI * 2);
-      dCtx.fill();
-
-      dCtx.fillStyle = '#99aacc';
-      dCtx.font = 'bold 12px sans-serif';
-      dCtx.fillText(b.subName, x + cardW / 2, y + 148);
-      dCtx.fillStyle = '#ffffff';
-      dCtx.font = 'bold 16px sans-serif';
-      const parts = b.name.split(' ');
-      dCtx.fillText(parts[0], x + cardW / 2, y + 178);
-      if (parts[1]) dCtx.fillText(parts[1], x + cardW / 2, y + 202);
-
-      if (rec && rec.cleared) {
-        dCtx.fillStyle = '#ffe055';
-        dCtx.font = 'bold 15px sans-serif';
-        dCtx.fillText(`★ CLEARED (${rec.rank})`, x + cardW / 2, y + 254);
-        dCtx.fillStyle = '#aaddff';
-        dCtx.font = '13px sans-serif';
-        dCtx.fillText(`BEST: ${rec.time.toFixed(1)}s`, x + cardW / 2, y + 278);
-      } else {
-        dCtx.fillStyle = '#667799';
-        dCtx.font = '14px sans-serif';
-        dCtx.fillText('NOT CLEARED', x + cardW / 2, y + 266);
-      }
-    }
-
-    const cur = this.bossList[this.selectedIndex];
-    dCtx.fillStyle = 'rgba(10, 14, 26, 0.9)';
-    dCtx.fillRect(W / 2 - 460, 515, 920, 86);
-    dCtx.strokeStyle = cur.color;
-    dCtx.lineWidth = 2;
-    dCtx.strokeRect(W / 2 - 460, 515, 920, 86);
-    dCtx.fillStyle = cur.color;
-    dCtx.font = 'bold 18px sans-serif';
-    dCtx.fillText(`${cur.name}   (HP: ${cur.maxHp})`, W / 2, 546);
-    dCtx.fillStyle = '#e0e6f5';
-    dCtx.font = '15px sans-serif';
-    dCtx.fillText(cur.desc, W / 2, 578);
-
-    dCtx.fillStyle = '#ffe055';
-    dCtx.font = 'bold 20px sans-serif';
-    dCtx.fillText('← / → で選択   |   [SPACE] または [ENTER] で出撃！   |   [ESC] でタイトルへ', W / 2, 658);
-  }
 
   private drawMovieOverlay(mode: 'INTRO' | 'PHASE2' | 'DEATH') {
     const dCtx = this.dCtx;

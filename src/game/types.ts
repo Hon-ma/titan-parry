@@ -47,6 +47,21 @@ export interface BossRecord {
   cleared: boolean;
   time: number;
   rank: 'S' | 'A' | 'B';
+  attempts?: number;
+}
+
+export type MapNodeKind = 'FACILITY' | 'BOSS';
+
+export interface EngineUISnapshot {
+  state: GameState;
+  selectedIndex: number;
+  currentMapNode: number;
+  unlockedMaxNode: number;
+  isMoving: boolean;
+  isUnlockAnimating: boolean;
+  unlockTargetNode: number | null;
+  muted: boolean;
+  records: Record<string, BossRecord>;
 }
 
 export interface PlayerInterface {
