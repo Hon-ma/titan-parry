@@ -93,6 +93,21 @@ export default function App() {
     engineRef.current?.setHoveredMapNode(nodeIndex);
   }, []);
 
+  const registerMapCamSync = useCallback(
+    (cb: ((camX: number, camY: number) => void) | null) => {
+      engineRef.current?.setMapCamCallback(cb);
+    },
+    []
+  );
+
+  const handlePanMap = useCallback((dxPixel: number, dyPixel: number) => {
+    engineRef.current?.panMapCamera(dxPixel, dyPixel);
+  }, []);
+
+  const handleResetMapFollow = useCallback(() => {
+    engineRef.current?.resetMapCameraAutoFollow();
+  }, []);
+
   const totalBosses = MAP_NODE_DOSSIERS.filter((d) => d.kind === 'BOSS').length;
   const clearedCount = MAP_NODE_DOSSIERS.filter(
     (d) => d.kind === 'BOSS' && d.bossId && snapshot.records[d.bossId]?.cleared
@@ -103,8 +118,8 @@ export default function App() {
       <div
         className="relative overflow-hidden shadow-[0_0_70px_rgba(0,0,0,0.95)] bg-[#070810]"
         style={{
-          width: 'min(100vw, 177.7778vh, 1280px)',
-          height: 'min(100vh, 56.25vw, 720px)',
+          width: 'min(100vw, 177.7778vh)',
+          height: 'min(100vh, 56.25vw)',
         }}
       >
         <canvas
@@ -138,6 +153,9 @@ export default function App() {
             onToggleMute={handleToggleMute}
             onToggleSkipIntro={handleToggleSkipIntro}
             onHoverNode={handleHoverNode}
+            registerMapCamSync={registerMapCamSync}
+            onPanMap={handlePanMap}
+            onResetMapFollow={handleResetMapFollow}
           />
         )}
 

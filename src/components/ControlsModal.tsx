@@ -51,20 +51,20 @@ export function ControlsModal({ isOpen, onClose }: ControlsModalProps) {
 
   return (
     <div
-      className="absolute inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 pointer-events-auto"
+      className="absolute inset-0 z-40 bg-black/80 flex items-center justify-center p-4 pointer-events-auto"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="操作ガイド"
     >
       <div
-        className="animate-panel-reveal w-full max-w-[780px] max-h-[90%] overflow-y-auto bg-[#080d18]/95 border border-white/15 rounded-sm shadow-2xl text-[#f4f6fb]"
+        className="animate-panel-reveal pixel-panel w-full max-w-[780px] max-h-[90%] overflow-y-auto text-[#f4f6fb]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10">
+        <div className="flex items-center justify-between px-4 py-3 border-b-2 border-[#26314a] bg-[#070a13]">
           <div className="flex items-center gap-2.5">
             <Keyboard className="w-4 h-4 text-[#e8b84b]" />
-            <h2 className="font-display text-base tracking-[0.14em] text-[#f4f6fb]">
+            <h2 className="font-display text-sm sm:text-base tracking-[0.12em] text-[#f4f6fb] pixel-shadow-text">
               操作ガイド · CONTROLS
             </h2>
           </div>
@@ -72,7 +72,7 @@ export function ControlsModal({ isOpen, onClose }: ControlsModalProps) {
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={onClose}
-            className="flex items-center gap-1.5 px-2.5 py-1 text-xs text-slate-300 hover:text-white border border-white/15 hover:border-white/35 rounded-sm transition-colors cursor-pointer"
+            className="pixel-btn flex items-center gap-1.5 px-2.5 py-1 text-xs text-slate-200 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>閉じる</span>
             <span className="font-mono-tech text-[10px] text-slate-400">ESC</span>
@@ -80,9 +80,9 @@ export function ControlsModal({ isOpen, onClose }: ControlsModalProps) {
           </button>
         </div>
 
-        <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <section className="border border-white/10 bg-white/[0.02] rounded-sm p-3.5 space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-[#66ccff] border-b border-white/10 pb-2">
+        <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <section className="pixel-inset p-3.5 space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#66ccff] border-b-2 border-[#1e273d] pb-2">
               <Sparkles className="w-3.5 h-3.5" />
               <span>移動・立体機動</span>
             </div>
@@ -90,8 +90,8 @@ export function ControlsModal({ isOpen, onClose }: ControlsModalProps) {
               {MOVE_CONTROLS.map((c) => (
                 <div key={c.label} className="space-y-0.5">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-100">{c.label}</span>
-                    <kbd className="font-mono-tech text-[11px] px-1.5 py-0.5 bg-[#0f1729] border border-white/15 rounded-sm text-[#e8b84b] shrink-0">
+                    <span className="text-xs font-bold text-slate-100">{c.label}</span>
+                    <kbd className="font-mono-tech text-[11px] px-1.5 py-0.5 bg-[#101829] border border-[#324163] text-[#ffe066] shrink-0">
                       {c.keys}
                     </kbd>
                   </div>
@@ -101,8 +101,8 @@ export function ControlsModal({ isOpen, onClose }: ControlsModalProps) {
             </div>
           </section>
 
-          <section className="border border-white/10 bg-white/[0.02] rounded-sm p-3.5 space-y-2.5">
-            <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-[#e8b84b] border-b border-white/10 pb-2">
+          <section className="pixel-inset p-3.5 space-y-2.5">
+            <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-[#ffe066] border-b-2 border-[#1e273d] pb-2">
               <Swords className="w-3.5 h-3.5" />
               <span>斬撃・パリィ</span>
             </div>
@@ -110,8 +110,8 @@ export function ControlsModal({ isOpen, onClose }: ControlsModalProps) {
               {COMBAT_CONTROLS.map((c) => (
                 <div key={c.label} className="space-y-0.5">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-100">{c.label}</span>
-                    <kbd className="font-mono-tech text-[11px] px-1.5 py-0.5 bg-[#0f1729] border border-white/15 rounded-sm text-[#e8b84b] shrink-0">
+                    <span className="text-xs font-bold text-slate-100">{c.label}</span>
+                    <kbd className="font-mono-tech text-[11px] px-1.5 py-0.5 bg-[#101829] border border-[#324163] text-[#ffe066] shrink-0">
                       {c.keys}
                     </kbd>
                   </div>
@@ -121,13 +121,13 @@ export function ControlsModal({ isOpen, onClose }: ControlsModalProps) {
             </div>
           </section>
 
-          <section className="md:col-span-2 border border-white/10 bg-white/[0.02] rounded-sm p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between border-b border-white/10 pb-2">
-              <div className="flex items-center gap-2 text-xs font-semibold tracking-wider text-emerald-300">
+          <section className="md:col-span-2 pixel-inset p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#1e273d] pb-2">
+              <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-emerald-300">
                 <Shield className="w-3.5 h-3.5" />
                 <span>奥義・致命・戦闘のコツ</span>
               </div>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-slate-300">
                 黄色の閃光 ＝ パリィ可能 / 赤色の閃光 ＝ 回避・ワイヤー必須
               </span>
             </div>
@@ -135,8 +135,8 @@ export function ControlsModal({ isOpen, onClose }: ControlsModalProps) {
               {SPECIAL_CONTROLS.map((c) => (
                 <div key={c.label} className="space-y-0.5">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-100">{c.label}</span>
-                    <kbd className="font-mono-tech text-[11px] px-1.5 py-0.5 bg-[#0f1729] border border-white/15 rounded-sm text-emerald-300 shrink-0">
+                    <span className="text-xs font-bold text-slate-100">{c.label}</span>
+                    <kbd className="font-mono-tech text-[11px] px-1.5 py-0.5 bg-[#101829] border border-[#324163] text-emerald-300 shrink-0">
                       {c.keys}
                     </kbd>
                   </div>

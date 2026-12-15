@@ -10,6 +10,9 @@ import {
   CONTINENT_NODES,
   drawContinentMap,
   getSegmentPoints,
+  getTargetMapCamera,
+  MAP_H,
+  MAP_W,
   MapWalkerState,
   RouteUnlockAnim,
   samplePolyline,
@@ -64,9 +67,13 @@ export class GameEngine {
     isMoving: false,
     walkCycle: 0,
   };
+  mapCamX = 0;
+  mapCamY = 198;
+  private mapManualPan = false;
   unlockAnim: RouteUnlockAnim | null = null;
   private pendingUnlockRoute: number | null = null;
   private onUiChange: ((snap: EngineUISnapshot) => void) | null = null;
+  private onMapCamChange: ((camX: number, camY: number) => void) | null = null;
   private lastMuted = false;
 
   private rafId: number | null = null;
@@ -139,6 +146,11 @@ export class GameEngine {
 
     this.boss = this.bossList[0];
     this.boss.reset();
+    Player.reset();
+    Player.x = 425;
+    Player.y = Const.GROUND_Y;
+    Player.facing = 1;
+    Player.state = 'IDLE';
 
     try {
       const saved = localStorage.getItem(RECORDS_STORAGE_KEY);
@@ -233,6 +245,23 @@ export class GameEngine {
     this.hoveredMapNode = nodeIndex;
   }
 
+  setMapCamCallback(cb: ((camX: number, camY: number) => void) | null) {
+    this.onMapCamChange = cb;
+    cb?.(this.mapCamX, this.mapCamY);
+  }
+
+  panMapCamera(dxPixel: number, dyPixel: number) {
+    if (this.state !== 'SELECT') return;
+    this.mapManualPan = true;
+    this.mapCamX = Math.max(0, Math.min(MAP_W - Const.PW, this.mapCamX + dxPixel));
+    this.mapCamY = Math.max(0, Math.min(MAP_H - Const.PH, this.mapCamY + dyPixel));
+    this.onMapCamChange?.(this.mapCamX, this.mapCamY);
+  }
+
+  resetMapCameraAutoFollow() {
+    this.mapManualPan = false;
+  }
+
   goToSelect(keepCurrentNode = false) {
     Sound.init();
     if (!keepCurrentNode) {
@@ -258,6 +287,10 @@ export class GameEngine {
       isMoving: false,
       walkCycle: 0,
     };
+    const tgtCam = getTargetMapCamera(geo.x, geo.y);
+    this.mapCamX = tgtCam.camX;
+    this.mapCamY = tgtCam.camY;
+    this.mapManualPan = false;
     clearMapParticles();
     this.state = 'SELECT';
     Input.clearAll();
@@ -273,6 +306,7 @@ export class GameEngine {
       };
       Sound.magicCast();
     }
+    this.onMapCamChange?.(this.mapCamX, this.mapCamY);
     this.emitUiSnapshot();
   }
 
@@ -283,6 +317,11 @@ export class GameEngine {
     this.unlockAnim = null;
     this.boss = this.bossList[0];
     this.boss.reset();
+    Player.reset();
+    Player.x = 425;
+    Player.y = Const.GROUND_Y;
+    Player.facing = 1;
+    Player.state = 'IDLE';
     this.state = 'TITLE';
     Input.clearAll();
     this.emitUiSnapshot();
@@ -291,6 +330,7 @@ export class GameEngine {
   walkToNode(targetNode: number) {
     if (this.state !== 'SELECT' || this.unlockAnim !== null || this.uiModalOpen) return;
     Sound.init();
+    this.mapManualPan = false;
     const maxNode = this.getUnlockedMaxNode();
     if (targetNode < 0 || targetNode > maxNode) {
       Sound.playTone(130, 90, 0.09, 'triangle', 0.08);
@@ -432,6 +472,23 @@ export class GameEngine {
       E.updateAmbient();
       E.camX = 320;
       if (this.boss.breathPhase !== undefined) this.boss.breathPhase += 0.03;
+      // Gentle wind in Hunter's crimson scarf on Title screen
+      let prevX = Player.x - Player.facing * 2;
+      let prevY = Player.y - 13;
+      for (let i = 0; i < Player.scarf.length; i++) {
+        const s = Player.scarf[i];
+        s.x += -0.55;
+        s.y += Math.sin(performance.now() * 0.008 + i * 0.9) * 0.22 + 0.08;
+        const dx = s.x - prevX;
+        const dy = s.y - prevY;
+        const d = Math.hypot(dx, dy) || 1;
+        if (d > 2.6) {
+          s.x = prevX + (dx / d) * 2.6;
+          s.y = prevY + (dy / d) * 2.6;
+        }
+        prevX = s.x;
+        prevY = s.y;
+      }
       if (!this.uiModalOpen && I.anyPressed() && !I.wasPressed('back') && !I.justPressed['KeyM']) {
         S.confirm();
         this.goToSelect(false);
@@ -442,6 +499,26 @@ export class GameEngine {
 
     if (this.state === 'SELECT') {
       updateContinentParticles(1);
+
+      // Update smooth map camera auto-follow unless player is dragging manually
+      if (!this.mapManualPan) {
+        let fx = this.mapWalker.x;
+        let fy = this.mapWalker.y;
+        if (this.unlockAnim) {
+          const pts = getSegmentPoints(this.unlockAnim.routeIndex, this.unlockAnim.targetNode);
+          const tip = samplePolyline(pts, Math.min(1, this.unlockAnim.progress));
+          fx = tip.x;
+          fy = tip.y;
+        } else if (!this.mapWalker.isMoving) {
+          const cur = CONTINENT_NODES[this.currentMapNode];
+          fx = cur.x;
+          fy = cur.y;
+        }
+        const tgt = getTargetMapCamera(fx, fy);
+        this.mapCamX = BossUtil.lerp(this.mapCamX, tgt.camX, 0.1);
+        this.mapCamY = BossUtil.lerp(this.mapCamY, tgt.camY, 0.1);
+      }
+      this.onMapCamChange?.(this.mapCamX, this.mapCamY);
 
       if (this.unlockAnim) {
         if (this.unlockAnim.progress < 1) {
@@ -803,6 +880,8 @@ export class GameEngine {
       ctx.clearRect(0, 0, C.PW, C.PH);
       drawContinentMap(
         ctx,
+        this.mapCamX,
+        this.mapCamY,
         this.getUnlockedMaxNode(),
         this.mapWalker,
         this.unlockAnim,
@@ -934,6 +1013,7 @@ export class GameEngine {
       E.draw(ctx);
     } else if (this.state === 'TITLE') {
       this.boss.draw(ctx, this.state, 0);
+      Player.draw(ctx);
     } else if (this.state === 'VICTORY' || this.state === 'GAMEOVER') {
       this.boss.draw(ctx, this.state, 0);
       Player.draw(ctx);

@@ -1,8 +1,3 @@
-import ashuraPortrait from '../assets/images/boss_ashura_portrait_1797305127187.jpg';
-import naturePortrait from '../assets/images/boss_nature_portrait_1797305123649.jpg';
-import sandwormPortrait from '../assets/images/boss_sandworm_portrait_1797305125214.jpg';
-import slimePortrait from '../assets/images/boss_slime_portrait_1797305123498.jpg';
-import volcanosPortrait from '../assets/images/boss_volcanos_portrait_1797305123789.jpg';
 import { MapNodeKind } from './types';
 
 export interface MapNodeDossier {
@@ -17,7 +12,6 @@ export interface MapNodeDossier {
   englishSub: string;
   accentColor: string;
   p2Color: string;
-  portraitSrc?: string;
   loreDesc: string;
   postureValue?: string;
   strategyTip?: string;
@@ -49,7 +43,6 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     englishSub: 'ANCIENT COLOSSUS',
     accentColor: '#44bbff',
     p2Color: '#ff5533',
-    portraitSrc: volcanosPortrait,
     loreDesc:
       '忘却された王国の聖堂跡に佇む、黒鉄と蒼い魔紋で鋳造された巨大兵器。主を失ってなお、侵入者を焼き払う守護の誓約だけを刻み続けている。',
     postureValue: '170 / 210',
@@ -68,7 +61,6 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     englishSub: 'GIANT SLIME',
     accentColor: '#33eeaa',
     p2Color: '#55ff66',
-    portraitSrc: slimePortrait,
     loreDesc:
       '沈みゆく旧都の鉄骨と瓦礫をその身に喰らい、際限なく膨張した深淵の粘液塊。濁った翠の体腔の奥では、奪われた都市の核が冷たく脈動している。',
     postureValue: '125 / 155',
@@ -87,7 +79,6 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     englishSub: 'SANDWORM',
     accentColor: '#eeaa44',
     p2Color: '#ff3322',
-    portraitSrc: sandwormPortrait,
     loreDesc:
       '太古より黄金の砂海を穿ち、大顎の響きだけで旅団を飲み込んできた砂漠の覇王。甲殻の隙間から噴き出す灼熱の蒸気は、近づく者の視界すら焼き切る。',
     postureValue: '240 / 220',
@@ -106,7 +97,6 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     englishSub: 'CELESTIAL FLORA',
     accentColor: '#3cf2a6',
     p2Color: '#48ddff',
-    portraitSrc: naturePortrait,
     loreDesc:
       '聖域の最奥、蒼翠の満月の下で世界樹の魔力を吸い上げて開花した星辰花。優雅に揺らぐ六本の茨蔓と光を宿す結晶核は、触れる命を養分へと還す。',
     postureValue: '210',
@@ -125,7 +115,6 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     englishSub: 'DARK ASHURA',
     accentColor: '#cc55ff',
     p2Color: '#ff33cc',
-    portraitSrc: ashuraPortrait,
     loreDesc:
       '大陸北西の霊峰に封印された、六腕六刀を振るう修羅の魔神。その太刀筋は音速すら置き去りにし、血戦の果てには己の巨躯をも凝縮して純粋な剣鬼へと化す。',
     postureValue: '120',

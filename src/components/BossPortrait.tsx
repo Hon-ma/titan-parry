@@ -1,156 +1,417 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
+import { AshuraBoss } from '../game/bosses/ashura';
+import { NatureBoss } from '../game/bosses/nature';
+import { SandwormBoss } from '../game/bosses/sandworm';
+import { SlimeBoss } from '../game/bosses/slime';
+import { VolcanosBoss } from '../game/bosses/volcanos';
+import { Const } from '../game/constants';
+import { PixelArt } from '../game/pixelArt';
+import { BossEntity } from '../game/types';
 
 interface BossPortraitProps {
-  src?: string;
+  kind: 'FACILITY' | 'BOSS';
+  bossId: string | null;
   alt: string;
   accentColor: string;
   revealed: boolean;
 }
 
-export function BossPortrait({ src, alt, accentColor, revealed }: BossPortraitProps) {
-  const silhouetteCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [imgFailed, setImgFailed] = useState(false);
-  const [silhouetteReady, setSilhouetteReady] = useState(false);
+const PORTRAIT_W = 192;
+const PORTRAIT_H = 124;
+const GROUND_Y_IN_PORTRAIT = 110;
+
+interface BossFrameSpec {
+  boss: BossEntity;
+  srcCenterX: number;
+  srcGroundY: number;
+  scale: number;
+  theme: 'ruins' | 'urban_ruins' | 'scorching_desert' | 'sacred_grove' | 'ashura_peak';
+}
+
+const BOSS_SPECS: Record<string, BossFrameSpec> = {
+  volcanos: {
+    boss: VolcanosBoss,
+    srcCenterX: 672,
+    srcGroundY: Const.GROUND_Y,
+    scale: 0.56,
+    theme: 'ruins',
+  },
+  slime: {
+    boss: SlimeBoss,
+    srcCenterX: 660,
+    srcGroundY: Const.GROUND_Y,
+    scale: 0.66,
+    theme: 'urban_ruins',
+  },
+  sandworm: {
+    boss: SandwormBoss,
+    srcCenterX: 696,
+    srcGroundY: Const.GROUND_Y,
+    scale: 0.68,
+    theme: 'scorching_desert',
+  },
+  nature: {
+    boss: NatureBoss,
+    srcCenterX: 680,
+    srcGroundY: Const.GROUND_Y,
+    scale: 0.54,
+    theme: 'sacred_grove',
+  },
+  ashura: {
+    boss: AshuraBoss,
+    srcCenterX: 680,
+    srcGroundY: Const.GROUND_Y,
+    scale: 0.54,
+    theme: 'ashura_peak',
+  },
+};
+
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  if (clean.length === 3) {
+    return [
+      parseInt(clean[0] + clean[0], 16),
+      parseInt(clean[1] + clean[1], 16),
+      parseInt(clean[2] + clean[2], 16),
+    ];
+  }
+  return [
+    parseInt(clean.slice(0, 2), 16) || 180,
+    parseInt(clean.slice(2, 4), 16) || 200,
+    parseInt(clean.slice(4, 6), 16) || 255,
+  ];
+}
+
+function drawOutpostDiorama(ctx: CanvasRenderingContext2D, tick: number) {
+  // Deep sea-night sky bands
+  const skyBands = ['#060a16', '#091022', '#0d1730', '#122140'];
+  for (let i = 0; i < skyBands.length; i++) {
+    ctx.fillStyle = skyBands[i];
+    ctx.fillRect(0, i * 20, PORTRAIT_W, 22);
+  }
+
+  // Twinkling pixel stars
+  const stars = [
+    [18, 12],
+    [42, 24],
+    [68, 9],
+    [96, 18],
+    [122, 11],
+    [164, 22],
+    [180, 8],
+    [32, 38],
+    [82, 34],
+  ];
+  for (let i = 0; i < stars.length; i++) {
+    const [sx, sy] = stars[i];
+    ctx.fillStyle = (tick + i) % 6 === 0 ? '#ffe89c' : '#8ea7cc';
+    ctx.fillRect(sx, sy, 1, 1);
+  }
+
+  // Pixel crescent moon
+  ctx.fillStyle = '#f5e2a6';
+  ctx.fillRect(148, 14, 10, 10);
+  ctx.fillRect(150, 12, 6, 14);
+  ctx.fillStyle = '#060a16';
+  ctx.fillRect(147, 13, 6, 10);
+
+  // Distant sea & shimmering horizon
+  ctx.fillStyle = '#0b2238';
+  ctx.fillRect(0, 72, PORTRAIT_W, 24);
+  ctx.fillStyle = '#183d5e';
+  ctx.fillRect(0, 74, PORTRAIT_W, 2);
+  for (let i = 0; i < 10; i++) {
+    const wx = ((i * 23 + tick * 2) % (PORTRAIT_W - 16)) + 4;
+    const wy = 78 + (i % 4) * 3;
+    ctx.fillStyle = i % 2 === 0 ? '#3a7da6' : '#65b4db';
+    ctx.fillRect(wx, wy, 5, 1);
+  }
+
+  // Stone cliffside rampart & crenellations
+  ctx.fillStyle = '#141926';
+  ctx.fillRect(0, 92, PORTRAIT_W, PORTRAIT_H - 92);
+  ctx.fillStyle = '#252f42';
+  ctx.fillRect(0, 94, PORTRAIT_W, 18);
+  ctx.fillStyle = '#384661';
+  ctx.fillRect(0, 92, PORTRAIT_W, 3);
+  for (let bx = 6; bx < PORTRAIT_W; bx += 22) {
+    ctx.fillStyle = '#2c374d';
+    ctx.fillRect(bx, 86, 12, 6);
+    ctx.fillStyle = '#4a5a7a';
+    ctx.fillRect(bx, 86, 12, 2);
+  }
+
+  // Watchtower arch & golden Vanguard banner on left
+  ctx.fillStyle = '#1a2030';
+  ctx.fillRect(18, 44, 34, 48);
+  ctx.fillStyle = '#34415c';
+  ctx.fillRect(20, 46, 30, 46);
+  ctx.fillStyle = '#4e6085';
+  ctx.fillRect(16, 40, 38, 6);
+  // Warm watchtower window
+  ctx.fillStyle = '#ffaa33';
+  ctx.fillRect(32, 58, 6, 9);
+  ctx.fillStyle = '#fff0a8';
+  ctx.fillRect(34, 60, 2, 5);
+  // Banner pole & waving cloth
+  ctx.fillStyle = '#d4a23c';
+  ctx.fillRect(62, 42, 2, 50);
+  const wave = tick % 4 < 2 ? 0 : 1;
+  ctx.fillStyle = '#e8b84b';
+  ctx.fillRect(64, 44, 16, 9);
+  ctx.fillStyle = '#fff2aa';
+  ctx.fillRect(64, 46, 14 + wave, 2);
+
+  // Flickering stone brazier campfire at center-right
+  const fx = 128;
+  const fy = 92;
+  ctx.fillStyle = '#1d2433';
+  ctx.fillRect(fx - 7, fy - 7, 14, 7);
+  ctx.fillStyle = '#3f4b66';
+  ctx.fillRect(fx - 9, fy - 9, 18, 3);
+  const fH = tick % 3;
+  ctx.fillStyle = '#ff5522';
+  ctx.fillRect(fx - 5, fy - 14 - fH, 10, 6 + fH);
+  ctx.fillStyle = '#ffbb33';
+  ctx.fillRect(fx - 3, fy - 16 - ((tick + 1) % 3), 6, 6);
+  ctx.fillStyle = '#fff7cc';
+  ctx.fillRect(fx - 1, fy - 13 - (tick % 2), 2, 4);
+
+  // Hunter sprite standing watch beside the bonfire
+  const ps = PixelArt.playerSprites;
+  if (ps) {
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(88, fy - 1, 14, 2);
+    ctx.drawImage(ps.idle, 84, fy - ps.idle.height);
+  }
+}
+
+function drawRegionBackdrop(
+  ctx: CanvasRenderingContext2D,
+  theme: BossFrameSpec['theme'],
+  tick: number
+) {
+  ctx.imageSmoothingEnabled = false;
+  if (theme === 'ashura_peak') {
+    // Crimson-violet demon peak sky
+    const bands = ['#090512', '#120a21', '#1c0e33', '#291345'];
+    for (let i = 0; i < bands.length; i++) {
+      ctx.fillStyle = bands[i];
+      ctx.fillRect(0, i * 28, PORTRAIT_W, 30);
+    }
+    // Purple moon
+    ctx.fillStyle = '#9d4edd';
+    ctx.beginPath();
+    ctx.arc(38, 28, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#d48aff';
+    ctx.fillRect(32, 22, 10, 10);
+    // Jagged distant peak silhouettes
+    ctx.fillStyle = '#12081f';
+    for (let px = 0; px < PORTRAIT_W; px += 24) {
+      const h = 24 + ((px * 7) % 18);
+      ctx.fillRect(px, GROUND_Y_IN_PORTRAIT - h, 22, h);
+    }
+    // Lightning flicker
+    if (tick % 14 === 0) {
+      ctx.fillStyle = '#e49eff';
+      ctx.fillRect(156, 0, 2, 54);
+      ctx.fillRect(154, 54, 2, 22);
+    }
+    // Obsidian stone floor
+    ctx.fillStyle = '#150c22';
+    ctx.fillRect(0, GROUND_Y_IN_PORTRAIT, PORTRAIT_W, PORTRAIT_H - GROUND_Y_IN_PORTRAIT);
+    ctx.fillStyle = '#4e2778';
+    ctx.fillRect(0, GROUND_Y_IN_PORTRAIT, PORTRAIT_W, 2);
+    return;
+  }
+
+  const sky =
+    theme === 'urban_ruins'
+      ? PixelArt.urbanSkyCache
+      : theme === 'scorching_desert'
+        ? PixelArt.desertSkyCache
+        : theme === 'sacred_grove'
+          ? PixelArt.groveSkyCache
+          : PixelArt.skyCache;
+
+  const mid =
+    theme === 'urban_ruins'
+      ? PixelArt.urbanMidCache
+      : theme === 'scorching_desert'
+        ? PixelArt.desertMidCache
+        : theme === 'sacred_grove'
+          ? PixelArt.groveMidCache
+          : PixelArt.midCache;
+
+  const floor =
+    theme === 'urban_ruins'
+      ? PixelArt.urbanFloorCache
+      : theme === 'scorching_desert'
+        ? PixelArt.desertFloorCache
+        : theme === 'sacred_grove'
+          ? PixelArt.groveFloorCache
+          : PixelArt.floorCache;
+
+  // Draw crisp pixel slice of the battle stage caches
+  ctx.drawImage(sky, 110, 18, 260, 146, 0, 0, PORTRAIT_W, GROUND_Y_IN_PORTRAIT);
+  ctx.drawImage(mid, 140, 62, 260, 176, 0, 14, PORTRAIT_W, GROUND_Y_IN_PORTRAIT - 14);
+  ctx.drawImage(
+    floor,
+    180,
+    0,
+    240,
+    floor.height,
+    0,
+    GROUND_Y_IN_PORTRAIT,
+    PORTRAIT_W,
+    PORTRAIT_H - GROUND_Y_IN_PORTRAIT
+  );
+}
+
+export function BossPortrait({ kind, bossId, alt, accentColor, revealed }: BossPortraitProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const offscreenRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
-    setImgFailed(false);
-    setSilhouetteReady(false);
-  }, [src]);
+    if (!PixelArt.initialized) {
+      PixelArt.initAssets();
+    }
 
-  useEffect(() => {
-    if (!src || revealed) return;
-    let cancelled = false;
-    const img = new Image();
-    img.src = src;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = false;
 
-    img.onload = () => {
-      if (cancelled) return;
-      const canvas = silhouetteCanvasRef.current;
-      if (!canvas) return;
-      const size = 200;
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+    if (!offscreenRef.current) {
+      const off = document.createElement('canvas');
+      off.width = PORTRAIT_W;
+      off.height = PORTRAIT_H;
+      offscreenRef.current = off;
+    }
+    const offCanvas = offscreenRef.current;
+    const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+    if (!offCtx) return;
+    offCtx.imageSmoothingEnabled = false;
 
-      ctx.clearRect(0, 0, size, size);
-      ctx.drawImage(img, 0, 0, size, size);
+    const spec = bossId ? BOSS_SPECS[bossId] : undefined;
+    if (kind === 'BOSS' && spec) {
+      spec.boss.reset();
+    }
 
-      const imageData = ctx.getImageData(0, 0, size, size);
-      const data = imageData.data;
+    let tick = 0;
 
-      // Sample 4 corners to detect the dark void background floor accurately
-      const cornerOffsets = [
-        0,
-        (size - 1) * 4,
-        (size - 1) * size * 4,
-        ((size - 1) * size + (size - 1)) * 4,
-      ];
-      let cornerLum = 0;
-      for (const idx of cornerOffsets) {
-        const lum = Math.max(data[idx], data[idx + 1], data[idx + 2]);
-        if (lum > cornerLum) cornerLum = lum;
+    const renderFrame = () => {
+      ctx.clearRect(0, 0, PORTRAIT_W, PORTRAIT_H);
+
+      if (kind === 'FACILITY' || !spec) {
+        drawOutpostDiorama(ctx, tick);
+        tick++;
+        return;
       }
-      const threshold = Math.max(30, cornerLum + 18);
 
-      for (let y = 0; y < size; y++) {
-        const ny = (y / (size - 1)) * 2 - 1;
-        for (let x = 0; x < size; x++) {
-          const nx = (x / (size - 1)) * 2 - 1;
-          const dist = Math.hypot(nx, ny);
-          const idx = (y * size + x) * 4;
-          const r = data[idx];
-          const g = data[idx + 1];
-          const b = data[idx + 2];
+      // 1. Draw matching biome pixel backdrop
+      drawRegionBackdrop(ctx, spec.theme, tick);
 
-          const peak = Math.max(r, g, b);
-          const avg = (r + g + b) / 3;
-          const lum = peak * 0.65 + avg * 0.35;
+      // 2. Render crisp pixel boss onto offscreen layer
+      offCtx.clearRect(0, 0, PORTRAIT_W, PORTRAIT_H);
+      offCtx.save();
+      offCtx.translate(Math.round(PORTRAIT_W / 2), GROUND_Y_IN_PORTRAIT);
+      offCtx.scale(spec.scale, spec.scale);
+      offCtx.translate(-spec.srcCenterX, -spec.srcGroundY);
+      spec.boss.draw(offCtx, 'TITLE', 0);
+      offCtx.restore();
 
-          // Trim faint atmospheric haze near the outermost edges
-          const localThreshold = dist > 0.88 ? threshold + (dist - 0.88) * 160 : threshold;
+      if (!revealed) {
+        // Unencountered boss: dark obsidian silhouette with 1px colored rim highlight
+        const img = offCtx.getImageData(0, 0, PORTRAIT_W, PORTRAIT_H);
+        const data = img.data;
+        const alphaCopy = new Uint8Array(PORTRAIT_W * PORTRAIT_H);
+        for (let i = 0; i < PORTRAIT_W * PORTRAIT_H; i++) {
+          alphaCopy[i] = data[i * 4 + 3] > 28 ? 1 : 0;
+        }
+        const [ar, ag, ab] = hexToRgb(accentColor);
 
-          if (lum <= localThreshold) {
-            data[idx + 3] = 0;
-          } else {
-            const alpha = Math.min(255, Math.round(((lum - localThreshold) / 28) * 255));
-            data[idx] = 5;
-            data[idx + 1] = 8;
-            data[idx + 2] = 15;
-            data[idx + 3] = alpha;
+        for (let y = 0; y < PORTRAIT_H; y++) {
+          for (let x = 0; x < PORTRAIT_W; x++) {
+            const p = y * PORTRAIT_W + x;
+            const idx = p * 4;
+            if (!alphaCopy[p]) {
+              data[idx + 3] = 0;
+              continue;
+            }
+            const isEdge =
+              x === 0 ||
+              x === PORTRAIT_W - 1 ||
+              y === 0 ||
+              y === PORTRAIT_H - 1 ||
+              !alphaCopy[p - 1] ||
+              !alphaCopy[p + 1] ||
+              !alphaCopy[p - PORTRAIT_W] ||
+              !alphaCopy[p + PORTRAIT_W];
+
+            if (isEdge) {
+              data[idx] = ar;
+              data[idx + 1] = ag;
+              data[idx + 2] = ab;
+              data[idx + 3] = 220;
+            } else {
+              data[idx] = 6;
+              data[idx + 1] = 9;
+              data[idx + 2] = 17;
+              data[idx + 3] = 248;
+            }
           }
         }
+        offCtx.putImageData(img, 0, 0);
       }
 
-      ctx.putImageData(imageData, 0, 0);
-      setSilhouetteReady(true);
+      // 3. Subtle dark ground shadow + composite boss onto backdrop
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.fillRect(Math.round(PORTRAIT_W / 2 - 42), GROUND_Y_IN_PORTRAIT - 1, 84, 3);
+      ctx.drawImage(offCanvas, 0, 0);
+
+      // Gently animate breathing/idle phase at authentic ~8fps pixel cadence
+      if (spec.boss.breathPhase !== undefined) {
+        spec.boss.breathPhase += 0.22;
+      }
+      if (bossId === 'slime') {
+        const s = spec.boss as typeof SlimeBoss;
+        s.wobblePhase += 0.25;
+      } else if (bossId === 'nature') {
+        const n = spec.boss as typeof NatureBoss;
+        n.hoverPhase += 0.16;
+        n.ringAngle += 0.08;
+      }
+      tick++;
     };
 
-    img.onerror = () => {
-      if (!cancelled) setImgFailed(true);
-    };
-
-    return () => {
-      cancelled = true;
-    };
-  }, [src, revealed]);
+    renderFrame();
+    const timer = window.setInterval(renderFrame, 125);
+    return () => window.clearInterval(timer);
+  }, [kind, bossId, accentColor, revealed]);
 
   return (
-    <div
-      className="relative w-[140px] h-[140px] mx-auto rounded-sm overflow-hidden border border-white/15 bg-[#050811] flex items-center justify-center shrink-0"
-      style={{
-        backgroundImage: `radial-gradient(circle at 50% 54%, ${accentColor}26 0%, #050811 74%)`,
-      }}
-    >
-      {!src || imgFailed ? (
-        <svg viewBox="0 0 80 80" className="w-16 h-16 opacity-60" aria-hidden="true">
-          <polygon
-            points="40,10 66,30 56,66 24,66 14,30"
-            fill="#070b14"
-            stroke={accentColor}
-            strokeWidth="2"
-          />
-          <circle cx="40" cy="40" r="9" fill={accentColor} fillOpacity="0.35" />
-        </svg>
-      ) : revealed ? (
-        <img
-          src={src}
-          alt={alt}
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover transition-opacity duration-300"
-          onError={() => setImgFailed(true)}
-        />
-      ) : (
-        <>
-          <canvas
-            ref={silhouetteCanvasRef}
-            aria-label={`${alt}（未確認シルエット）`}
-            className={`w-full h-full object-contain transition-opacity duration-200 ${
-              silhouetteReady ? 'opacity-100' : 'opacity-0'
-            }`}
-            style={{
-              filter: `drop-shadow(0 0 8px ${accentColor}70)`,
-            }}
-          />
-          {!silhouetteReady && (
-            <div className="absolute inset-0 flex items-center justify-center">
-              <div
-                className="w-16 h-20 rounded-sm opacity-45"
-                style={{
-                  background: `radial-gradient(circle, ${accentColor}40, transparent 70%)`,
-                }}
-              />
-            </div>
-          )}
-        </>
-      )}
-
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          boxShadow: 'inset 0 0 22px rgba(4, 6, 12, 0.78)',
-        }}
+    <div className="relative w-full aspect-[192/124] pixel-inset overflow-hidden bg-[#050811] shrink-0">
+      <canvas
+        ref={canvasRef}
+        width={PORTRAIT_W}
+        height={PORTRAIT_H}
+        aria-label={revealed || kind === 'FACILITY' ? alt : `${alt}（未確認シルエット）`}
+        className="w-full h-full block pixel-canvas"
       />
+
+      {/* Top corner pixel index badge */}
+      <div
+        className="pointer-events-none absolute top-1.5 left-1.5 px-1.5 py-0.5 text-[9px] font-mono-tech bg-[#060912]/90 border"
+        style={{
+          borderColor: accentColor,
+          color: revealed || kind === 'FACILITY' ? accentColor : '#94a3b8',
+        }}
+      >
+        {kind === 'FACILITY' ? 'BASE CAMP' : revealed ? 'TARGET LOCK' : 'SIGNAL ???'}
+      </div>
     </div>
   );
 }

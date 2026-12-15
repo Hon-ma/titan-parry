@@ -1,4 +1,4 @@
-import { BookOpen, ChevronRight, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Volume2, VolumeX } from 'lucide-react';
 
 interface TitleScreenProps {
   clearedCount: number;
@@ -18,20 +18,25 @@ export function TitleScreen({
   onToggleMute,
 }: TitleScreenProps) {
   return (
-    <div className="absolute inset-0 z-20 flex flex-col justify-between pointer-events-none">
-      {/* Edge vignettes leaving center-top ruins & Volcanos silhouette clearly visible */}
+    <div className="absolute inset-0 z-20 flex flex-col justify-between pointer-events-none select-none">
+      {/* Subtle dark pixel vignette framing the Hunter + Volcanos standoff without blurring the sprite art */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'radial-gradient(circle at 50% 42%, rgba(5, 8, 16, 0.14) 0%, rgba(5, 8, 16, 0.56) 62%, rgba(4, 6, 12, 0.90) 100%)',
+            'linear-gradient(90deg, rgba(4, 6, 12, 0.84) 0%, rgba(4, 6, 12, 0.42) 48%, rgba(4, 6, 12, 0.14) 100%)',
         }}
       />
 
-      {/* Top utility strip */}
-      <header className="relative z-10 flex items-center justify-between px-5 pt-4">
-        <div className="text-[11px] tracking-[0.22em] text-slate-300/80 font-mono-tech">
-          CONTINENT EXPEDITION · <span className="text-[#e8b84b]">討伐進捗 {clearedCount} / {totalBosses}</span>
+      {/* Top utility pixel bar */}
+      <header className="relative z-10 flex items-center justify-between px-4 py-2.5 bg-[#070a14]/90 border-b-2 border-[#27324d]">
+        <div className="flex items-center gap-2.5 text-xs font-mono-tech text-slate-300">
+          <span className="inline-block w-2 h-2 bg-[#e8b84b]" />
+          <span>16-BIT BOSS RUSH</span>
+          <span className="text-slate-500">·</span>
+          <span className="text-[#ffe066]">
+            討伐記録 {clearedCount} / {totalBosses}
+          </span>
         </div>
 
         <div className="flex items-center gap-2 pointer-events-auto">
@@ -39,9 +44,9 @@ export function TitleScreen({
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={onOpenGuide}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-slate-200 hover:text-white bg-[#090e1a]/75 hover:bg-[#11192d]/90 border border-white/15 hover:border-white/35 rounded-sm backdrop-blur-sm transition-colors cursor-pointer"
+            className="pixel-btn flex items-center gap-1.5 px-2.5 py-1 text-xs text-slate-200 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <BookOpen className="w-3.5 h-3.5 text-[#e8b84b]" />
+            <BookOpen className="w-3.5 h-3.5 text-[#66ccff]" />
             <span>操作ガイド</span>
           </button>
 
@@ -50,7 +55,7 @@ export function TitleScreen({
             onMouseDown={(e) => e.preventDefault()}
             onClick={onToggleMute}
             aria-label={muted ? '音声をオンにする' : '音声をミュートする'}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-slate-200 hover:text-white bg-[#090e1a]/75 hover:bg-[#11192d]/90 border border-white/15 hover:border-white/35 rounded-sm backdrop-blur-sm transition-colors cursor-pointer"
+            className="pixel-btn flex items-center gap-1.5 px-2.5 py-1 text-xs text-slate-200 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
             {muted ? (
               <VolumeX className="w-3.5 h-3.5 text-rose-400" />
@@ -62,44 +67,67 @@ export function TitleScreen({
         </div>
       </header>
 
-      {/* Monumental title focal block positioned in lower-center to frame the pixel-art giant */}
-      <div className="relative z-10 flex flex-col items-center text-center px-6 mt-auto mb-5">
-        <p className="text-[11px] md:text-xs tracking-[0.34em] text-[#e8b84b]/90 font-semibold uppercase mb-1.5">
-          巨像弾剣アクション · BOSS RUSH PARRY
-        </p>
+      {/* Pixel-art Hero Lockup anchored on the left so the Hunter & Volcanos duel commands the right stage */}
+      <div className="relative z-10 my-auto px-6 md:px-10 max-w-[560px]">
+        <div className="flex items-center gap-3 mb-3">
+          {/* Handcrafted pixel-grid crossed-sword crest */}
+          <svg
+            viewBox="0 0 16 16"
+            className="w-7 h-7 shrink-0"
+            shapeRendering="crispEdges"
+            aria-hidden="true"
+          >
+            <rect x="2" y="2" width="2" height="2" fill="#66ccff" />
+            <rect x="4" y="4" width="2" height="2" fill="#66ccff" />
+            <rect x="6" y="6" width="2" height="2" fill="#ffffff" />
+            <rect x="8" y="8" width="2" height="2" fill="#ffffff" />
+            <rect x="12" y="2" width="2" height="2" fill="#e8b84b" />
+            <rect x="10" y="4" width="2" height="2" fill="#e8b84b" />
+            <rect x="4" y="10" width="2" height="2" fill="#e8b84b" />
+            <rect x="10" y="10" width="2" height="2" fill="#66ccff" />
+            <rect x="2" y="12" width="2" height="2" fill="#946519" />
+            <rect x="12" y="12" width="2" height="2" fill="#3a4c6e" />
+          </svg>
+          <span className="font-mono-tech text-[11px] tracking-[0.2em] text-[#ffe066] pixel-shadow-text">
+            巨像弾剣アクション · PARRY QUEST
+          </span>
+        </div>
 
-        <h1
-          className="font-display text-4xl sm:text-5xl md:text-[58px] font-bold tracking-[0.14em] text-[#f7f4eb] leading-none"
-          style={{
-            textShadow: '0 4px 28px rgba(0, 0, 0, 0.95), 0 0 36px rgba(68, 187, 255, 0.25)',
-          }}
-        >
+        <h1 className="font-display text-4xl sm:text-5xl md:text-[54px] font-bold tracking-[0.06em] text-[#f7f4eb] leading-[1.02] pixel-title-shadow">
           TITAN PARRY
         </h1>
 
-        <p className="mt-2.5 text-xs md:text-sm text-slate-200/90 max-w-lg leading-relaxed">
+        {/* Crisp 2px pixel divider */}
+        <div className="mt-3 flex items-center gap-1.5">
+          <span className="h-[3px] w-16 bg-[#e8b84b]" />
+          <span className="h-[3px] w-6 bg-[#44bbff]" />
+          <span className="h-[3px] w-2 bg-[#ffffff]" />
+        </div>
+
+        <p className="mt-3.5 text-xs sm:text-sm text-slate-200 leading-relaxed max-w-[430px] pixel-shadow-text">
           古の五柱が支配する大陸を巡り、見切りと弾きの一閃で巨像を討ち果たせ。
         </p>
 
-        <div className="mt-5 flex items-center gap-3 pointer-events-auto">
+        {/* Retro RPG command box */}
+        <div className="mt-6 flex flex-wrap items-center gap-3 pointer-events-auto">
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={onEnterMap}
-            className="group flex items-center gap-2.5 px-7 py-2.5 bg-[#e8b84b] hover:bg-[#f4c965] text-[#080b12] font-bold text-sm tracking-[0.14em] rounded-sm shadow-[0_8px_28px_rgba(232,184,75,0.28)] transition-all cursor-pointer"
+            className="pixel-btn-gold flex items-center gap-2.5 px-6 py-3 font-bold text-sm tracking-[0.1em] whitespace-nowrap shrink-0 cursor-pointer"
           >
+            <span className="animate-pixel-blink text-xs">▶</span>
             <span>討伐マップへ</span>
-            <span className="font-mono-tech text-[11px] px-1.5 py-0.5 bg-black/15 rounded-sm">
-              ENTER / SPACE
+            <span className="font-mono-tech text-[10px] px-1.5 py-0.5 bg-black/20">
+              ENTER
             </span>
-            <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
           </button>
 
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={onOpenGuide}
-            className="flex items-center gap-2 px-4 py-2.5 bg-[#090e1a]/85 hover:bg-[#11192d]/95 text-slate-100 border border-white/20 hover:border-white/40 text-sm tracking-wider rounded-sm backdrop-blur-sm transition-colors cursor-pointer"
+            className="pixel-btn flex items-center gap-2 px-4 py-3 text-slate-100 text-sm tracking-wider whitespace-nowrap shrink-0 cursor-pointer"
           >
             <BookOpen className="w-4 h-4 text-[#66ccff]" />
             <span>基本操作</span>
@@ -107,19 +135,19 @@ export function TitleScreen({
         </div>
       </div>
 
-      {/* Bottom keycap legend */}
-      <footer className="relative z-10 px-5 pb-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[11px] text-slate-300/80 border-t border-white/10 bg-[#050811]/65 backdrop-blur-sm pt-2">
+      {/* Bottom crisp pixel keybind strip */}
+      <footer className="relative z-10 px-4 py-2 bg-[#070a14]/95 border-t-2 border-[#27324d] flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-[11px] text-slate-300">
         <span>
-          <kbd className="font-mono-tech text-[#e8b84b]">A / D</kbd> 移動
+          <kbd className="font-mono-tech text-[#ffe066]">A/D</kbd> 移動
         </span>
         <span>
-          <kbd className="font-mono-tech text-[#e8b84b]">W</kbd> 跳躍
+          <kbd className="font-mono-tech text-[#ffe066]">W</kbd> 跳躍
         </span>
         <span>
-          <kbd className="font-mono-tech text-[#e8b84b]">Shift</kbd> 回避
+          <kbd className="font-mono-tech text-[#ffe066]">Shift</kbd> 回避
         </span>
         <span>
-          <kbd className="font-mono-tech text-[#e8b84b]">Space</kbd> 斬撃 / 溜め
+          <kbd className="font-mono-tech text-[#ffe066]">Space</kbd> 斬撃・溜め
         </span>
         <span>
           <kbd className="font-mono-tech text-[#66ccff]">C</kbd> ジャストパリィ
