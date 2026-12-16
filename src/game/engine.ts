@@ -4,7 +4,7 @@ import { NatureBoss } from './bosses/nature';
 import { SandwormBoss } from './bosses/sandworm';
 import { SlimeBoss } from './bosses/slime';
 import { VolcanosBoss } from './bosses/volcanos';
-import { Const } from './constants';
+import { Const, DEV_ASHURA_P2_ENABLED } from './constants';
 import {
   clearMapParticles,
   CONTINENT_NODES,
@@ -75,6 +75,8 @@ export class GameEngine {
   private onUiChange: ((snap: EngineUISnapshot) => void) | null = null;
   private onMapCamChange: ((camX: number, camY: number) => void) | null = null;
   private lastMuted = false;
+  // DEV_ONLY: Active developer Phase 2 test session config (null in normal gameplay)
+  private devBattleConfig: { bossId: 'ashura'; withTransition: boolean } | null = null;
 
   private rafId: number | null = null;
   private cleanupInput: (() => void) | null = null;
@@ -272,6 +274,7 @@ export class GameEngine {
 
   goToSelect(keepCurrentNode = false) {
     Sound.init();
+    this.devBattleConfig = null;
     if (!keepCurrentNode) {
       this.currentMapNode = 0;
     }
@@ -320,6 +323,7 @@ export class GameEngine {
 
   goToTitle() {
     Sound.init();
+    this.devBattleConfig = null;
     this.mapWalker.isMoving = false;
     this.mapWalker.queue = [];
     this.unlockAnim = null;
@@ -384,7 +388,47 @@ export class GameEngine {
     this.startBossBattle(useMovie);
   }
 
+  // DEV_ONLY: Launch Dark Ashura Phase 2 directly without saving attempts/records
+  launchDevAshuraP2(withTransition: boolean) {
+    if (!DEV_ASHURA_P2_ENABLED) return;
+    if (this.state === 'SELECT' && (this.mapWalker.isMoving || this.unlockAnim !== null)) return;
+    const idx = this.bossList.findIndex((b) => b.id === 'ashura');
+    if (idx < 0) return;
+    this.selectedIndex = idx;
+    this.currentMapNode = idx + 1;
+    this.boss = AshuraBoss;
+    this.devBattleConfig = { bossId: 'ashura', withTransition };
+
+    Sound.init();
+    Sound.confirm();
+    Player.reset();
+    Effects.clear();
+    Input.clearAll();
+    this.battleTime = 0;
+    this.playerDeathTimer = 0;
+    this.endOverlayTimer = 0;
+
+    AshuraBoss.setupPhase2?.(withTransition);
+    Effects.camX = Math.max(
+      0,
+      Math.min(
+        Const.WORLD_W - Const.PW,
+        Player.x * 0.55 + AshuraBoss.getFocusX(Player.x) * 0.45 - Const.PW / 2
+      )
+    );
+
+    if (withTransition) {
+      this.state = 'PHASE_MOVIE';
+      this.movieTimer = 0;
+      Player.invulnTimer = 999;
+    } else {
+      this.state = 'BATTLE';
+    }
+    this.emitUiSnapshot();
+  }
+
   startBossBattle(playMovie: boolean) {
+    this.devBattleConfig = null;
     const b = this.bossList[this.selectedIndex];
     this.boss = b;
     this.currentMapNode = this.selectedIndex + 1;
@@ -722,7 +766,9 @@ export class GameEngine {
         let rank: 'S' | 'A' | 'B' = 'B';
         if (this.battleTime < 90 && Player.hp >= 60) rank = 'S';
         else if (this.battleTime < 130) rank = 'A';
-        this.saveRecord(rank);
+        if (!this.devBattleConfig) {
+          this.saveRecord(rank);
+        }
         I.clearAll();
         this.endOverlayTimer = 0;
         this.state = 'VICTORY';
@@ -778,7 +824,11 @@ export class GameEngine {
       if (this.endOverlayTimer >= unlockDelay) {
         if (I.wasPressed('confirm')) {
           S.confirm();
-          this.startBossBattle(false);
+          if (this.devBattleConfig) {
+            this.launchDevAshuraP2(this.devBattleConfig.withTransition);
+          } else {
+            this.startBossBattle(false);
+          }
         } else if (I.wasPressed('back') || I.wasPressed('wire')) {
           S.select();
           this.goToSelect(true);
@@ -1487,6 +1537,20 @@ export class GameEngine {
       dCtx.fillText(P.lastSkillLabel, 34, H - 54);
     }
 
+    if (this.devBattleConfig) {
+      dCtx.save();
+      dCtx.fillStyle = 'rgba(20, 8, 32, 0.85)';
+      dCtx.fillRect(W - 236, 28, 208, 24);
+      dCtx.strokeStyle = '#ff3388';
+      dCtx.lineWidth = 1.5;
+      dCtx.strokeRect(W - 236, 28, 208, 24);
+      dCtx.font = 'bold 12px monospace';
+      dCtx.fillStyle = '#ff88bb';
+      dCtx.textAlign = 'center';
+      dCtx.fillText('DEV P2 TEST · 記録保存なし', W - 132, 44);
+      dCtx.restore();
+    }
+
     dCtx.fillStyle = 'rgba(0,0,0,0.6)';
     dCtx.fillRect(0, H - 32, W, 32);
     dCtx.font = '13px sans-serif';
@@ -1552,6 +1616,11 @@ export class GameEngine {
         W / 2,
         375
       );
+    }
+    if (this.devBattleConfig) {
+      dCtx.fillStyle = '#ff88bb';
+      dCtx.font = 'bold 14px monospace';
+      dCtx.fillText('[DEV P2 TEST] 開発者テストモード（討伐記録・解放状態には保存されません）', W / 2, 165);
     }
     if (promptAlpha > 0) {
       dCtx.globalAlpha = promptAlpha;

@@ -79,6 +79,12 @@ export default function App() {
     canvasRef.current?.focus();
   }, [skipIntro]);
 
+  // DEV_ONLY: Launch Dark Ashura Phase 2 test battle
+  const handleLaunchDevAshuraP2 = useCallback((withTransition: boolean) => {
+    engineRef.current?.launchDevAshuraP2(withTransition);
+    canvasRef.current?.focus();
+  }, []);
+
   const handleToggleMute = useCallback(() => {
     engineRef.current?.toggleMute();
     canvasRef.current?.focus();
@@ -152,6 +158,7 @@ export default function App() {
             skipIntro={skipIntro}
             onWalkToNode={handleWalkToNode}
             onLaunchBoss={handleLaunchBoss}
+            onLaunchDevAshuraP2={handleLaunchDevAshuraP2}
             onGoTitle={handleGoTitle}
             onOpenGuide={openControls}
             onToggleMute={handleToggleMute}

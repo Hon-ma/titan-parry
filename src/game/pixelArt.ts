@@ -24,6 +24,7 @@ export interface BuildPartOptions {
   outlineCol?: number[];
   outlineAlpha?: number;
   noNoise?: boolean;
+  noDither?: boolean;
   noOutline?: boolean;
   cracks?: BuildPartCrack[];
 }
@@ -124,15 +125,20 @@ export const PixelArt = {
           rgb = info.bright ? brightCol : glowCol;
         } else {
           const pal = info.type === 'GOLD' ? goldShades : shades;
-          const light = info.shade !== undefined ? info.shade : 1 - (x / w) * 0.52 - (y / h) * 0.42;
-          const scaled = Math.max(0, Math.min(2.99, light * 3.15));
-          const baseIdx = Math.floor(scaled);
-          const frac = scaled - baseIdx;
-          const threshold = this.BAYER4[y & 3][x & 3] / 16;
-          const finalIdx = Math.min(3, baseIdx + (frac > threshold ? 1 : 0));
-          rgb = pal[finalIdx];
-          if ((x * 17 + y * 31) % 29 === 0 && finalIdx > 0 && info.type !== 'GOLD' && !opts.noNoise) {
-            rgb = pal[finalIdx - 1];
+          const light = Math.max(0, Math.min(1, info.shade !== undefined ? info.shade : 1 - (x / w) * 0.52 - (y / h) * 0.42));
+          if (opts.noDither) {
+            const finalIdx = Math.max(0, Math.min(pal.length - 1, Math.round(light * (pal.length - 1))));
+            rgb = pal[finalIdx];
+          } else {
+            const scaled = Math.max(0, Math.min(pal.length - 1.01, light * (pal.length - 0.85)));
+            const baseIdx = Math.floor(scaled);
+            const frac = scaled - baseIdx;
+            const threshold = this.BAYER4[y & 3][x & 3] / 16;
+            const finalIdx = Math.min(pal.length - 1, baseIdx + (frac > threshold ? 1 : 0));
+            rgb = pal[finalIdx];
+            if ((x * 17 + y * 31) % 29 === 0 && finalIdx > 0 && info.type !== 'GOLD' && !opts.noNoise) {
+              rgb = pal[finalIdx - 1];
+            }
           }
         }
         const p = idx * 4;

@@ -12,3 +12,6 @@ export const Const = {
   ],
   BRAZIERS: [75, 340, 620, 885],
 } as const;
+
+// DEV_ONLY: set false or remove after Dark Ashura Phase 2 balance tuning
+export const DEV_ASHURA_P2_ENABLED = true;

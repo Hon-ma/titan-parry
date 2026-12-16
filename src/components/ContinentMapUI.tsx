@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { MAP_NODE_DOSSIERS } from '../game/bossDossierData';
-import { Const } from '../game/constants';
+import { Const, DEV_ASHURA_P2_ENABLED } from '../game/constants';
 import {
   CONTINENT_NODES,
   getContinentMinimapCanvas,
@@ -32,6 +32,7 @@ interface ContinentMapUIProps {
   skipIntro: boolean;
   onWalkToNode: (nodeIndex: number) => void;
   onLaunchBoss: () => void;
+  onLaunchDevAshuraP2?: (withTransition: boolean) => void;
   onGoTitle: () => void;
   onOpenGuide: () => void;
   onToggleMute: () => void;
@@ -52,6 +53,7 @@ export function ContinentMapUI({
   skipIntro,
   onWalkToNode,
   onLaunchBoss,
+  onLaunchDevAshuraP2,
   onGoTitle,
   onOpenGuide,
   onToggleMute,
@@ -81,6 +83,7 @@ export function ContinentMapUI({
   const [isDragging, setIsDragging] = useState(false);
   const [manualPan, setManualPan] = useState(false);
   const [minimapOpen, setMinimapOpen] = useState(true);
+  const [devP2Transition, setDevP2Transition] = useState(true);
 
   const bossDossiers = MAP_NODE_DOSSIERS.filter((d) => d.kind === 'BOSS');
   const clearedCount = bossDossiers.filter(
@@ -831,6 +834,38 @@ export function ContinentMapUI({
 
               {/* Launch Controls */}
               <div className="mt-auto pt-2.5 space-y-2">
+                {/* DEV_ONLY: Removable Phase 2 test box for Dark Ashura balance tuning */}
+                {DEV_ASHURA_P2_ENABLED && activeDossier.bossId === 'ashura' && onLaunchDevAshuraP2 && (
+                  <div className="pixel-inset border border-dashed border-[#ff3388]/65 bg-[#15081d]/90 p-2 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono-tech text-[10px] font-bold tracking-wider text-[#ff77bb]">
+                        [DEV] 第2形態テスト
+                      </span>
+                      <span className="text-[10px] text-slate-400">記録保存なし</span>
+                    </div>
+                    <label className="flex items-center justify-between text-[11px] text-slate-200 cursor-pointer">
+                      <span>第2形態 変身演出を再生</span>
+                      <input
+                        type="checkbox"
+                        checked={devP2Transition}
+                        onChange={(e) => setDevP2Transition(e.target.checked)}
+                        className="accent-[#ff3388] w-3.5 h-3.5 cursor-pointer"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => onLaunchDevAshuraP2(devP2Transition)}
+                      className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 bg-[#7c1d52] hover:bg-[#9d2468] text-white font-bold text-[11px] tracking-[0.08em] border border-[#ff77bb]/80 shadow-[2px_2px_0_#04060b] active:translate-x-[1px] active:translate-y-[1px] whitespace-nowrap cursor-pointer"
+                    >
+                      <span>▶ P2直行テスト開始</span>
+                      <span className="font-mono-tech text-[9px] px-1 py-0.5 bg-black/30 text-[#ffd1e8]">
+                        {devP2Transition ? '演出あり' : '即戦闘'}
+                      </span>
+                    </button>
+                  </div>
+                )}
+
                 <label className="flex items-center justify-between text-[11px] text-slate-300 cursor-pointer">
                   <span>登場演出をスキップ</span>
                   <input

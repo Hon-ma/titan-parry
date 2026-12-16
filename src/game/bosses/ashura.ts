@@ -36,23 +36,46 @@ interface P1Sprites {
 }
 
 interface P2Sprites {
-  stand: HTMLCanvasElement;
-  crouch: HTMLCanvasElement;
-  leap: HTMLCanvasElement;
-  kneel: HTMLCanvasElement;
-  katana: HTMLCanvasElement;
-  katanaArm: HTMLCanvasElement;
+  head: HTMLCanvasElement;
+  torso: HTMLCanvasElement;
   foldedArms: HTMLCanvasElement;
-  openedArms: HTMLCanvasElement;
-  restArms: HTMLCanvasElement;
-  punchWindArm: HTMLCanvasElement;
-  punchThrustArm: HTMLCanvasElement;
-  grabArms: HTMLCanvasElement;
-  sealArm: HTMLCanvasElement;
+  legsStand: HTMLCanvasElement;
+  legsCrouch: HTMLCanvasElement;
+  legsLeap: HTMLCanvasElement;
+  legsKneel: HTMLCanvasElement;
+  pauldron: HTMLCanvasElement;
+  upperArm: HTMLCanvasElement;
+  foreArm: HTMLCanvasElement;
+  clawHand: HTMLCanvasElement;
+  fistHand: HTMLCanvasElement;
+  katanaGreat: HTMLCanvasElement;
+  katanaLong: HTMLCanvasElement;
+  katanaShort: HTMLCanvasElement;
+  halo: HTMLCanvasElement;
+  auraMist: HTMLCanvasElement;
+  afterStand: HTMLCanvasElement;
+  afterCrouch: HTMLCanvasElement;
+  afterLeap: HTMLCanvasElement;
 }
+
+const P2_ARM_L1 = 15;
+const P2_ARM_L2 = 15;
 
 let p1Spr: P1Sprites | null = null;
 let p2Spr: P2Sprites | null = null;
+let p2ScratchCanvas: HTMLCanvasElement | null = null;
+let p2ScratchCtx: CanvasRenderingContext2D | null = null;
+
+function getP2Scratch(): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+  if (!p2ScratchCanvas || !p2ScratchCtx) {
+    p2ScratchCanvas = document.createElement('canvas');
+    p2ScratchCanvas.width = 240;
+    p2ScratchCanvas.height = 180;
+    p2ScratchCtx = p2ScratchCanvas.getContext('2d')!;
+    p2ScratchCtx.imageSmoothingEnabled = false;
+  }
+  return { canvas: p2ScratchCanvas, ctx: p2ScratchCtx };
+}
 
 function solveArmIK(
   sx: number,
@@ -61,11 +84,12 @@ function solveArmIK(
   hy: number,
   l1 = ARM_L1,
   l2 = ARM_L2,
-  bendDir = 1
+  bendDir = 1,
+  minDist = 12
 ): { ex: number; ey: number } {
   const dx = hx - sx;
   const dy = hy - sy;
-  const d = clamp(Math.hypot(dx, dy), 12, l1 + l2 - 0.5);
+  const d = clamp(Math.hypot(dx, dy), minDist, l1 + l2 - 0.5);
   const baseAng = Math.atan2(dy, dx);
   const cosA = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
   const elbowAng = baseAng + bendDir * Math.acos(cosA);
@@ -614,242 +638,625 @@ function ensureSprites() {
   };
 
   // =========================================================================
-  // PHASE 2: 八頭身・黒き武神「真・修羅アスラ」（既存の裸fillRectを精密ドット腕へ置換）
+  // PHASE 2: 約122px 純漆黒の修羅武神「真・修羅アスラ」（100%ドット統一・逆光リムライト造形）
   // =========================================================================
   const p2Shades = [
-    [6, 4, 11],
-    [13, 8, 22],
-    [25, 16, 42],
-    [46, 29, 74],
+    [7, 7, 12],       // 0.00: 深淵黒影
+    [17, 16, 27],     // 0.25: 漆黒甲冑本体
+    [35, 34, 54],     // 0.50: 黒鉄の面造形
+    [82, 88, 122],    // 0.75: 冷たい鋼エッジ
+    [172, 184, 222],  // 1.00: 月光の白銀リム
   ];
-  const p2EyeGlow = [255, 55, 130];
-  const p2EyeBright = [255, 220, 242];
-  const p2Trim = [
-    [36, 18, 58],
-    [66, 34, 102],
-    [110, 58, 166],
-    [176, 116, 232],
+  const p2Steel = [
+    [28, 28, 42],
+    [62, 66, 94],
+    [130, 138, 176],
+    [224, 232, 250],
   ];
+  const p2Glow = [255, 22, 48];
+  const p2Bright = [255, 214, 224];
+  const p2Opt = () => ({
+    shades: p2Shades,
+    altShades: p2Steel,
+    glowCol: p2Glow,
+    brightCol: p2Bright,
+    outlineCol: [2, 2, 5],
+    noNoise: true,
+    noDither: true,
+  });
 
-  const buildP2Pose = (pose: 'stand' | 'crouch' | 'leap' | 'kneel'): HTMLCanvasElement =>
-    PixelArt.buildPart(
-      36,
-      50,
-      (x, y, w) => {
-        const cx = x - w / 2;
+  // 1. 引き締まった小顔・横斜め(3/4)向き漆黒鬼兜（56x46, pivot: (26, 39)）：頭身を約7.5〜8頭身に補正
+  const p2Head = PixelArt.buildPart(
+    56,
+    46,
+    (x, y) => {
+      // ピボット (26, 39)、+x方向（プレイヤー側）を3/4斜め向きに睨む
+      // 前側(+x)から斜め後ろ(-x)へ流れる細身の鍬形双角（頭部が膨張して見えないシャープな輪郭）
+      if (y >= 4 && y <= 24) {
+        const t = clamp((24 - y) / 20, 0, 1);
+        // 後ろ側大角: (22, 24) -> 外後(10, 14) -> 鋭先(15, 4)
+        const rearX = t < 0.48 ? 22 - Math.sin((t / 0.48) * (Math.PI / 2)) * 11.5 : 10.5 + Math.pow((t - 0.48) / 0.52, 1.15) * 4.8;
+        const rearHW = t < 0.35 ? 1.65 : Math.max(0.6, 1.65 - (t - 0.35) * 1.55);
+        if (Math.abs(x - rearX) <= rearHW) {
+          if (x <= rearX - rearHW + 0.9 && t > 0.15) return { shade: 1.0 };
+          return { shade: t < 0.4 ? 0.5 : 0.25 };
+        }
+        // 前側大角: (28, 24) -> 外前(36, 14) -> 鋭先(31, 5)
+        if (y >= 5) {
+          const tf = clamp((24 - y) / 19, 0, 1);
+          const frontX = tf < 0.48 ? 28 + Math.sin((tf / 0.48) * (Math.PI / 2)) * 8.2 : 36.2 - Math.pow((tf - 0.48) / 0.52, 1.15) * 5.0;
+          const frontHW = tf < 0.35 ? 1.5 : Math.max(0.55, 1.5 - (tf - 0.35) * 1.45);
+          if (Math.abs(x - frontX) <= frontHW) {
+            if (x >= frontX + frontHW - 0.9 && tf > 0.15) return { shade: 1.0 };
+            return { shade: tf < 0.4 ? 0.5 : 0.25 };
+          }
+        }
+        // 眉間の中央小剣角（前寄りに配置）
+        if (y >= 15 && y <= 24) {
+          const mt = (24 - y) / 9;
+          const mx = 28.5 + mt * 1.2;
+          if (Math.abs(x - mx) <= Math.max(0.55, 1.1 - mt * 0.55)) {
+            return { shade: mt > 0.5 ? 1.0 : 0.75 };
+          }
+        }
+      }
+
+      // コンパクトな兜鉢（y = 21..29、幅約13px）
+      if (y >= 21 && y <= 29) {
+        const dt = (y - 21) / 8;
+        const leftB = 22.0 - Math.sin(dt * (Math.PI / 2)) * 4.5;
+        const rightB = 27.5 + Math.sin(dt * (Math.PI / 2)) * 4.2;
+        if (x >= leftB && x <= rightB) {
+          if (y === 21 || y === 29 || x <= leftB + 1.1 || x >= rightB - 1.1) return { shade: 0.75 };
+          return { shade: x > 25 ? 0.5 : 0.25 };
+        }
+      }
+
+      // 3/4斜め向きの精悍な顔・面頬とプレイヤーを射抜く真紅の眼光（y = 28..37、幅約10px）
+      if (y >= 28 && y <= 37) {
+        const ft = clamp((y - 28) / 9, 0, 1);
+        const fLeft = 20.5 + Math.pow(ft, 1.2) * 3.8;
+        const fRight = y <= 32 ? 30.8 : 30.8 - (y - 32) * 0.48;
+        if (x >= fLeft && x <= fRight) {
+          // 手前側の鋭い真紅の眼（斜め下前方へ吊り上がる）
+          const eyeY = 31.1 + Math.max(0, x - 25.0) * 0.28;
+          const inNearEye = x >= 25.0 && x <= 28.2 && Math.abs(y - eyeY) <= 0.8;
+          // 奥側の切れ長眼光スリット（輪郭際）
+          const inFarEye = x >= 29.6 && x <= 30.6 && Math.abs(y - 31.3) <= 0.7;
+          if (inNearEye || inFarEye) {
+            const brightCore = (inNearEye && x >= 26.8 && x <= 27.9) || (inFarEye && x >= 29.8);
+            return { type: 'GLOW', bright: brightCore };
+          }
+          if (y <= 32) return { shade: 0.0 };
+          if (x >= fRight - 1.1) return { shade: 0.75 };
+          return { shade: y === 33 ? 0.5 : 0.25 };
+        }
+      }
+
+      // 後ろ(-x)方向へ流麗に流れる3段の錣（しころ：正面左右に膨らませず首元をシャープに見せる）
+      if (y >= 27 && y <= 39) {
+        const dy = y - 27;
+        const sLeft = 17.5 - dy * 0.48;
+        const sRight = 23.0 - dy * 0.12;
+        if (x >= sLeft && x <= sRight) {
+          if (dy % 4 === 3) return { shade: 0.0 };
+          if (dy % 4 === 0 || x <= sLeft + 1.1) return { shade: 0.75 };
+          return { shade: x < sLeft + 2.8 ? 0.5 : 0.25 };
+        }
+      }
+
+      // 引き締まった首元（y = 37..42）
+      if (y >= 37 && y <= 42 && x >= 22.5 && x <= 28.5) {
+        return { shade: x > 26.5 ? 0.5 : 0.25 };
+      }
+      return null;
+    },
+    p2Opt()
+  );
+
+  // 2. 3/4斜め向き逆三角形・短胴細腰漆黒胴鎧（44x31, pivot: (22, 28)）
+  const p2Torso = PixelArt.buildPart(
+    44,
+    31,
+    (x, y, w) => {
+      const cx = x - w / 2;
+
+      // 引き締まった立ち襟（y = 2..5）
+      if (y >= 2 && y <= 5 && cx >= -4.8 && cx <= 5.8) {
+        if (cx >= 4.2 || cx <= -3.8 || y === 2) return { shade: 0.75 };
+        return { shade: 0.25 };
+      }
+
+      // 逆三角形胸郭(-13..+12) → キュッと絞った細腰(-5.5..+5) → 帯（y = 5..29）
+      if (y >= 5 && y <= 29) {
+        const leftE =
+          y <= 14 ? -13.0 + (y - 5) * 0.4 : y <= 23 ? -9.4 + (y - 14) * 0.45 : -5.35 - (y - 23) * 0.35;
+        const rightE =
+          y <= 14 ? 12.0 - (y - 5) * 0.35 : y <= 23 ? 8.85 - (y - 14) * 0.42 : 5.07 + (y - 23) * 0.4;
+        if (cx >= leftE && cx <= rightE) {
+          // 胸甲（中央線を+x寄り cx=+2.8 に配置）
+          if (y <= 15) {
+            if (y === 15 || (Math.abs(cx - 2.8) <= 0.65 && y >= 7)) return { shade: 0.0 };
+            if (cx >= rightE - 1.2 || cx <= leftE + 1.1) return { shade: 0.75 };
+            if (y <= 12 && cx >= -7 && cx <= 8 && Math.abs(cx - 2.8) > 1.4) return { shade: 0.5 };
+            return { shade: 0.25 };
+          }
+          // 短く引き締まった細腰の腹甲
+          if (y <= 23) {
+            if (y === 19 || y === 23) return { shade: 0.0 };
+            if (y === 20 || cx >= rightE - 1.0) return { shade: 0.75 };
+            return { shade: cx > 0 ? 0.5 : 0.25 };
+          }
+          // 帯＆3/4位置の銀鉄帯留め
+          if (y >= 24 && y <= 29) {
+            const buckleD = Math.hypot(cx - 2.5, y - 26.5);
+            if (buckleD >= 1.5 && buckleD <= 2.9) return { type: 'GOLD', shade: 0.92 };
+            if (buckleD < 1.5) return { shade: 0.0 };
+            if (y === 24 || y === 28) return { shade: 0.75 };
+            return { shade: 0.25 };
+          }
+        }
+      }
+      return null;
+    },
+    p2Opt()
+  );
+
+  // 3. 3/4斜め視点の力強い腕組みオーバーレイ（34x16, pivot: (17, 8)）
+  const p2FoldedArms = PixelArt.buildPart(
+    34,
+    16,
+    (x, y) => {
+      const cx = x - 17;
+
+      // 胴幅内に収まる筋肉質な上腕の折り返し
+      for (const [bx1, by1, bx2, by2, rad] of [
+        [-11.2, 2.4, -11.0, 9.6, 3.5],
+        [9.6, 2.6, 11.0, 9.0, 3.2],
+      ]) {
+        const vx = bx2 - bx1;
+        const vy = by2 - by1;
+        const t = clamp(((cx - bx1) * vx + (y - by1) * vy) / (vx * vx + vy * vy), 0, 1);
+        const px = bx1 + vx * t;
+        const py = by1 + vy * t;
+        const d = Math.hypot(cx - px, y - py);
+        if (d <= rad) {
+          if (bx1 < 0 ? cx <= px - rad + 1.1 : cx >= px + rad - 1.1) return { shade: 0.75 };
+          return { shade: d <= 1.8 ? 0.5 : 0.25 };
+        }
+      }
+
+      // 奥側前腕（重厚な籠手）
+      {
+        const ax1 = 11.0;
+        const ay1 = 9.2;
+        const ax2 = -6.2;
+        const ay2 = 9.8;
+        const vx = ax2 - ax1;
+        const vy = ay2 - ay1;
+        const t = clamp(((cx - ax1) * vx + (y - ay1) * vy) / (vx * vx + vy * vy), 0, 1);
+        const px = ax1 + vx * t;
+        const py = ay1 + vy * t;
+        const rad = 3.2 - t * 0.45;
+        const d = Math.hypot(cx - px, y - py);
+        if (d <= rad) {
+          if (y <= py - rad + 1.0) return { shade: 0.75 };
+          if (t > 0.72 && t < 0.86) return { type: 'GOLD', shade: 0.85 };
+          return { shade: y < py + 0.6 ? 0.5 : 0.25 };
+        }
+      }
+
+      // 手前前腕（左肘→右二の腕前面、力強い籠手シルエット）
+      {
+        const ax1 = -11.0;
+        const ay1 = 9.8;
+        const ax2 = 9.4;
+        const ay2 = 5.6;
+        const vx = ax2 - ax1;
+        const vy = ay2 - ay1;
+        const t = clamp(((cx - ax1) * vx + (y - ay1) * vy) / (vx * vx + vy * vy), 0, 1);
+        const px = ax1 + vx * t;
+        const py = ay1 + vy * t;
+        const rad = 3.6 - t * 0.5;
+        const d = Math.hypot(cx - px, y - py);
+        if (d <= rad) {
+          if (y >= py + rad - 1.0) return { shade: 0.0 };
+          if (y <= py - rad + 1.15) return { shade: 1.0 };
+          if (t > 0.72 && t < 0.86) return { type: 'GOLD', shade: 0.92 };
+          return { shade: y < py ? 0.5 : 0.25 };
+        }
+      }
+      return null;
+    },
+    p2Opt()
+  );
+
+  // 4. 鋭く反り上がる洗練翼状肩当て（30x22, pivot: (22, 15)）
+  const p2Pauldron = PixelArt.buildPart(
+    30,
+    22,
+    (x, y) => {
+      const dx = x - 22;
+      const dy = y - 15;
+
+      if (dx >= -20 && dx <= 4) {
+        const t = clamp((-dx + 4) / 24, 0, 1);
+        const topEdge = -2.5 - Math.pow(t, 1.25) * 10.0;
+        const botEdge = 4.0 - Math.pow(t, 0.94) * 13.0;
+        if (dy >= topEdge && dy <= botEdge) {
+          if (dy <= topEdge + 1.1) return { shade: 1.0 };
+          if (dy >= botEdge - 1.0 && t < 0.85) return { shade: 0.0 };
+          if (Math.abs(dy - (topEdge + 3.4)) <= 0.7 && t < 0.8) return { shade: 0.75 };
+          return { shade: t < 0.55 ? 0.5 : 0.25 };
+        }
+      }
+      if (dx >= -14 && dx <= 3) {
+        const t = clamp((-dx + 3) / 17, 0, 1);
+        const top2 = 2.0 - t * 5.0;
+        const bot2 = 6.2 - t * 6.2;
+        if (dy >= top2 && dy <= bot2) {
+          if (dy >= bot2 - 0.9) return { shade: 0.75 };
+          return { shade: 0.25 };
+        }
+      }
+      return null;
+    },
+    p2Opt()
+  );
+
+  // 5. 3/4斜め武人構え（60px脚長バランスの多段草摺＆破れ黒袴＋具足）
+  const buildP2Legs = (pose: 'stand' | 'crouch' | 'leap' | 'kneel'): HTMLCanvasElement => {
+    const w = pose === 'crouch' ? 84 : pose === 'kneel' ? 80 : pose === 'leap' ? 80 : 82;
+    const h = pose === 'crouch' ? 56 : pose === 'kneel' ? 44 : pose === 'leap' ? 60 : 66;
+    return PixelArt.buildPart(
+      w,
+      h,
+      (x, y, pw) => {
+        const cx = x - pw / 2;
+
         if (pose === 'kneel') {
-          const headY = 20;
-          if (y >= headY - 3 && y <= headY + 3 && Math.abs(cx - 2) <= 2.8) {
-            if (y === headY && Math.abs(cx - 3.5) <= 1.1) return { type: 'GLOW', bright: true };
-            return { shade: 0.78 };
+          if (y >= 2 && y <= 30) {
+            const leftE = -9.0 - (y - 2) * 0.95;
+            const rightE = 8.5 + (y - 2) * 0.68;
+            const hemCut = 30 - Math.abs(Math.sin(cx * 0.52) * 3.8);
+            if (cx >= leftE && cx <= rightE && y <= hemCut) {
+              if (cx <= leftE + 7.5 || cx >= rightE - 6.0) {
+                if (y % 6 === 5) return { shade: 0.0 };
+                if (y % 6 === 0 || cx >= rightE - 1.2) return { shade: 0.75 };
+                return { shade: 0.5 };
+              }
+              return { shade: Math.sin(cx * 0.8) > 0.65 ? 0.5 : 0.25 };
+            }
           }
-          if (y > headY + 3 && y <= 38 && Math.abs(cx - 1) <= 5.8) {
-            return { shade: 0.68 - Math.abs(cx) / 12 };
+          if (y >= 20 && y <= 41) {
+            if (Math.abs(cx - 12) <= (y > 35 ? 5.4 : 3.8)) return { shade: cx > 13 ? 0.75 : 0.5 };
+            if (Math.abs(cx + 12) <= (y > 34 ? 5.2 : 3.8)) return { shade: cx < -13 ? 0.75 : 0.25 };
           }
-          if (y > 36 && y <= 48 && Math.abs(cx) <= 8.5) return { shade: 0.52 };
           return null;
         }
 
-        const lean = pose === 'crouch' ? (y < 26 ? 3.5 : 1.5) : pose === 'leap' ? (y < 22 ? 2.5 : -1) : 0;
-        const dropY = pose === 'crouch' ? 7 : pose === 'leap' ? 2 : 0;
-        const ly = y - dropY;
-        const lx = cx - lean;
+        const isCrouch = pose === 'crouch';
+        const isLeap = pose === 'leap';
+        const maxY = isCrouch ? 53 : isLeap ? 57 : 63;
+        const skirtBot = isCrouch ? 46 : isLeap ? 47 : 56;
 
-        if (ly >= 2 && ly <= 7) {
-          const hw = ly <= 3 ? 2.4 : ly <= 6 ? 2.9 : 2.1;
-          if (Math.abs(lx) <= hw) {
-            if (ly === 5 && lx >= 0.4 && lx <= 2.3) return { type: 'GLOW', bright: lx > 1.2 };
-            return { shade: 0.75 - Math.abs(lx) / 6 };
+        // 3/4踏み込み構えの黒具足・ブーツ
+        let onFoot = false;
+        let footShade = 0.25;
+        if (y >= 22 && y <= maxY) {
+          const lt = clamp((y - 22) / Math.max(1, maxY - 22), 0, 1);
+          const legBack = isCrouch ? -9.5 - lt * 15.0 : isLeap ? -9.0 - lt * 8.5 : -7.5 - lt * 12.0;
+          const legFront = isCrouch ? 7.0 + lt * 13.0 : isLeap ? 7.5 + Math.sin(lt * Math.PI) * 5.0 : 6.0 + lt * 11.0;
+          const lwB = y >= maxY - 4 ? 5.2 : 3.8;
+          const lwF = y >= maxY - 4 ? 5.6 : 4.0;
+          const inBack = cx >= legBack - lwB && cx <= legBack + lwB && (!isLeap || y <= maxY - 1);
+          const inFront =
+            cx >= legFront - lwF + (y >= maxY - 4 ? 1.0 : 0) &&
+            cx <= legFront + lwF + (y >= maxY - 4 ? 2.2 : 0) &&
+            (!isLeap || y <= maxY - 4);
+          if (inBack || inFront) {
+            onFoot = true;
+            const dFromCenter = Math.abs(cx - (inFront ? legFront : legBack));
+            if (y >= maxY - 3) {
+              footShade = inFront && cx > legFront + 2 ? 0.75 : dFromCenter < 2.2 ? 0.5 : 0.25;
+            } else {
+              footShade = inFront ? (cx > legFront + 1.5 ? 0.75 : 0.5) : cx < legBack - 1.5 ? 0.75 : 0.25;
+            }
           }
         }
-        if (ly >= 8 && ly <= 9 && Math.abs(lx) <= 1.7) return { shade: 0.58 };
-        if (ly >= 10 && ly <= 23) {
-          const torsoHW = ly <= 13 ? 5.8 : ly <= 18 ? 4.6 : 3.5;
-          if (Math.abs(lx) <= torsoHW) {
-            if (ly >= 21 && ly <= 23) return { type: 'GOLD', shade: 0.82 };
-            return { shade: 0.75 - Math.abs(lx) / 10 - (ly - 10) / 36 };
+
+        // 細腰からAラインに広がる多段草摺＆破れ黒袴
+        if (y >= 2 && y <= skirtBot) {
+          const st = (y - 2) / Math.max(1, skirtBot - 2);
+          const leftE = (isCrouch ? -9.5 : -7.5) - Math.pow(st, 0.94) * (isCrouch ? 28.0 : 25.5);
+          const rightE = (isCrouch ? 8.0 : 6.5) + Math.pow(st, 0.9) * (isCrouch ? 20.5 : 17.5);
+          const ragRip =
+            st > 0.72
+              ? Math.sin(cx * 0.65) * 3.0 +
+                Math.cos(cx * 1.35) * 2.4 +
+                (Math.abs(cx - 2.5) < 5.2 ? 7.2 : 0)
+              : 0;
+          const maxSkirtY = skirtBot - Math.max(0, ragRip);
+          if (cx >= leftE && cx <= rightE && y <= maxSkirtY) {
+            if ((cx <= leftE + 8.5 || cx >= rightE - 7.0) && st < 0.76) {
+              const plateY = y - 2;
+              if (plateY % 7 === 6) return { shade: 0.0 };
+              if (plateY % 7 === 0 || cx >= rightE - 1.2 || cx <= leftE + 1.2) return { shade: 0.75 };
+              return { shade: cx >= rightE - 4.2 || cx <= leftE + 4.8 ? 0.5 : 0.25 };
+            }
+            if (st >= 0.45 && st <= 0.74 && (Math.abs(cx - (leftE + 10.0)) <= 1.1 || Math.abs(cx - (rightE - 8.5)) <= 1.1)) {
+              return { shade: st > 0.66 ? 0.75 : 0.5 };
+            }
+            const pleat = Math.sin((cx - 2) * 0.78);
+            if (pleat < -0.58) return { shade: 0.0 };
+            if (pleat > 0.68) return { shade: 0.5 };
+            if (y >= maxSkirtY - 1.2) return { shade: 0.75 };
+            return { shade: 0.25 };
           }
         }
-        if (ly >= 24 && ly <= 47) {
-          const stride = pose === 'crouch' ? 3.8 : pose === 'leap' ? 2.2 : 2.5;
-          const legGap = ly > 28 ? (ly - 28) * 0.14 : 0;
-          const leftLeg = Math.abs(lx + (stride * 0.65 + legGap)) <= (ly > 40 ? 2.1 : 2.8);
-          const rightLeg = Math.abs(lx - (stride * 0.65 + legGap)) <= (ly > 40 ? 2.1 : 2.8);
-          if (ly <= 29 && Math.abs(lx) <= 4.5) return { shade: 0.65 };
-          if (leftLeg || rightLeg) {
-            if (ly >= 44) return { shade: 0.48 };
-            return { shade: 0.66 - (ly - 24) / 42 };
+
+        return onFoot ? { shade: footShade } : null;
+      },
+      p2Opt()
+    );
+  };
+
+  // 6. 剛健・重厚な武神上腕（筋肉＋肘環）＆籠手前腕（厚い甲冑プレート）＆大鉤爪・大拳
+  const p2UpperArm = PixelArt.buildPart(
+    22,
+    14,
+    (x, y, w, h) => {
+      if (x < 2 || x > w - 3) return null;
+      const t = (x - 2) / (w - 5);
+      const cy = Math.floor(h / 2);
+      // 根元(三角筋)〜中腹(上腕二頭筋)をしっかり太く造形し、肘関節で僅かに絞る
+      const rad = 3.0 + Math.sin(Math.pow(t, 0.85) * Math.PI) * 1.3 - (t > 0.78 ? (t - 0.78) * 2.4 : 0);
+      const dy = y - cy;
+      if (Math.abs(dy) <= rad) {
+        if (t >= 0.42 && t <= 0.52) return { shade: dy < 0 ? 0.75 : 0.0 }; // 腕帯の節
+        if (dy <= -rad + 1.15) return { shade: 0.75 };
+        if (dy >= rad - 1.0) return { shade: 0.0 };
+        return { shade: dy < 0.2 ? 0.5 : 0.25 };
+      }
+      return null;
+    },
+    p2Opt()
+  );
+
+  const p2ForeArm = PixelArt.buildPart(
+    22,
+    15,
+    (x, y, w, h) => {
+      const cy = Math.floor(h / 2);
+      // 肘を守る重厚な小鰭（ひじがね）突起
+      if (x >= 1 && x <= 5 && y <= cy && y >= cy - 4.6 + (x - 1) * 0.4) {
+        return { shade: y <= cy - 3.6 + (x - 1) * 0.4 ? 1.0 : 0.5 };
+      }
+      if (x < 2 || x > w - 3) return null;
+      const t = (x - 2) / (w - 5);
+      // 太く頼もしい籠手（肘側〜中腹が厚く、手首側へ武骨な袖口フレア）
+      const cuffFlare = t >= 0.72 && t <= 0.88 ? 0.65 : 0;
+      const rad = 3.55 - t * 1.1 + Math.sin(t * Math.PI) * 0.65 + cuffFlare;
+      const dy = y - cy;
+      if (Math.abs(dy) <= rad) {
+        if (t >= 0.8 && t <= 0.9) return { type: 'GOLD', shade: 0.92 }; // 武骨な手首銀輪
+        if (Math.abs(t - 0.46) < 0.05) return { shade: 0.0 }; // 籠手甲の段差
+        if (dy <= -rad + 1.15) return { shade: 1.0 };
+        if (dy >= rad - 1.0) return { shade: 0.0 };
+        return { shade: dy < 0.3 ? 0.5 : 0.25 };
+      }
+      return null;
+    },
+    p2Opt()
+  );
+
+  const p2ClawHand = PixelArt.buildPart(
+    13,
+    13,
+    (x, y) => {
+      const dx = x - 3;
+      const dy = y - 6;
+      if (dx >= -1 && dx <= 4.2 && Math.abs(dy) <= 2.9) {
+        return { shade: dy < -0.9 ? 0.75 : 0.25 };
+      }
+      for (const ang of [-0.54, -0.16, 0.2, 0.56]) {
+        const ux = Math.cos(ang);
+        const uy = Math.sin(ang);
+        const proj = (dx - 3.2) * ux + dy * uy;
+        const perp = Math.abs((dx - 3.2) * -uy + dy * ux);
+        if (proj >= 0 && proj <= 5.8 && perp <= Math.max(0.48, 0.9 - proj * 0.08)) {
+          return { shade: proj > 3.3 ? 1.0 : 0.5 };
+        }
+      }
+      return null;
+    },
+    p2Opt()
+  );
+
+  const p2FistHand = PixelArt.buildPart(
+    11,
+    11,
+    (x, y) => {
+      const dx = x - 5;
+      const dy = y - 5;
+      if (Math.hypot(dx, dy) <= 3.6) {
+        if (dy < -1.1) return { shade: 0.75 };
+        return { shade: dx > 0 ? 0.5 : 0.25 };
+      }
+      return null;
+    },
+    p2Opt()
+  );
+
+  // 7. 反りの美しい黒鋼＆白銀刃閃 日本刀（大太刀・太刀・脇差）
+  const buildP2KatanaSpr = (len: number, hiltLen: number, h: number): HTMLCanvasElement => {
+    const w = hiltLen + len + 8;
+    const pivotY = Math.floor(h * 0.42);
+    return PixelArt.buildPart(
+      w,
+      h,
+      (x, y) => {
+        const gripX = hiltLen + 2;
+        // 漆黒の柄（tsuka）＋柄頭
+        if (x >= 2 && x <= gripX) {
+          if (Math.abs(y - pivotY) <= (x <= 4 ? 1.9 : 1.35)) {
+            return { shade: x <= 4 ? 0.75 : x % 3 === 0 ? 0.5 : 0.25 };
+          }
+          return null;
+        }
+        // 鍔（tsuba）
+        if (x >= gripX + 1 && x <= gripX + 2 && Math.abs(y - pivotY) <= 3.5) {
+          return { type: 'GOLD', shade: 0.85 };
+        }
+        // +y側へ優美に反り、白銀エッジが月光を反射する日本刀身
+        const bx = x - (gripX + 2);
+        if (bx >= 0 && bx <= len) {
+          const t = bx / len;
+          const curveY = pivotY + Math.pow(t, 1.6) * (len * 0.13);
+          const width = t < 0.88 ? 1.85 : Math.max(0.75, 1.85 - ((t - 0.88) / 0.12) * 1.1);
+          const dy = y - curveY;
+          if (dy >= -width * 0.8 && dy <= width * 1.18) {
+            // 外側(+y)刃先を鋭い白銀の刃閃に
+            if (dy >= width * 0.3 || t > 0.86) {
+              return { type: 'GLOW', bright: t > 0.32 };
+            }
+            // 背側（黒鋼）
+            return { shade: dy < 0 ? 0.25 : 0.5 };
           }
         }
         return null;
       },
       {
-        shades: p2Shades,
-        altShades: p2Trim,
-        glowCol: p2EyeGlow,
-        brightCol: p2EyeBright,
-        outlineCol: [4, 2, 7],
-        noNoise: true,
+        ...p2Opt(),
+        glowCol: [195, 206, 228],
+        brightCol: [248, 252, 255],
       }
     );
+  };
 
-  const katana = PixelArt.buildPart(
-    8,
-    31,
-    (x, y, w) => {
-      const cx = x - w / 2;
-      if (y >= 2 && y <= 7 && Math.abs(cx) <= 1.1) return { type: 'GOLD', shade: 0.82 };
-      if (y === 8 && Math.abs(cx) <= 2.5) return { type: 'GOLD', shade: 0.96 };
-      if (y >= 9 && y <= 29) {
-        const curve = y > 16 ? (y - 16) * 0.08 : 0;
-        if (Math.abs(cx - curve) <= (y > 26 ? 0.75 : 1.15)) {
-          return cx - curve > 0.2 ? { type: 'GLOW', bright: y > 22 } : { shade: 0.8 };
-        }
+  // 8. 1pxドット幾何白銀円環光背（118x118）＆ 背後の淡い月光霧オーラ（136x156）
+  const p2Halo = PixelArt.buildPart(
+    118,
+    118,
+    (x, y, w, h) => {
+      const dx = x - w / 2;
+      const dy = y - h / 2;
+      const r = Math.hypot(dx, dy);
+      if (Math.abs(r - 48) <= 0.68) return { type: 'GLOW', bright: true, alpha: 165 };
+      if (Math.abs(r - 40) <= 0.55 && Math.abs(dy) < 20) return { type: 'GLOW', bright: false, alpha: 92 };
+      if ((Math.abs(dx) <= 0.55 || Math.abs(dy) <= 0.55) && r >= 42 && r <= 56) {
+        return { type: 'GLOW', bright: false, alpha: 112 };
       }
       return null;
     },
     {
-      shades: p2Shades,
-      altShades: p2Trim,
-      glowCol: [195, 130, 255],
-      brightCol: [255, 240, 255],
-      outlineCol: [4, 2, 7],
+      glowCol: [148, 160, 196],
+      brightCol: [224, 232, 252],
+      noOutline: true,
       noNoise: true,
+      noDither: true,
     }
   );
 
-  const p2ArmOpt = {
-    shades: p2Shades,
-    altShades: p2Trim,
-    glowCol: [208, 92, 255],
-    brightCol: [255, 224, 255],
-    outlineCol: [4, 2, 7],
-    noNoise: true,
+  const p2AuraMist = PixelArt.buildPart(
+    136,
+    156,
+    (x, y, w, h) => {
+      const dx = (x - w / 2) / 58;
+      const dy = (y - h * 0.52) / 70;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 1.0) return null;
+      const falloff = Math.pow(1 - dist, 1.45);
+      const bayer = PixelArt.BAYER4[y & 3][x & 3] / 16;
+      if (falloff * 1.15 < bayer) return null;
+      return {
+        type: 'GLOW',
+        bright: dist < 0.45,
+        alpha: Math.round(falloff * 52),
+      };
+    },
+    {
+      glowCol: [146, 152, 198],
+      brightCol: [204, 212, 244],
+      noOutline: true,
+      noNoise: true,
+      noDither: true,
+    }
+  );
+
+  // 9. 残像用・単一ドローコール用プリベイク漆黒紫影シルエット（110x128, 短胴長脚3/4小頭身）
+  const buildP2Afterimage = (pose: 'stand' | 'crouch' | 'leap'): HTMLCanvasElement => {
+    const w = 110;
+    const h = 128;
+    return PixelArt.buildPart(
+      w,
+      h,
+      (x, y, pw) => {
+        const cx = x - pw / 2;
+        const crouchOff = pose === 'crouch' ? 11 : pose === 'leap' ? 6 : 0;
+        const py = y - 8 - crouchOff;
+
+        // 細身の3/4大角シルエット
+        if (py >= 0 && py <= 18) {
+          const t = (18 - py) / 18;
+          const rX = -2 - (t < 0.5 ? (t / 0.5) * 11 : 11 - ((t - 0.5) / 0.5) * 5);
+          const fX = 4 + (t < 0.5 ? (t / 0.5) * 8 : 8 - ((t - 0.5) / 0.5) * 4);
+          if (Math.abs(cx - rX) <= 1.5 || Math.abs(cx - fX) <= 1.4) return { shade: 0.75, alpha: 195 };
+        }
+        // コンパクト兜＆広い肩シルエット
+        if (py >= 16 && py <= 39) {
+          if (py < 28 && cx >= -7 && cx <= 6) return { shade: 0.65, alpha: 205 };
+          if (py >= 28 && cx >= -24 && cx <= 18 - (py - 28) * 0.7) return { shade: 0.65, alpha: 205 };
+        }
+        // 短い細腰胴
+        if (py > 39 && py <= 54) {
+          const t = (py - 39) / 15;
+          if (cx >= -12 + t * 6 && cx <= 11 - t * 5.5) return { shade: 0.52, alpha: 195 };
+        }
+        // 長く広がる袴シルエット
+        if (py > 54 && py <= 114 - crouchOff) {
+          const t = (py - 54) / Math.max(1, 60 - crouchOff);
+          if (cx >= -8 - t * 25 && cx <= 7 + t * 17 && (t < 0.85 || Math.abs(cx - 2) > 4)) {
+            return { shade: 0.38, alpha: 175 };
+          }
+        }
+        return null;
+      },
+      {
+        shades: [
+          [26, 20, 42],
+          [46, 36, 74],
+          [72, 56, 114],
+          [124, 102, 180],
+        ],
+        noOutline: true,
+        noNoise: true,
+        noDither: true,
+      }
+    );
   };
 
-  const katanaArm = PixelArt.buildPart(
-    7,
-    13,
-    (x, y, w) => {
-      const cx = x - w / 2;
-      if (y >= 2 && y <= 11 && Math.abs(cx) <= 1.6) {
-        if (y >= 9) return { type: 'GOLD', shade: 0.84 };
-        return { shade: 0.78 - Math.abs(cx) / 4 };
-      }
-      return null;
-    },
-    p2ArmOpt
-  );
-
-  const foldedArms = PixelArt.buildPart(
-    14,
-    8,
-    (x, y, w) => {
-      const cx = x - w / 2;
-      if (y >= 2 && y <= 5 && Math.abs(cx) <= 5.2) {
-        if (y === 2 || y === 5) return { type: 'GOLD', shade: 0.78 };
-        return { shade: 0.72 - Math.abs(cx) / 14 };
-      }
-      return null;
-    },
-    p2ArmOpt
-  );
-
-  const openedArms = PixelArt.buildPart(
-    30,
-    8,
-    (x, y, w) => {
-      const cx = x - w / 2;
-      if (y >= 2 && y <= 5 && Math.abs(cx) >= 3 && Math.abs(cx) <= 13) {
-        if (Math.abs(cx) >= 11) return { type: 'GLOW', bright: false };
-        return { shade: 0.76 - Math.abs(cx) / 28 };
-      }
-      return null;
-    },
-    p2ArmOpt
-  );
-
-  const restArms = PixelArt.buildPart(
-    18,
-    17,
-    (x, y, w) => {
-      const cx = x - w / 2;
-      if (y >= 2 && y <= 14 && (Math.abs(cx + 6) <= 1.6 || Math.abs(cx - 6) <= 1.6)) {
-        if (y >= 12) return { type: 'GOLD', shade: 0.78 };
-        return { shade: 0.72 };
-      }
-      return null;
-    },
-    p2ArmOpt
-  );
-
-  const punchWindArm = PixelArt.buildPart(
-    13,
-    9,
-    (x, y, w) => {
-      const cx = x - w / 2;
-      if (y >= 2 && y <= 6 && Math.abs(cx) <= 4.5) {
-        if (cx <= -2.5) return { type: 'GLOW', bright: true };
-        return { shade: 0.78 };
-      }
-      return null;
-    },
-    p2ArmOpt
-  );
-
-  const punchThrustArm = PixelArt.buildPart(
-    24,
-    9,
-    (x, y, w) => {
-      if (x >= 2 && x <= 21 && y >= 2 && y <= 6) {
-        if (x >= 16) return { type: 'GLOW', bright: true };
-        return { shade: 0.82 - (22 - x) / 45 };
-      }
-      return null;
-    },
-    p2ArmOpt
-  );
-
-  const grabArms = PixelArt.buildPart(
-    22,
-    12,
-    (x, y) => {
-      if (x >= 2 && x <= 19 && (Math.abs(y - 3) <= 1.4 || Math.abs(y - 8) <= 1.4)) {
-        if (x >= 16) return { type: 'GLOW', bright: true };
-        return { shade: 0.78 };
-      }
-      return null;
-    },
-    p2ArmOpt
-  );
-
-  const sealArm = PixelArt.buildPart(
-    11,
-    9,
-    (x, y) => {
-      if (x >= 2 && x <= 8 && y >= 2 && y <= 6) {
-        if (x >= 6) return { type: 'GLOW', bright: true };
-        return { shade: 0.78 };
-      }
-      return null;
-    },
-    p2ArmOpt
-  );
-
   p2Spr = {
-    stand: buildP2Pose('stand'),
-    crouch: buildP2Pose('crouch'),
-    leap: buildP2Pose('leap'),
-    kneel: buildP2Pose('kneel'),
-    katana,
-    katanaArm,
-    foldedArms,
-    openedArms,
-    restArms,
-    punchWindArm,
-    punchThrustArm,
-    grabArms,
-    sealArm,
+    head: p2Head,
+    torso: p2Torso,
+    foldedArms: p2FoldedArms,
+    legsStand: buildP2Legs('stand'),
+    legsCrouch: buildP2Legs('crouch'),
+    legsLeap: buildP2Legs('leap'),
+    legsKneel: buildP2Legs('kneel'),
+    pauldron: p2Pauldron,
+    upperArm: p2UpperArm,
+    foreArm: p2ForeArm,
+    clawHand: p2ClawHand,
+    fistHand: p2FistHand,
+    katanaGreat: buildP2KatanaSpr(48, 10, 22),
+    katanaLong: buildP2KatanaSpr(40, 8, 19),
+    katanaShort: buildP2KatanaSpr(30, 7, 15),
+    halo: p2Halo,
+    auraMist: p2AuraMist,
+    afterStand: buildP2Afterimage('stand'),
+    afterCrouch: buildP2Afterimage('crouch'),
+    afterLeap: buildP2Afterimage('leap'),
   };
 }
 
@@ -1008,6 +1415,9 @@ interface AfterimageGhost {
   facing: number;
   alpha: number;
   pose: 'stand' | 'crouch' | 'leap';
+  katanaPose?: 'IDLE' | 'SHEATHE' | 'SLASH_R' | 'SLASH_L' | 'OVERHEAD' | 'AIR' | 'PARRY';
+  foldOpened?: boolean;
+  lowerPose?: 'REST' | 'PUNCH_WIND' | 'PUNCH_THRUST' | 'GRAB' | 'SEAL';
 }
 
 interface P1Afterimage {
@@ -1113,11 +1523,20 @@ export const AshuraBoss: BossEntity & {
   p1Afterimages: P1Afterimage[];
   floorCracks: FloorCrack[];
   groundChunks: GroundChunk[];
-  // P2 姿勢・連携・トリガー制御
+  // P2 姿勢・連携・トリガー制御 + 6腕IKリグ＆羽衣マント
   p2Pose: 'stand' | 'crouch' | 'leap' | 'kneel';
   katanaPose: 'IDLE' | 'SHEATHE' | 'SLASH_R' | 'SLASH_L' | 'OVERHEAD' | 'AIR' | 'PARRY';
   foldOpened: boolean;
   lowerPose: 'REST' | 'PUNCH_WIND' | 'PUNCH_THRUST' | 'GRAB' | 'SEAL';
+  p2ArmHands: Array<{ x: number; y: number }>;
+  p2WeaponRots: number[];
+  p2WeaponVisible: boolean[];
+  p2ArmWeapons: Array<'great' | 'long' | 'wakizashi'>;
+  p2AuraFists: boolean[];
+  p2TorsoTilt: number;
+  p2HeadPitch: number;
+  p2HipY: number;
+  p2Ribbons: Array<Array<{ x: number; y: number }>>;
   p2ChainQueue: string[];
   zanreiDelayMode: boolean;
   windupTargetDur: number;
@@ -1140,6 +1559,7 @@ export const AshuraBoss: BossEntity & {
   clones: AshuraClone[];
   afterimages: AfterimageGhost[];
   getP1DamageMult(): number;
+  setupPhase2?(withTransition: boolean): void;
   chooseAttack(player: PlayerInterface): void;
   startPattern(pick: string, player: PlayerInterface): void;
   triggerKuzushi(player: PlayerInterface): void;
@@ -1148,6 +1568,24 @@ export const AshuraBoss: BossEntity & {
   updateSubEntities(dt: number, player: PlayerInterface): void;
   updatePoseAnimation(dt: number): void;
   updateScarf(dt: number): void;
+  updateP2Mantle(dt: number): void;
+  snapP2Rig(): void;
+  computeP2Rig(
+    pose: 'stand' | 'crouch' | 'leap' | 'kneel',
+    katanaPose: string,
+    foldOpened: boolean,
+    lowerPose: string,
+    breathVal: number
+  ): {
+    hipY: number;
+    torsoTilt: number;
+    headPitch: number;
+    hands: Array<{ x: number; y: number }>;
+    rots: number[];
+    visible: boolean[];
+    weapons: Array<'great' | 'long' | 'wakizashi'>;
+    auraFists: boolean[];
+  };
   upperToLocal(lx: number, ly: number): { lx: number; ly: number };
   spawnFloorImpact(impX: number, strength: number, glowCol?: string): void;
   drawArm(
@@ -1258,6 +1696,18 @@ export const AshuraBoss: BossEntity & {
   katanaPose: 'IDLE',
   foldOpened: false,
   lowerPose: 'REST',
+  p2ArmHands: Array.from({ length: 6 }, () => ({ x: 0, y: -40 })),
+  p2WeaponRots: [0.68, -2.2, 0.85, -2.4, 2.2, -0.72],
+  p2WeaponVisible: [true, false, false, false, false, false],
+  p2ArmWeapons: ['great', 'long', 'wakizashi', 'long', 'long', 'wakizashi'],
+  p2AuraFists: [false, false, false, false, false, false],
+  p2TorsoTilt: 0,
+  p2HeadPitch: 0,
+  p2HipY: -60,
+  p2Ribbons: [
+    Array.from({ length: 7 }, (_, i) => ({ x: -8 - i * 6.4, y: -46 + i * 3.0 })),
+    Array.from({ length: 7 }, (_, i) => ({ x: -10 - i * 6.0, y: -42 + i * 4.2 })),
+  ],
   p2ChainQueue: [],
   zanreiDelayMode: false,
   windupTargetDur: 24,
@@ -1299,6 +1749,46 @@ export const AshuraBoss: BossEntity & {
     this.state = 'IDLE';
     this.stateTimer = 0;
   },
+  // DEV_ONLY: Direct Phase 2 initialization helper for balance tuning
+  setupPhase2(withTransition: boolean) {
+    this.reset();
+    const gy = GY();
+    this.x = 680;
+    this.y = gy;
+    this.jumpY = 0;
+    this.facing = -1;
+    this.phase = 2;
+    this.hp = Math.round(this.maxHp * 0.52);
+    this.delayedHp = this.hp;
+    this.vx = 0;
+    this.vy = 0;
+    this.p2Pose = 'stand';
+    this.katanaPose = 'IDLE';
+    this.foldOpened = false;
+    this.lowerPose = 'REST';
+    this._posture = 0;
+    this._maxPosture = 280;
+    this._postureDelay = 240;
+    this.movieAlpha = 1;
+    this.haloAlpha = 1;
+    this.haloScale = 1;
+    this.snapP2Rig();
+
+    if (withTransition) {
+      this.state = 'PHASE_CHANGE';
+      this.stateTimer = 0;
+      Sound.bossRoar();
+      Sound.ultimate(true);
+      Effects.triggerHitStop(12, 8);
+      Effects.triggerFlash(0.65, '#dd55ff');
+      Effects.addShockwave(this.x, gy - 44, '#ff3388', 240, 4);
+      Effects.spawnParticles(this.x, gy - 44, '#aa44ff', 44, 6.2, 2.5);
+      Effects.spawnFloatingText(this.x, gy - 102, 'PHASE 2: 黒き武神・修羅凝縮！', '#ff66bb', 30);
+    } else {
+      this.state = 'IDLE';
+      this.stateTimer = 0;
+    }
+  },
   getFocusX() {
     return this.x;
   },
@@ -1309,7 +1799,7 @@ export const AshuraBoss: BossEntity & {
   },
   getFatalPos() {
     if (this.phase === 2) {
-      return { x: this.x, y: this.y - 24 };
+      return { x: this.x, y: this.y - (this.p2Pose === 'kneel' ? 42 : 62) };
     }
     const gy = GY();
     const hipY = gy - REST_HIP_H + (this.bodyDropY - this.jumpY);
@@ -1458,6 +1948,7 @@ export const AshuraBoss: BossEntity & {
     this.katanaPose = 'IDLE';
     this.foldOpened = false;
     this.lowerPose = 'REST';
+    this.snapP2Rig();
     this.p2ChainQueue = [];
     this.zanreiDelayMode = false;
     this.windupTargetDur = 24;
@@ -1779,7 +2270,7 @@ export const AshuraBoss: BossEntity & {
   },
 
   getWireTargets() {
-    if (this.phase === 2) return [{ x: this.x, y: this.y - 26, type: 'BOSS_HEAD' }];
+    if (this.phase === 2) return [{ x: this.x, y: this.y - 86, type: 'BOSS_HEAD' }];
     return [
       { x: this.x, y: GY() - this.jumpY - 165, type: 'BOSS_HEAD' },
       { x: this.x, y: GY() - this.jumpY - 105, type: 'BOSS_CORE' },
@@ -1788,14 +2279,14 @@ export const AshuraBoss: BossEntity & {
 
   getHitTargets(): HitTarget[] {
     if (this.phase === 2) {
-      const list: HitTarget[] = [{ id: 'SMALL', x: this.x, y: this.y - 24, r: 22, mult: 1.25, crit: true }];
+      const list: HitTarget[] = [{ id: 'SMALL', x: this.x, y: this.y - 52, r: 38, mult: 1.25, crit: true }];
       for (const cl of this.clones) {
         if (cl.hp > 0) {
           list.push({
             id: `CLONE_${cl.id}`,
             x: cl.x,
-            y: cl.y - 24,
-            r: 20,
+            y: cl.y - 40,
+            r: 28,
             mult: 1.5,
             crit: true,
             postureMult: 0.2,
@@ -1989,7 +2480,7 @@ export const AshuraBoss: BossEntity & {
       Effects.spawnParticles(hitX, hitY, '#d966ff', 10, 3.6, 2);
       Effects.spawnFloatingText(hitX, hitY - 8, cl.hp <= 0 ? '幻影消滅!' : `${dmg}`, '#e888ff', 18);
       if (cl.hp <= 0) {
-        Effects.addShockwave(cl.x, cl.y - 24, '#c044ff', 38, 2);
+        Effects.addShockwave(cl.x, cl.y - 42, '#c044ff', 38, 2);
       }
       return;
     }
@@ -2029,6 +2520,11 @@ export const AshuraBoss: BossEntity & {
       this.staggerSwords = [];
       this.unblockableStreak = 0;
       this.p2ChainQueue = [];
+      this.p2Pose = 'stand';
+      this.katanaPose = 'IDLE';
+      this.foldOpened = false;
+      this.lowerPose = 'REST';
+      this.snapP2Rig();
       this.waves = [];
       this.floatingSwords = [];
       this.thunders = [];
@@ -2065,7 +2561,7 @@ export const AshuraBoss: BossEntity & {
       Effects.triggerFlash(0.7, '#ffffff');
       Effects.triggerHitStop(14, 8);
       Sound.ultimate(true);
-      Effects.addShockwave(this.x, GY() - 28, '#ff66ff', 220, 4);
+      Effects.addShockwave(this.x, GY() - 44, '#ff66ff', 220, 4);
     }
   },
 
@@ -2082,7 +2578,7 @@ export const AshuraBoss: BossEntity & {
     else if (this.currentPattern === 'P2_SHINSOKU_FWD') gain = 38;
     else if (this.currentPattern === 'P2_ASHURA_ARMED') {
       gain = 14;
-      Effects.spawnFloatingText(this.x, this.y - 52, '小体幹 +14', '#c4b5fd', 16);
+      Effects.spawnFloatingText(this.x, this.y - 78, '小体幹 +14', '#c4b5fd', 16);
     }
     this.addPosture!(gain);
   },
@@ -2423,13 +2919,14 @@ export const AshuraBoss: BossEntity & {
       this.stateTimer = prevT + dt;
       const curT = this.stateTimer;
       this.y = Math.min(GY(), this.y + 1.5 * dt);
-      if (Math.random() < 0.72) Effects.spawnParticles(this.x + (Math.random() - 0.5) * 54, GY() - 28, '#dd55ff', 5, 3.4, 2);
+      const deadY = this.phase === 2 ? GY() - 44 : GY() - 28;
+      if (Math.random() < 0.72) Effects.spawnParticles(this.x + (Math.random() - 0.5) * 54, deadY, '#dd55ff', 5, 3.4, 2);
       if ((prevT < 40 && curT >= 40) || (prevT < 80 && curT >= 80) || (prevT < 118 && curT >= 118)) {
         const isFinal = curT >= 118;
         Sound.ultimate(isFinal);
         Effects.shakeMag = Math.max(Effects.shakeMag, isFinal ? 10 : 5);
-        Effects.addShockwave(this.x, GY() - 28, isFinal ? '#ffffff' : '#ff3388', isFinal ? 230 : 120, isFinal ? 4 : 2.5);
-        Effects.spawnParticles(this.x, GY() - 28, isFinal ? '#ffe0ff' : '#cc44ff', isFinal ? 42 : 18, 5.2, 2.4);
+        Effects.addShockwave(this.x, deadY, isFinal ? '#ffffff' : '#ff3388', isFinal ? 230 : 120, isFinal ? 4 : 2.5);
+        Effects.spawnParticles(this.x, deadY, isFinal ? '#ffe0ff' : '#cc44ff', isFinal ? 42 : 18, 5.2, 2.4);
         if (isFinal) {
           Effects.triggerFlash(0.48, '#ee88ff');
           Effects.triggerZoom(1.12, 18);
@@ -2476,7 +2973,7 @@ export const AshuraBoss: BossEntity & {
       const dashPassThrough = player.state === 'DASH' && inGrabHeight && crossedHorizontal;
       const wireRushIntoBody =
         player.state === 'WIRE' &&
-        Math.hypot(player.x - this.x, player.y - 12 - (this.y - 24)) < 50 &&
+        Math.hypot(player.x - this.x, player.y - 12 - (this.y - 34)) < 50 &&
         Math.abs(player.vx) + Math.abs(player.vy) > 4;
 
       if (
@@ -2541,8 +3038,18 @@ export const AshuraBoss: BossEntity & {
         if (Math.random() < 0.35 * dt) {
           Effects.spawnParticles(this.x - this.facing * 12 + (Math.random() - 0.5) * 38, GY() - 8, '#a855f7', 1, 1.4, 1.2, -0.02);
         }
-      } else if (Math.random() < 0.35) {
-        this.afterimages.push({ x: this.x, y: this.y, facing: this.facing, alpha: 0.45, pose: 'stand' });
+      } else {
+        const lastAi = this.afterimages[this.afterimages.length - 1];
+        if (!lastAi || Math.hypot(this.x - lastAi.x, this.y - lastAi.y) >= 14) {
+          this.afterimages.push({
+            x: this.x,
+            y: this.y,
+            facing: this.facing,
+            alpha: 0.42,
+            pose: 'stand',
+          });
+          if (this.afterimages.length > 5) this.afterimages.shift();
+        }
       }
       if (Math.abs(player.x - this.x) < (p2 ? 108 : 155) || t > 34) {
         this.chooseAttack(player);
@@ -2552,15 +3059,15 @@ export const AshuraBoss: BossEntity & {
       if (t < 64 && Math.random() < 0.85) {
         const ang = Math.random() * Math.PI * 2;
         const rad = 75 - (t / 64) * 58;
-        Effects.spawnParticles(this.x + Math.cos(ang) * rad, GY() - 32 + Math.sin(ang) * rad, '#dd55ff', 2, 2.4, 2, -0.02);
+        Effects.spawnParticles(this.x + Math.cos(ang) * rad, GY() - 48 + Math.sin(ang) * rad, '#dd55ff', 2, 2.4, 2, -0.02);
       }
       if (prevT < 62 && t >= 62) {
         Sound.eyeFlash();
         Sound.bossRoar();
         Effects.triggerZoom(1.15, 24);
         Effects.shakeMag = 8;
-        Effects.addShockwave(this.x, GY() - 28, '#ff3388', 210, 4);
-        Effects.spawnParticles(this.x, GY() - 28, '#ffffff', 30, 5.4, 2.4);
+        Effects.addShockwave(this.x, GY() - 44, '#ff3388', 210, 4);
+        Effects.spawnParticles(this.x, GY() - 44, '#ffffff', 30, 5.4, 2.4);
       }
       if (t > 128) {
         this.state = 'IDLE';
@@ -2670,7 +3177,8 @@ export const AshuraBoss: BossEntity & {
 
     this.updateSubEntities(dt, player);
     this.updatePoseAnimation(dt);
-    if (!p2) this.updateScarf(dt);
+    if (p2) this.updateP2Mantle(dt);
+    else this.updateScarf(dt);
   },
 
   onEnterAttack(pat, player) {
@@ -3087,7 +3595,17 @@ export const AshuraBoss: BossEntity & {
       this.x = Math.max(36, Math.min(WW() - 36, this.x + this.vx * dt));
       this.y += this.vy * dt;
       this.vy += 0.42 * dt;
-      this.afterimages.push({ x: this.x, y: this.y, facing: this.facing, alpha: 0.55, pose: 'leap' });
+      const lastAi = this.afterimages[this.afterimages.length - 1];
+      if (!lastAi || Math.hypot(this.x - lastAi.x, this.y - lastAi.y) >= 12) {
+        this.afterimages.push({
+          x: this.x,
+          y: this.y,
+          facing: this.facing,
+          alpha: 0.5,
+          pose: 'leap',
+        });
+        if (this.afterimages.length > 5) this.afterimages.shift();
+      }
       if (!this.hitPlayerThisAttack && Math.hypot(player.x - this.x, player.y - 10 - (this.y - 24)) < 38) {
         this.hitPlayerThisAttack = true;
         player.receiveAttack(30, this.facing, this.x, this.y - 20, true, this);
@@ -3176,9 +3694,20 @@ export const AshuraBoss: BossEntity & {
       const hitIdx = 7 - (this.comboLeft ?? 1);
       const isFinal = hitIdx === 6;
       this.currentTone = isFinal ? 'YELLOW' : 'RED';
+      this.foldOpened = true;
       this.katanaPose = hitIdx % 2 === 1 ? 'SLASH_R' : 'SLASH_L';
       this.p2Pose = 'crouch';
-      this.afterimages.push({ x: this.x, y: this.y, facing: this.facing, alpha: 0.6, pose: 'crouch' });
+      const lastAi = this.afterimages[this.afterimages.length - 1];
+      if (!lastAi || Math.hypot(this.x - lastAi.x, this.y - lastAi.y) >= 10) {
+        this.afterimages.push({
+          x: this.x,
+          y: this.y,
+          facing: this.facing,
+          alpha: 0.5,
+          pose: 'crouch',
+        });
+        if (this.afterimages.length > 5) this.afterimages.shift();
+      }
 
       if (t < 5) this.x = Math.max(36, Math.min(WW() - 36, this.x + this.facing * (isFinal ? 5.2 : 3.2) * dt));
       if (t >= 2 && t <= 7 && !this.hitPlayerThisAttack) {
@@ -3226,7 +3755,17 @@ export const AshuraBoss: BossEntity & {
       this.katanaPose = 'SLASH_R';
       this.x = Math.max(36, Math.min(WW() - 36, this.x + this.vx * dt));
       this.vx *= 0.92;
-      this.afterimages.push({ x: this.x, y: this.y, facing: this.facing, alpha: 0.78, pose: 'crouch' });
+      const lastAi = this.afterimages[this.afterimages.length - 1];
+      if (!lastAi || Math.hypot(this.x - lastAi.x, this.y - lastAi.y) >= 12) {
+        this.afterimages.push({
+          x: this.x,
+          y: this.y,
+          facing: this.facing,
+          alpha: 0.62,
+          pose: 'crouch',
+        });
+        if (this.afterimages.length > 5) this.afterimages.shift();
+      }
       if (!this.hitPlayerThisAttack && Math.hypot(player.x - this.x, player.y - 10 - (GY() - 24)) < 34) {
         this.hitPlayerThisAttack = true;
         player.receiveAttack(24, this.facing, this.x, GY() - 20, true, this);
@@ -3241,7 +3780,17 @@ export const AshuraBoss: BossEntity & {
       this.x = Math.max(36, Math.min(WW() - 36, this.x + this.vx * dt));
       this.y = Math.min(GY(), this.y + this.vy * dt);
       this.vy += 0.35 * dt;
-      this.afterimages.push({ x: this.x, y: this.y, facing: this.facing, alpha: 0.7, pose: 'leap' });
+      const lastAi = this.afterimages[this.afterimages.length - 1];
+      if (!lastAi || Math.hypot(this.x - lastAi.x, this.y - lastAi.y) >= 12) {
+        this.afterimages.push({
+          x: this.x,
+          y: this.y,
+          facing: this.facing,
+          alpha: 0.56,
+          pose: 'leap',
+        });
+        if (this.afterimages.length > 5) this.afterimages.shift();
+      }
       if (this.y >= GY() && t >= 12) {
         this.y = GY();
         this.vx = 0;
@@ -3589,7 +4138,6 @@ export const AshuraBoss: BossEntity & {
       for (let i = 1; i < nodes.length; i++) {
         const p = nodes[i - 1];
         const c = nodes[i];
-        // 天衣特有の「肩から大きくアーチ状に頭上へ膨らんで流れる」形状目標
         const archY = i <= 4 ? -12 + i * 2.5 : 8;
         c.x = lerp(c.x, p.x + dir * (11 - i * 0.6) + wind, 0.24 * dt);
         c.y = lerp(c.y, p.y + archY * 0.35 + flutter * (i * 0.22), 0.24 * dt);
@@ -3606,11 +4154,240 @@ export const AshuraBoss: BossEntity & {
     updateSide(this.scarfRight, shR.lx, shR.ly, 1);
   },
 
+  updateP2Mantle(dt) {
+    const hipY = this.p2HipY;
+    const tiltSin = Math.sin(this.p2TorsoTilt);
+    const tiltCos = Math.cos(this.p2TorsoTilt);
+    const relVx = clamp(-this.vx * this.facing * 0.9, -7.5, 7.5);
+    const phaseT = this.breathPhase ?? 0;
+    const isAttacking = this.state === 'ATTACK' || this.state === 'MOVE';
+
+    // 腕や胸・鉤爪手に完全に干渉しない位置（袴の横下部から後方下向き）へ2本の千切れ黒帯を流す
+    const configs = [
+      { ax: -8, ay: 14, dir: -1, yBias: 3.1, seg: 6.4, phaseOff: 0.0, reach: 6.2 },
+      { ax: -10, ay: 18, dir: -1, yBias: 4.3, seg: 6.2, phaseOff: 1.8, reach: 5.4 },
+    ];
+
+    for (let r = 0; r < configs.length; r++) {
+      const nodes = this.p2Ribbons[r];
+      if (!nodes || nodes.length === 0) continue;
+      const cfg = configs[r];
+      nodes[0].x = cfg.ax * tiltCos - cfg.ay * tiltSin;
+      nodes[0].y = hipY + cfg.ax * tiltSin + cfg.ay * tiltCos;
+
+      const spreadWind =
+        (isAttacking ? -7.0 : -cfg.reach) + Math.sin(phaseT * 1.4 + cfg.phaseOff) * 0.7;
+      for (let i = 1; i < nodes.length; i++) {
+        const prev = nodes[i - 1];
+        const cur = nodes[i];
+        const flutter = Math.sin(phaseT * 2.2 + i * 0.85 + cfg.phaseOff) * (1.1 + i * 0.28);
+        const targetDx = spreadWind + relVx * 0.85;
+        const targetDy = (i <= 2 ? cfg.yBias * 0.45 : cfg.yBias) + flutter * 0.4 + clamp(this.vy * 0.25, -2.5, 2.5);
+        cur.x = lerp(cur.x, prev.x + targetDx, 0.26 * dt);
+        cur.y = lerp(cur.y, prev.y + targetDy, 0.26 * dt);
+        const dx = cur.x - prev.x;
+        const dy = cur.y - prev.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > cfg.seg) {
+          cur.x = prev.x + (dx / dist) * cfg.seg;
+          cur.y = prev.y + (dy / dist) * cfg.seg;
+        }
+      }
+    }
+  },
+
+  computeP2Rig(pose, katanaPose, foldOpened, lowerPose, breathVal) {
+    const hipY =
+      pose === 'crouch'
+        ? -49
+        : pose === 'leap'
+          ? -54
+          : pose === 'kneel'
+            ? -38
+            : -60 + breathVal * 0.65;
+    let torsoTilt = pose === 'crouch' ? 0.16 : pose === 'leap' ? 0.14 : pose === 'kneel' ? 0.22 : 0.04;
+    let headPitch = pose === 'crouch' ? -0.04 : pose === 'kneel' ? 0.18 : 0.02;
+
+    // 3/4斜め向き(+xがプレイヤー方向)の六臂修羅構え（各腕の間に余白を確保して視認性を最大化）：
+    // ・上腕(0前, 3後): 肩より十分高く外側へ二刀を掲げ、光背と兜に余白を作る
+    // ・中腕(1, 4): 待機時はコンパクトな胸前腕組み、攻撃時のみ展開
+    // ・下腕(2前, 5後): 袴と十分離して外向きに垂下し、鉤爪手のシルエットを際立たせる
+    const hands: Array<{ x: number; y: number }> = [
+      { x: 29, y: hipY - 30 + breathVal * 0.45 },
+      { x: 5, y: hipY - 14 + breathVal * 0.3 },
+      { x: 25, y: hipY + 10 + breathVal * 0.35 },
+      { x: -30, y: hipY - 32 + breathVal * 0.45 },
+      { x: -6, y: hipY - 14 + breathVal * 0.3 },
+      { x: -26, y: hipY + 9 + breathVal * 0.35 },
+    ];
+    const rots = [-2.08, -2.1, 0.9, -1.06, 2.1, -0.9];
+    const visible = [true, false, false, true, false, false];
+    const weapons: Array<'great' | 'long' | 'wakizashi'> = ['great', 'long', 'wakizashi', 'great', 'long', 'wakizashi'];
+    const auraFists = [false, false, false, false, false, false];
+
+    if (pose === 'kneel') {
+      hands[0] = { x: 26, y: hipY - 13 };
+      hands[1] = { x: 5, y: hipY - 12 };
+      hands[2] = { x: 22, y: hipY + 10 };
+      hands[3] = { x: -28, y: hipY - 15 };
+      hands[4] = { x: -5, y: hipY - 12 };
+      hands[5] = { x: -24, y: hipY + 10 };
+      rots[0] = -1.78;
+      rots[3] = -1.36;
+      return { hipY, torsoTilt, headPitch, hands, rots, visible, weapons, auraFists };
+    }
+
+    if (foldOpened) {
+      hands[1] = { x: 30, y: hipY - 14 };
+      hands[4] = { x: -28, y: hipY - 15 };
+      rots[1] = -0.55;
+      rots[4] = -2.59;
+      visible[1] = true;
+      visible[4] = true;
+    }
+
+    if (katanaPose === 'SHEATHE') {
+      torsoTilt = 0.22;
+      headPitch = -0.06;
+      hands[0] = { x: -12, y: hipY - 4 };
+      rots[0] = 2.82;
+      hands[3] = { x: -33, y: hipY - 24 };
+      rots[3] = -2.35;
+    } else if (katanaPose === 'OVERHEAD') {
+      torsoTilt = -0.06;
+      headPitch = 0.04;
+      hands[0] = { x: 15, y: hipY - 46 };
+      rots[0] = -2.25;
+      hands[3] = { x: -15, y: hipY - 45 };
+      rots[3] = -0.9;
+      if (foldOpened) {
+        hands[1] = { x: 26, y: hipY - 28 };
+        rots[1] = -1.4;
+      }
+    } else if (katanaPose === 'SLASH_R') {
+      torsoTilt = 0.24;
+      headPitch = -0.07;
+      hands[0] = { x: 35, y: hipY - 8 };
+      rots[0] = 0.48;
+      hands[3] = { x: -33, y: hipY - 30 };
+      rots[3] = -2.42;
+      if (foldOpened) {
+        hands[1] = { x: 30, y: hipY - 18 };
+        rots[1] = -0.25;
+        hands[4] = { x: 26, y: hipY - 10 };
+        rots[4] = 0.35;
+      }
+    } else if (katanaPose === 'SLASH_L') {
+      torsoTilt = 0.16;
+      headPitch = -0.05;
+      hands[0] = { x: 33, y: hipY - 28 };
+      rots[0] = -0.52;
+      hands[3] = { x: 26, y: hipY - 10 };
+      rots[3] = 0.38;
+      if (foldOpened) {
+        hands[4] = { x: 28, y: hipY - 24 };
+        rots[4] = -0.68;
+      }
+    } else if (katanaPose === 'AIR') {
+      torsoTilt = 0.18;
+      hands[0] = { x: 32, y: hipY - 18 };
+      rots[0] = 0.35;
+      hands[3] = { x: -32, y: hipY - 33 };
+      rots[3] = -2.38;
+    } else if (katanaPose === 'PARRY') {
+      torsoTilt = 0.08;
+      hands[0] = { x: 24, y: hipY - 22 };
+      rots[0] = -1.35;
+      hands[3] = { x: -32, y: hipY - 28 };
+      rots[3] = -1.1;
+    }
+
+    if (lowerPose === 'PUNCH_WIND') {
+      torsoTilt = -0.06;
+      hands[2] = { x: -18, y: hipY - 8 };
+      hands[5] = { x: 16, y: hipY - 10 };
+      auraFists[2] = true;
+      hands[0] = { x: -22, y: hipY - 28 };
+      rots[0] = -2.45;
+    } else if (lowerPose === 'PUNCH_THRUST') {
+      torsoTilt = 0.24;
+      headPitch = -0.08;
+      hands[2] = { x: 38, y: hipY - 14 };
+      hands[5] = { x: -18, y: hipY - 2 };
+      auraFists[2] = true;
+      hands[0] = { x: -22, y: hipY - 30 };
+      rots[0] = -2.4;
+    } else if (lowerPose === 'GRAB') {
+      torsoTilt = 0.2;
+      hands[1] = { x: 30, y: hipY - 18 };
+      hands[4] = { x: 32, y: hipY - 20 };
+      hands[2] = { x: 28, y: hipY - 4 };
+      hands[5] = { x: 30, y: hipY - 6 };
+      visible[1] = false;
+      visible[4] = false;
+      auraFists[1] = true;
+      auraFists[2] = true;
+      auraFists[4] = true;
+      auraFists[5] = true;
+      hands[0] = { x: -32, y: hipY - 28 };
+      rots[0] = -2.35;
+    } else if (lowerPose === 'SEAL') {
+      torsoTilt = 0.04;
+      hands[2] = { x: 16, y: hipY - 14 };
+      hands[5] = { x: 18, y: hipY - 16 };
+      hands[1] = { x: -14, y: hipY - 16 };
+      hands[4] = { x: 16, y: hipY - 18 };
+      visible[1] = false;
+      visible[4] = false;
+      auraFists[2] = true;
+      auraFists[5] = true;
+    }
+
+    return { hipY, torsoTilt, headPitch, hands, rots, visible, weapons, auraFists };
+  },
+
+  snapP2Rig() {
+    const rig = this.computeP2Rig(this.p2Pose, this.katanaPose, this.foldOpened, this.lowerPose, 0);
+    this.p2HipY = rig.hipY;
+    this.p2TorsoTilt = rig.torsoTilt;
+    this.p2HeadPitch = rig.headPitch;
+    this.p2ArmHands = rig.hands.map((h) => ({ ...h }));
+    this.p2WeaponRots = [...rig.rots];
+    this.p2WeaponVisible = [...rig.visible];
+    this.p2ArmWeapons = [...rig.weapons];
+    this.p2AuraFists = [...rig.auraFists];
+    const hy = rig.hipY;
+    this.p2Ribbons = [
+      Array.from({ length: 7 }, (_, i) => ({ x: -8 - i * 6.4, y: hy + 14 + i * 3.0 })),
+      Array.from({ length: 7 }, (_, i) => ({ x: -10 - i * 6.0, y: hy + 18 + i * 4.2 })),
+    ];
+  },
+
   updatePoseAnimation(dt) {
+    const b = Math.sin(this.breathPhase ?? 0);
+    if (this.phase === 2) {
+      const rig = this.computeP2Rig(this.p2Pose, this.katanaPose, this.foldOpened, this.lowerPose, b);
+      const isFast = this.state === 'ATTACK' || this.state === 'MOVE';
+      const rate = Math.min(1, (isFast ? 0.56 : 0.34) * dt);
+      this.p2HipY = lerp(this.p2HipY, rig.hipY, rate);
+      this.p2TorsoTilt = lerp(this.p2TorsoTilt, rig.torsoTilt, rate);
+      this.p2HeadPitch = lerp(this.p2HeadPitch, rig.headPitch, rate);
+      for (let i = 0; i < 6; i++) {
+        this.p2ArmHands[i].x = lerp(this.p2ArmHands[i].x, rig.hands[i].x, rate);
+        this.p2ArmHands[i].y = lerp(this.p2ArmHands[i].y, rig.hands[i].y, rate);
+        let dr = rig.rots[i] - this.p2WeaponRots[i];
+        while (dr > Math.PI) dr -= Math.PI * 2;
+        while (dr < -Math.PI) dr += Math.PI * 2;
+        this.p2WeaponRots[i] += dr * rate;
+        this.p2WeaponVisible[i] = rig.visible[i];
+        this.p2ArmWeapons[i] = rig.weapons[i];
+        this.p2AuraFists[i] = rig.auraFists[i];
+      }
+      return;
+    }
     if (this.phase !== 1) return;
     const gy = GY();
     const pat = this.currentPattern;
-    const b = Math.sin(this.breathPhase ?? 0);
     const hipBase = gy - REST_HIP_H;
     const t = this.stateTimer ?? 0;
 
@@ -5212,11 +5989,14 @@ export const AshuraBoss: BossEntity & {
             ctx.rect(0, 0, WW(), gy);
             ctx.clip();
           }
-          if (sw.hitFlash > 0) ctx.filter = 'brightness(2.0)';
           if (isChipped) ctx.globalAlpha = 0.72;
           ctx.translate(Math.round(sw.x), Math.round(sw.y));
           ctx.rotate(sw.rot);
           ctx.drawImage(bSpr, -Math.floor(bSpr.width / 2), -17);
+          if (sw.hitFlash > 0) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+            ctx.fillRect(-3, -6, 6, 68);
+          }
           if (isChipped) {
             ctx.fillStyle = '#07040e';
             ctx.fillRect(-3, 18, 4, 3);
@@ -5255,24 +6035,35 @@ export const AshuraBoss: BossEntity & {
         }
       }
     } else {
-      // --------------------- P2 本体描画（八頭身・6腕の黒き武神） ---------------------
+      // --------------------- P2 本体描画（100%ドット絵統一・月光逆光漆黒武神） ---------------------
+      const s2 = p2Spr!;
       for (const cl of this.clones) {
-        this.drawP2Sovereign(ctx, cl.x, cl.y, cl.facing, 'stand', 'SLASH_R', false, 'REST', cl.hitFlash > 0, 0.72, '#a855f7');
-        const cw = 26;
+        const clPose = cl.state === 'IDLE' ? 'stand' : 'crouch';
+        const clKatana = cl.state === 'WINDUP' ? 'OVERHEAD' : cl.state === 'ATTACK' ? 'SLASH_R' : 'IDLE';
+        const clFold = cl.state !== 'IDLE';
+        this.drawP2Sovereign(ctx, cl.x, cl.y, cl.facing, clPose, clKatana, clFold, 'REST', cl.hitFlash > 0, 0.72, '#a855f7');
+        const cw = 32;
         ctx.fillStyle = '#120820';
-        ctx.fillRect(Math.round(cl.x - cw / 2), Math.round(cl.y - 54), cw, 3);
+        ctx.fillRect(Math.round(cl.x - cw / 2), Math.round(cl.y - 128), cw, 3);
         ctx.fillStyle = '#e879f9';
-        ctx.fillRect(Math.round(cl.x - cw / 2), Math.round(cl.y - 54), Math.round(cw * (cl.hp / cl.maxHp)), 3);
+        ctx.fillRect(Math.round(cl.x - cw / 2), Math.round(cl.y - 128), Math.round(cw * (cl.hp / cl.maxHp)), 3);
       }
 
+      // 残像：単一プリベイク漆黒影スプライトで1ドローコール描画
       for (const ai of this.afterimages) {
-        this.drawP2Sovereign(ctx, ai.x, ai.y, ai.facing, ai.pose, this.katanaPose, this.foldOpened, this.lowerPose, false, ai.alpha * 0.45, '#9333ea');
+        const gSpr = ai.pose === 'crouch' ? s2.afterCrouch : ai.pose === 'leap' ? s2.afterLeap : s2.afterStand;
+        ctx.save();
+        ctx.globalAlpha = ai.alpha * 0.36;
+        ctx.translate(Math.round(ai.x), Math.round(ai.y));
+        ctx.scale(ai.facing, 1);
+        ctx.drawImage(gSpr, -55, -124);
+        ctx.restore();
       }
 
       if (this.armedWaveTimer > 0) {
         ctx.save();
         ctx.globalAlpha = Math.min(1, this.armedWaveTimer / 8) * 0.92;
-        ctx.translate(bx - this.facing * 12, Math.round(this.y) - 48);
+        ctx.translate(bx - this.facing * 14, Math.round(this.y) - 82);
         ctx.scale(this.facing, 1);
         ctx.rotate(this.armedAngle);
         ctx.drawImage(sp.giantArm, -23, -16);
@@ -5294,8 +6085,8 @@ export const AshuraBoss: BossEntity & {
 
       if (gameState === 'BATTLE' && this.state === 'WINDUP') {
         const prog = Math.min(1, (this.stateTimer ?? 0) / Math.max(1, this.windupTargetDur));
-        const tx = this.x + this.facing * 16;
-        const ty = this.y - 34;
+        const tx = this.x + this.facing * 24;
+        const ty = this.y - 86;
         BossUtil.drawTelegraphRing(ctx, tx, ty, prog, this.currentTone);
         BossUtil.drawWindupCross(ctx, tx, ty, this.currentTone);
       }
@@ -5414,92 +6205,318 @@ export const AshuraBoss: BossEntity & {
     auraColor
   ) {
     const s2 = p2Spr!;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(Math.round(px), Math.round(py));
-    ctx.scale(facing, 1);
-    if (flash) ctx.filter = 'brightness(1.9)';
+    const isMain = !auraColor;
+    const rig = isMain
+      ? {
+          hipY: this.p2HipY,
+          torsoTilt: this.p2TorsoTilt,
+          headPitch: this.p2HeadPitch,
+          hands: this.p2ArmHands,
+          rots: this.p2WeaponRots,
+          visible: this.p2WeaponVisible,
+          weapons: this.p2ArmWeapons,
+          auraFists: this.p2AuraFists,
+        }
+      : this.computeP2Rig(pose, katanaPose, foldOpened, lowerPose, 0);
 
-    const baseSpr =
-      pose === 'crouch' ? s2.crouch : pose === 'leap' ? s2.leap : pose === 'kneel' ? s2.kneel : s2.stand;
-    const yDrop = pose === 'crouch' ? 6 : pose === 'kneel' ? 14 : 0;
-    const breathOff = pose === 'stand' ? Math.sin((this.breathPhase ?? 0) * 1.4) * 1 : 0;
-
-    if (!auraColor) {
-      ctx.fillStyle = 'rgba(147, 51, 234, 0.25)';
-      ctx.fillRect(-12, -3, 24, 3);
+    const useScratch = flash || !!auraColor;
+    const scratch = useScratch ? getP2Scratch() : null;
+    const rCtx = scratch ? scratch.ctx : ctx;
+    if (scratch) {
+      scratch.ctx.clearRect(0, 0, scratch.canvas.width, scratch.canvas.height);
     }
 
-    // 1. 奥側の日本刀腕（ドット腕パーツ＋日本刀）
-    ctx.save();
-    const kBackRot =
-      katanaPose === 'SHEATHE'
-        ? -2.1
-        : katanaPose === 'OVERHEAD'
-          ? -2.7
-          : katanaPose === 'SLASH_L'
-            ? 1.5
-            : katanaPose === 'SLASH_R'
-              ? -0.9
-              : katanaPose === 'PARRY'
-                ? 0.45
-                : 2.3;
-    ctx.translate(-3, Math.round(-36 + yDrop + breathOff));
-    ctx.drawImage(s2.katanaArm, -3, -1);
-    ctx.translate(1, 10);
-    ctx.rotate(kBackRot);
-    ctx.drawImage(s2.katana, -4, -24);
-    ctx.restore();
+    const hipY = rig.hipY;
+    const tiltSin = Math.sin(rig.torsoTilt);
+    const tiltCos = Math.cos(rig.torsoTilt);
+    const toTorso = (lx: number, ly: number) => ({
+      x: lx * tiltCos - ly * tiltSin,
+      y: hipY + lx * tiltSin + ly * tiltCos,
+    });
 
-    // 2. 下腕2本（すべて精密ドットパーツ）
-    ctx.save();
-    const dyL = Math.round(-29 + yDrop + breathOff);
-    if (lowerPose === 'REST') {
-      ctx.drawImage(s2.restArms, -9, dyL - 2);
-    } else if (lowerPose === 'PUNCH_WIND') {
-      ctx.drawImage(s2.punchWindArm, -10, dyL - 3);
-    } else if (lowerPose === 'PUNCH_THRUST') {
-      ctx.drawImage(s2.punchThrustArm, 2, dyL - 4);
-    } else if (lowerPose === 'GRAB') {
-      ctx.drawImage(s2.grabArms, 2, dyL - 5);
-    } else if (lowerPose === 'SEAL') {
-      ctx.drawImage(s2.sealArm, 1, dyL - 5);
+    const backShoulders = [toTorso(-11, -21), toTorso(-10, -15), toTorso(-8, -7)];
+    const frontShoulders = [toTorso(10, -20), toTorso(9, -14), toTorso(8, -6)];
+    const useFoldedChest = !foldOpened && lowerPose !== 'GRAB' && lowerPose !== 'SEAL';
+
+    const drawP2KatanaSpr = (
+      hx: number,
+      hy: number,
+      rot: number,
+      weaponType: 'great' | 'long' | 'wakizashi',
+      soriFlip: number
+    ) => {
+      const kSpr = weaponType === 'great' ? s2.katanaGreat : weaponType === 'long' ? s2.katanaLong : s2.katanaShort;
+      const gripX = weaponType === 'great' ? 12 : weaponType === 'long' ? 10 : 9;
+      const pivotY = Math.floor(kSpr.height * 0.42);
+      rCtx.save();
+      rCtx.translate(Math.round(hx), Math.round(hy));
+      rCtx.rotate(rot);
+      rCtx.scale(1, soriFlip);
+      rCtx.drawImage(kSpr, -gripX, -pivotY);
+      rCtx.restore();
+    };
+
+    const drawP2Arm = (
+      idx: number,
+      sx: number,
+      sy: number,
+      hx: number,
+      hy: number,
+      wRot: number,
+      showBlade: boolean,
+      weaponType: 'great' | 'long' | 'wakizashi',
+      hasFistGlow: boolean
+    ) => {
+      const isLeftSide = idx >= 3;
+      const minD = 9;
+      // 上げ腕(hy <= sy)は肘を下外側へ、下げ腕(hy > sy)は肘を外上方へ曲げて胴・袴との重なりを完全解消
+      const bendDir = hy <= sy + 2 ? (isLeftSide ? -1 : 1) : isLeftSide ? 1 : -1;
+      const { ex, ey } = solveArmIK(sx, sy, hx, hy, P2_ARM_L1, P2_ARM_L2, bendDir, minD);
+
+      const len1 = Math.hypot(ex - sx, ey - sy);
+      const ang1 = Math.atan2(ey - sy, ex - sx);
+      const len2 = Math.hypot(hx - ex, hy - ey);
+      const ang2 = Math.atan2(hy - ey, hx - ex);
+
+      // 肘頂点が必ず外側を向くよう符号を判定
+      const midX = (sx + hx) * 0.5;
+      const midY = (sy + hy) * 0.5;
+      const outDot1 = (ex - midX) * Math.sin(ang1) + (ey - midY) * -Math.cos(ang1);
+      const outDot2 = (ex - midX) * Math.sin(ang2) + (ey - midY) * -Math.cos(ang2);
+      const flip1 = outDot1 < 0 ? -1 : 1;
+      const flip2 = outDot2 < 0 ? -1 : 1;
+
+      // ドット統一：剛健で厚みのある上腕スプライト（長さだけ補間し太さは維持）
+      rCtx.save();
+      rCtx.translate(sx, sy);
+      rCtx.rotate(ang1);
+      rCtx.scale(Math.max(0.55, len1 / 16), flip1);
+      rCtx.drawImage(s2.upperArm, -3, -7);
+      rCtx.restore();
+
+      // ドット統一：重厚な籠手・肘当て付き前腕スプライト
+      rCtx.save();
+      rCtx.translate(ex, ey);
+      rCtx.rotate(ang2);
+      rCtx.scale(Math.max(0.55, len2 / 16), flip2);
+      rCtx.drawImage(s2.foreArm, -3, -7);
+      rCtx.restore();
+
+      if (showBlade) {
+        drawP2KatanaSpr(hx, hy, wRot, weaponType, isLeftSide ? -1 : 1);
+      }
+
+      if (hasFistGlow && isMain) {
+        const pulse = 0.65 + 0.35 * Math.sin((this.breathPhase ?? 0) * 4.5 + idx);
+        rCtx.save();
+        rCtx.globalAlpha *= pulse;
+        rCtx.fillStyle = '#ff1e38';
+        rCtx.fillRect(Math.round(hx) - 5, Math.round(hy) - 5, 10, 10);
+        rCtx.fillStyle = '#ffd6dc';
+        rCtx.fillRect(Math.round(hx) - 2, Math.round(hy) - 2, 4, 4);
+        rCtx.restore();
+      }
+
+      if (!showBlade) {
+        rCtx.save();
+        rCtx.translate(Math.round(hx), Math.round(hy));
+        rCtx.rotate(ang2);
+        rCtx.scale(1, flip2);
+        rCtx.drawImage(s2.clawHand, -3, -6);
+        rCtx.restore();
+      } else {
+        rCtx.drawImage(s2.fistHand, Math.round(hx) - 5, Math.round(hy) - 5);
+      }
+    };
+
+    // 細身のピクセルスナップ千切れ黒帯（腕や胸を隠さないすっきりした流線）
+    const drawPixelRibbon = (nodes: Array<{ x: number; y: number }>) => {
+      if (!nodes || nodes.length < 2) return;
+      const n = nodes.length;
+      for (let i = 0; i < n - 1; i++) {
+        const p0 = nodes[i];
+        const p1 = nodes[i + 1];
+        const segLen = Math.max(1, Math.ceil(Math.hypot(p1.x - p0.x, p1.y - p0.y)));
+        for (let s = 0; s <= segLen; s++) {
+          const st = s / segLen;
+          const gt = (i + st) / (n - 1);
+          const rx = Math.round(lerp(p0.x, p1.x, st));
+          const ry = Math.round(lerp(p0.y, p1.y, st));
+          const hw = gt < 0.55 ? 2 : 1;
+          rCtx.fillStyle = '#020205';
+          rCtx.fillRect(rx - hw - 1, ry - 1, hw * 2 + 2, 3);
+          rCtx.fillStyle = '#11101b';
+          rCtx.fillRect(rx - hw, ry, hw * 2, 1);
+          rCtx.fillStyle = '#52587a';
+          rCtx.fillRect(rx - hw, ry - 1, hw * 2, 1);
+        }
+      }
+      const tail = nodes[n - 1];
+      const prevT = nodes[n - 2];
+      const ang = Math.atan2(tail.y - prevT.y, tail.x - prevT.x);
+      for (const fork of [-0.26, 0.32]) {
+        const fa = ang + fork;
+        for (let k = 1; k <= 4; k++) {
+          const fx = Math.round(tail.x + Math.cos(fa) * k);
+          const fy = Math.round(tail.y + Math.sin(fa) * k);
+          rCtx.fillStyle = k > 2 ? '#52587a' : '#11101b';
+          rCtx.fillRect(fx, fy, 1, 1);
+        }
+      }
+    };
+
+    // 地面の漆黒シャドウ（本体のみ）
+    if (isMain) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(Math.round(px), Math.round(py));
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
+      ctx.fillRect(-30, -2, 60, 4);
+      ctx.restore();
     }
-    ctx.restore();
 
-    // 3. 八頭身メインシルエット
-    ctx.drawImage(baseSpr, -Math.floor(baseSpr.width / 2), -baseSpr.height);
-
-    // 4. 胸前の腕組み腕2本（ドットパーツ）
-    if (!foldOpened && pose !== 'kneel') {
-      ctx.drawImage(s2.foldedArms, -7, Math.round(-35 + yDrop + breathOff));
-    } else if (foldOpened) {
-      ctx.drawImage(s2.openedArms, -15, Math.round(-36 + yDrop + breathOff));
+    rCtx.save();
+    if (scratch) {
+      rCtx.translate(120, 160);
+    } else {
+      rCtx.globalAlpha = alpha;
+      rCtx.translate(Math.round(px), Math.round(py));
+      rCtx.scale(facing, 1);
     }
 
-    // 5. 手前側の日本刀腕（ドット腕パーツ＋日本刀）
-    ctx.save();
-    const kFrontRot =
-      katanaPose === 'SHEATHE'
-        ? -2.35
-        : katanaPose === 'OVERHEAD'
-          ? -2.9
-          : katanaPose === 'SLASH_R'
-            ? 1.65
-            : katanaPose === 'SLASH_L'
-              ? -0.75
-              : katanaPose === 'AIR'
-                ? 1.9
-                : katanaPose === 'PARRY'
-                  ? 0.25
-                  : 2.55;
-    ctx.translate(4, Math.round(-35 + yDrop + breathOff));
-    ctx.drawImage(s2.katanaArm, -3, -1);
-    ctx.translate(0, 10);
-    ctx.rotate(kFrontRot);
-    ctx.drawImage(s2.katana, -4, -24);
-    ctx.restore();
+    // 1. 背後の淡い月光霧オーラ
+    const auraCenter = toTorso(0, -14);
+    if (!flash && !auraColor) {
+      rCtx.drawImage(s2.auraMist, Math.round(auraCenter.x) - 68, Math.round(auraCenter.y) - 82);
+    }
 
-    ctx.restore();
+    // 2. ドット絵統一の極細白銀幾何円環光背（118x118）
+    rCtx.save();
+    rCtx.translate(Math.round(auraCenter.x), Math.round(auraCenter.y));
+    rCtx.rotate(this.haloAngle * 0.2);
+    if (auraColor) rCtx.globalAlpha *= 0.55;
+    rCtx.drawImage(s2.halo, -59, -59);
+    rCtx.restore();
+
+    // 3. 背後のたなびく千切れ黒帯（0, 1：腕に被らない位置）
+    if (isMain && this.p2Ribbons.length >= 2) {
+      drawPixelRibbon(this.p2Ribbons[0]);
+      drawPixelRibbon(this.p2Ribbons[1]);
+    }
+
+    // 4. 奥側(+x)の下腕(2)・上腕(0)
+    for (const [armIdx, s] of [
+      [2, frontShoulders[2]] as const,
+      [0, frontShoulders[0]] as const,
+    ]) {
+      drawP2Arm(
+        armIdx,
+        s.x,
+        s.y,
+        rig.hands[armIdx].x,
+        rig.hands[armIdx].y,
+        rig.rots[armIdx],
+        rig.visible[armIdx],
+        rig.weapons[armIdx],
+        rig.auraFists[armIdx]
+      );
+    }
+
+    // 5. 3/4踏み込み構えの多段草摺・破れ黒袴＋重装具足（60px脚長）
+    const legSpr =
+      pose === 'crouch' ? s2.legsCrouch : pose === 'leap' ? s2.legsLeap : pose === 'kneel' ? s2.legsKneel : s2.legsStand;
+    rCtx.drawImage(legSpr, -Math.floor(legSpr.width / 2), Math.round(hipY - 4));
+
+    // 6. 短く引き締まった3/4逆三角形胴鎧＋小頭身鬼兜＋胸前腕組み
+    rCtx.save();
+    rCtx.translate(0, Math.round(hipY));
+    rCtx.rotate(rig.torsoTilt);
+    rCtx.drawImage(s2.torso, -22, -28);
+
+    rCtx.save();
+    rCtx.translate(1, -24);
+    rCtx.rotate(rig.headPitch);
+    rCtx.drawImage(s2.head, -26, -39);
+
+    if (isMain && this.state === 'WINDUP') {
+      const eyeCol =
+        this.currentTone === 'RED' ? '#ff2244' : this.currentTone === 'PURPLE' ? '#d946ef' : '#ffe055';
+      rCtx.fillStyle = eyeCol;
+      rCtx.fillRect(-1, -9, 3, 2);
+      rCtx.fillRect(3, -9, 2, 2);
+      rCtx.fillStyle = '#ffffff';
+      rCtx.fillRect(1, -9, 1, 1);
+      rCtx.fillRect(4, -9, 1, 1);
+    }
+    rCtx.restore();
+
+    if (useFoldedChest) {
+      rCtx.drawImage(s2.foldedArms, -17, -24);
+    }
+    rCtx.restore();
+
+    // 7. 手前側(-x)の下腕(5)・上腕(3)＋（展開時のみ）中腕(1, 4)
+    const nearOrder: Array<readonly [number, { x: number; y: number }]> = useFoldedChest
+      ? [
+          [5, backShoulders[2]],
+          [3, backShoulders[0]],
+        ]
+      : [
+          [5, backShoulders[2]],
+          [3, backShoulders[0]],
+          [1, frontShoulders[1]],
+          [4, backShoulders[1]],
+        ];
+    for (const [armIdx, s] of nearOrder) {
+      drawP2Arm(
+        armIdx,
+        s.x,
+        s.y,
+        rig.hands[armIdx].x,
+        rig.hands[armIdx].y,
+        rig.rots[armIdx],
+        rig.visible[armIdx],
+        rig.weapons[armIdx],
+        rig.auraFists[armIdx]
+      );
+    }
+
+    // 8. すっきり洗練された3/4翼状大袖肩当て（上腕や胸腕組みを隠さないコンパクト配置）
+    rCtx.save();
+    rCtx.translate(Math.round(frontShoulders[0].x - 1), Math.round(frontShoulders[0].y));
+    rCtx.rotate(rig.torsoTilt);
+    rCtx.scale(-0.62, 0.78);
+    rCtx.drawImage(s2.pauldron, -22, -15);
+    rCtx.restore();
+
+    rCtx.save();
+    rCtx.translate(Math.round(backShoulders[0].x + 2), Math.round(backShoulders[0].y));
+    rCtx.rotate(rig.torsoTilt);
+    rCtx.scale(0.86, 0.86);
+    rCtx.drawImage(s2.pauldron, -22, -15);
+    rCtx.restore();
+
+    rCtx.restore();
+
+    // 単一スクラッチで白フラッシュ／幻影紫ティントを高速合成
+    if (scratch) {
+      scratch.ctx.save();
+      scratch.ctx.globalCompositeOperation = 'source-atop';
+      if (flash) {
+        scratch.ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        scratch.ctx.fillRect(0, 0, scratch.canvas.width, scratch.canvas.height);
+      } else if (auraColor) {
+        scratch.ctx.fillStyle = 'rgba(147, 51, 234, 0.45)';
+        scratch.ctx.fillRect(0, 0, scratch.canvas.width, scratch.canvas.height);
+      }
+      scratch.ctx.restore();
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(Math.round(px), Math.round(py));
+      ctx.scale(facing, 1);
+      ctx.drawImage(scratch.canvas, -120, -160);
+      ctx.restore();
+    }
   },
 };

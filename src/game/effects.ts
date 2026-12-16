@@ -127,6 +127,9 @@ export const Effects = {
         gravity,
       });
     }
+    if (this.particles.length > 220) {
+      this.particles.splice(0, this.particles.length - 220);
+    }
   },
 
   addSparkLine(x: number, y: number, angle: number, len: number, color = '#ffffff') {
@@ -362,11 +365,13 @@ export const Effects = {
       ctx.stroke();
       ctx.restore();
     }
-    for (const p of this.particles) {
+    if (this.particles.length > 0) {
       ctx.save();
-      ctx.globalAlpha = 1 - p.life / p.maxLife;
-      ctx.fillStyle = p.color;
-      ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+      for (const p of this.particles) {
+        ctx.globalAlpha = 1 - p.life / p.maxLife;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+      }
       ctx.restore();
     }
   },
