@@ -77,6 +77,7 @@ export interface PlayerInterface {
   slowTimer: number;
   state: string;
   stateTimer?: number;
+  parryWindow?: number;
   grounded?: boolean;
   guardBreakDuration?: number;
   invulnTimer: number;

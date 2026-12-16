@@ -22,6 +22,8 @@ interface SlashArc {
   isHeavy: boolean;
   life: number;
   maxLife: number;
+  style?: 'ARC' | 'CRESCENT';
+  thickness?: number;
 }
 
 interface Shockwave {
@@ -157,8 +159,73 @@ export const Effects = {
     this.shockwaves.push({ x, y, r: 4, maxR: maxRadius, color, lineWidth, alpha: 1 });
   },
 
-  addSlash(x: number, y: number, angle: number, radius: number, arcSpan: number, color: string, isHeavy = false) {
-    this.slashes.push({ x, y, angle, radius, arcSpan, color, isHeavy, life: 0, maxLife: isHeavy ? 14 : 9 });
+  addSlash(
+    x: number,
+    y: number,
+    angle: number,
+    radius: number,
+    arcSpan: number,
+    color: string,
+    isHeavy = false,
+    style: 'ARC' | 'CRESCENT' = 'ARC',
+    thickness?: number
+  ) {
+    this.slashes.push({
+      x,
+      y,
+      angle,
+      radius,
+      arcSpan,
+      color,
+      isHeavy,
+      life: 0,
+      maxLife: isHeavy ? (style === 'CRESCENT' ? 16 : 14) : 9,
+      style,
+      thickness,
+    });
+  },
+
+  drawCrescentArc(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    angle: number,
+    radius: number,
+    arcSpan: number,
+    thickness: number,
+    outlineCol: string,
+    bodyCol: string,
+    coreCol = '#ffffff'
+  ) {
+    const segs = 14;
+    const startA = angle - arcSpan / 2;
+    const drawBand = (thick: number, rShift: number, fill: string) => {
+      if (thick <= 0.4) return;
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const a = startA + t * arcSpan;
+        const env = Math.pow(Math.sin(t * Math.PI), 0.72);
+        const rOut = radius + rShift + thick * 0.48 * env;
+        const px = x + Math.cos(a) * rOut;
+        const py = y + Math.sin(a) * rOut;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      for (let i = segs; i >= 0; i--) {
+        const t = i / segs;
+        const a = startA + t * arcSpan;
+        const env = Math.pow(Math.sin(t * Math.PI), 0.72);
+        const rIn = Math.max(2, radius + rShift - thick * 0.52 * env);
+        ctx.lineTo(x + Math.cos(a) * rIn, y + Math.sin(a) * rIn);
+      }
+      ctx.closePath();
+      ctx.fill();
+    };
+    drawBand(thickness + 4, 0, outlineCol);
+    drawBand(thickness, 0, bodyCol);
+    drawBand(thickness * 0.38, thickness * 0.14, coreCol);
   },
 
   triggerHitStop(frames: number, shake = 2.5) {
@@ -248,16 +315,24 @@ export const Effects = {
     for (const s of this.slashes) {
       const p = s.life / s.maxLife;
       ctx.save();
-      ctx.translate(Math.round(s.x), Math.round(s.y));
-      ctx.globalAlpha = 1 - p;
-      ctx.strokeStyle = s.color;
-      ctx.lineWidth = Math.max(1, Math.round((s.isHeavy ? 7 : 3.5) * (1 - p * 0.5)));
-      ctx.beginPath();
-      ctx.arc(0, 0, Math.round(s.radius), s.angle - s.arcSpan / 2, s.angle + s.arcSpan / 2);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = s.isHeavy ? 2 : 1;
-      ctx.stroke();
+      if (s.style === 'CRESCENT') {
+        ctx.globalAlpha = Math.max(0, 1 - Math.pow(p, 1.35));
+        const baseThick = s.thickness ?? (s.isHeavy ? 14 : 8);
+        const curThick = Math.max(2, baseThick * (1 - p * 0.62));
+        const radGrow = s.radius + p * (s.isHeavy ? 8 : 4);
+        this.drawCrescentArc(ctx, Math.round(s.x), Math.round(s.y), s.angle, radGrow, s.arcSpan, curThick, '#160524', s.color, '#ffffff');
+      } else {
+        ctx.translate(Math.round(s.x), Math.round(s.y));
+        ctx.globalAlpha = 1 - p;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = Math.max(1, Math.round((s.isHeavy ? 7 : 3.5) * (1 - p * 0.5)));
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.round(s.radius), s.angle - s.arcSpan / 2, s.angle + s.arcSpan / 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = s.isHeavy ? 2 : 1;
+        ctx.stroke();
+      }
       ctx.restore();
     }
     for (const sl of this.sparkLines) {
