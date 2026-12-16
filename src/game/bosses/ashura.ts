@@ -907,7 +907,7 @@ interface WaveProj {
   life: number;
   tone: TelegraphTone;
   isCloneShot?: boolean;
-  isDarkFlame?: boolean;
+  isFlameAura?: boolean;
 }
 
 interface FloatingSword {
@@ -915,6 +915,7 @@ interface FloatingSword {
   y: number;
   vx: number;
   vy: number;
+  dmg?: number;
   delay: number;
   launched: boolean;
   reflected: boolean;
@@ -925,12 +926,14 @@ interface FloatingSword {
 
 interface ThunderPillar {
   x: number;
+  dmg?: number;
   timer: number;
   hitDone: boolean;
 }
 
 interface FloorSpear {
   x: number;
+  dmg?: number;
   timer: number;
   hitCd: number;
   idx?: number;
@@ -944,7 +947,7 @@ interface CrossLine {
   timer: number;
   hitDone: boolean;
   dmg?: number;
-  isDarkFlame?: boolean;
+  isFlameAura?: boolean;
 }
 
 interface FissureWave {
@@ -958,8 +961,28 @@ interface HeavenBlastZone {
   x: number;
   timer: number;
   dmg: number;
-  isDarkFlame?: boolean;
+  isFlameAura?: boolean;
   hitDone: boolean;
+}
+
+interface StaggerSword {
+  armIdx: number;
+  row: 0 | 1 | 2;
+  x: number;
+  y: number;
+  rot: number;
+  originX: number;
+  originY: number;
+  originRot: number;
+  startX: number;
+  startY: number;
+  startRot: number;
+  hp: number;
+  maxHp: number;
+  hitFlash: number;
+  equipped: boolean;
+  recallStart: number;
+  recallEnd: number;
 }
 
 interface AshuraClone {
@@ -1066,7 +1089,9 @@ export const AshuraBoss: BossEntity & {
   thunderCmdTimer: number;
   recentPatterns: string[];
   comboTotal: number;
-  darkFlameSwordAura: boolean;
+  flameSwordAura: boolean;
+  chippedSwords: boolean[];
+  staggerSwords: StaggerSword[];
   torsoTilt: number;
   headPitch: number;
   bodyDropY: number;
@@ -1110,6 +1135,7 @@ export const AshuraBoss: BossEntity & {
   roarRings: Array<{ r: number; maxR: number; hitDone: boolean }>;
   clones: AshuraClone[];
   afterimages: AfterimageGhost[];
+  getP1DamageMult(): number;
   chooseAttack(player: PlayerInterface): void;
   startPattern(pick: string, player: PlayerInterface): void;
   triggerKuzushi(player: PlayerInterface): void;
@@ -1201,7 +1227,9 @@ export const AshuraBoss: BossEntity & {
   thunderCmdTimer: 0,
   recentPatterns: [],
   comboTotal: 4,
-  darkFlameSwordAura: false,
+  flameSwordAura: false,
+  chippedSwords: [false, false, false, false, false, false],
+  staggerSwords: [],
   torsoTilt: 0,
   headPitch: 0,
   bodyDropY: 0,
@@ -1267,6 +1295,11 @@ export const AshuraBoss: BossEntity & {
   },
   getFocusX() {
     return this.x;
+  },
+  getP1DamageMult() {
+    if (this.phase !== 1) return 1;
+    const chippedCount = this.chippedSwords.filter(Boolean).length;
+    return Math.pow(0.95, chippedCount);
   },
   getFatalPos() {
     if (this.phase === 2) {
@@ -1385,7 +1418,9 @@ export const AshuraBoss: BossEntity & {
     this.thunderCmdTimer = 0;
     this.recentPatterns = [];
     this.comboTotal = 4;
-    this.darkFlameSwordAura = false;
+    this.flameSwordAura = false;
+    this.chippedSwords = [false, false, false, false, false, false];
+    this.staggerSwords = [];
     this.torsoTilt = 0;
     this.headPitch = 0;
     this.bodyDropY = 0;
@@ -1763,11 +1798,28 @@ export const AshuraBoss: BossEntity & {
       return list;
     }
     const offY = this.bodyDropY - this.jumpY;
-    return [
+    const targets: HitTarget[] = [
       { id: 'HEAD', x: this.x, y: GY() - 165 + offY, r: 26, mult: 1.45, crit: true },
       { id: 'CORE', x: this.x, y: GY() - 105 + offY, r: 28, mult: 1.35, crit: true },
       { id: 'BODY', x: this.x, y: GY() - 45 + offY, r: 36, mult: 0.78, crit: false },
     ];
+    if (this.state === 'STAGGER' && this.staggerSwords.length > 0) {
+      for (const sw of this.staggerSwords) {
+        if (!sw.equipped && !this.chippedSwords[sw.armIdx] && (this.stateTimer ?? 0) < sw.recallStart) {
+          targets.push({
+            id: `SWORD_${sw.armIdx}`,
+            x: sw.startX,
+            y: GY() - 18,
+            r: 22,
+            mult: 1.48,
+            crit: false,
+            postureMult: 0,
+            targetRef: sw,
+          });
+        }
+      }
+    }
+    return targets;
   },
 
   addPosture(amount) {
@@ -1779,12 +1831,48 @@ export const AshuraBoss: BossEntity & {
       this._posture = 0;
       this._fatalTaken = false;
       this.comboLeft = 0;
-      this.darkFlameSwordAura = false;
+      this.flameSwordAura = false;
       this.p2ChainQueue = [];
       this.armedWaveTimer = 0;
       this.state = 'STAGGER';
       this.stateTimer = 0;
       this.vx = -this.facing * (this.phase === 2 ? 2.4 : 1.1);
+      if (this.phase === 1) {
+        const gy = GY();
+        const drop = Math.round(this.bodyDropY - this.jumpY);
+        const rawOffsets = [-84, -132, -178, 84, 132, 178];
+        this.staggerSwords = rawOffsets.map((rawOff, armIdx) => {
+          const row = (armIdx % 3) as 0 | 1 | 2;
+          let targetX = this.x + rawOff;
+          if (targetX < 46) targetX = this.x + Math.abs(rawOff) + 44;
+          else if (targetX > WW() - 46) targetX = this.x - Math.abs(rawOff) - 44;
+          targetX = clamp(targetX, 44, WW() - 44);
+          const startY = row === 0 ? gy - 84 : row === 1 ? gy - 64 : gy - 46;
+          const sideSign = targetX < this.x ? -1 : 1;
+          const startRot = sideSign * (row === 0 ? 0.16 : row === 1 ? 0.24 : 0.19);
+          const ox = this.x - this.facing * this.armHands[armIdx].x;
+          const oy = this.armHands[armIdx].y + drop;
+          return {
+            armIdx,
+            row,
+            x: ox,
+            y: oy,
+            rot: this.weaponRots[armIdx],
+            originX: ox,
+            originY: oy,
+            originRot: this.weaponRots[armIdx],
+            startX: targetX,
+            startY,
+            startRot,
+            hp: 80,
+            maxHp: 80,
+            hitFlash: 0,
+            equipped: false,
+            recallStart: 106 + row * 4,
+            recallEnd: 124 + row * 4,
+          };
+        });
+      }
       Sound.bossSlam();
       Effects.triggerHitStop(10, 7);
       const fp = this.getFatalPos ? this.getFatalPos() : { x: this.x, y: this.y - (this.phase === 2 ? 26 : 100) };
@@ -1821,11 +1909,32 @@ export const AshuraBoss: BossEntity & {
   onFatalHit() {
     this._fatalTaken = true;
     this._posture = 0;
-    this.stateTimer = Math.max(this.stateTimer ?? 0, this.phase === 2 ? 78 : 96);
+    this.stateTimer = Math.max(this.stateTimer ?? 0, this.phase === 2 ? 78 : 104);
   },
 
   onHit(dmg, hitX, hitY, isCrit, label, targetRef, partId) {
     if (this.state === 'DEAD') return;
+
+    if (partId && partId.startsWith('SWORD_') && targetRef && typeof targetRef === 'object') {
+      const sw = targetRef as StaggerSword;
+      if (!this.chippedSwords[sw.armIdx]) {
+        sw.hp = Math.max(0, sw.hp - dmg);
+        sw.hitFlash = 6;
+        Sound.parry();
+        if (sw.hp <= 0) Sound.hit(true);
+        Effects.spawnParticles(sw.startX, GY() - 18, sw.hp <= 0 ? '#fbbf24' : '#e2e8f0', sw.hp <= 0 ? 18 : 8, 4.2, 2);
+        Effects.addSparkLine(sw.startX, GY() - 18, (Math.random() - 0.5) * 1.4, 24, '#ffffff');
+        if (sw.hp <= 0) {
+          this.chippedSwords[sw.armIdx] = true;
+          Effects.shakeMag = Math.max(Effects.shakeMag, 4.5);
+          Effects.addShockwave(sw.startX, GY() - 16, '#fbbf24', 44, 2.5);
+          Effects.spawnFloatingText(sw.startX, GY() - 36, '刃毀れ!! 攻撃-5%', '#fbbf24', 22);
+        } else {
+          Effects.spawnFloatingText(sw.startX, GY() - 28, `刀損傷 ${dmg}`, '#cbd5e1', 16);
+        }
+      }
+      return;
+    }
 
     if (partId && partId.startsWith('CLONE_') && targetRef && typeof targetRef === 'object') {
       const cl = targetRef as AshuraClone;
@@ -1870,7 +1979,8 @@ export const AshuraBoss: BossEntity & {
       this.vx = 0;
       this.vy = 0;
       this.comboLeft = 0;
-      this.darkFlameSwordAura = false;
+      this.flameSwordAura = false;
+      this.staggerSwords = [];
       this.unblockableStreak = 0;
       this.p2ChainQueue = [];
       this.waves = [];
@@ -1901,7 +2011,8 @@ export const AshuraBoss: BossEntity & {
     if (this.hp <= 0) {
       this.state = 'DEAD';
       this.stateTimer = 0;
-      this.darkFlameSwordAura = false;
+      this.flameSwordAura = false;
+      this.staggerSwords = [];
       this.clones = [];
       this.armedWaveTimer = 0;
       Effects.triggerSlowMo(50, 0.25);
@@ -2076,19 +2187,21 @@ export const AshuraBoss: BossEntity & {
       this.comboLeft = 1;
     }
 
-    this.darkFlameSwordAura =
+    this.flameSwordAura =
       this.phase === 1 && P1_SWORD_SKILLS.has(pick) && Math.random() < 0.22;
-    if (this.darkFlameSwordAura) {
+    if (this.flameSwordAura) {
       Sound.magicCast();
-      Effects.spawnParticles(this.x, GY() - 92, '#9f1239', 16, 4.0, 2.1, -0.04);
-      Effects.spawnParticles(this.x, GY() - 92, '#09030f', 12, 3.6, 2.3, -0.05);
+      Effects.spawnParticles(this.x, GY() - 92, '#f97316', 18, 4.2, 2.2, -0.05);
+      Effects.spawnParticles(this.x, GY() - 92, '#fde047', 12, 3.6, 1.9, -0.06);
     }
+
+    const chipMult = this.getP1DamageMult();
 
     const durMap: Record<string, number> = {
       P1_SIX_ARM_FLURRY: 24,
       P1_GROUND_WAVE: 26,
       P1_ANTI_AIR_SWEEP: 24,
-      P1_HEAVEN_SLAM: 44,
+      P1_HEAVEN_SLAM: 52,
       P1_DEMON_RUSH: 24,
       P1_BLADE_BARRAGE: 24,
       P1_ASHURA_THUNDER: 22,
@@ -2116,6 +2229,7 @@ export const AshuraBoss: BossEntity & {
       this.floatingSwords = [];
       const cmdArms = [0, 1, 4];
       const spawnAngs = [-1.08, -0.52, 0.04];
+      const fsDmg = Math.max(1, Math.round(30 * chipMult));
       for (let i = 0; i < 3; i++) {
         const ang = spawnAngs[i];
         this.floatingSwords.push({
@@ -2123,6 +2237,7 @@ export const AshuraBoss: BossEntity & {
           y: GY() - 160 + Math.sin(ang) * 56,
           vx: 0,
           vy: 0,
+          dmg: fsDmg,
           delay: 24 + i * 18,
           launched: false,
           reflected: false,
@@ -2135,24 +2250,26 @@ export const AshuraBoss: BossEntity & {
       this.swordCmdTimer = 0;
     } else if (pick === 'P1_ASHURA_THUNDER') {
       this.thunders = [];
+      const thDmg = Math.max(1, Math.round(30 * chipMult));
       const offsets = [0, -76, 76, -152, 152];
       offsets.forEach((off, idx) => {
         const tx = Math.max(40, Math.min(WW() - 40, player.x + off));
-        this.thunders.push({ x: tx, timer: -idx * 7, hitDone: false });
+        this.thunders.push({ x: tx, dmg: thDmg, timer: -idx * 7, hitDone: false });
       });
       this.thunderCmdTimer = 0;
     } else if (pick === 'P1_FLOOR_SPEARS') {
+      const spDmg = Math.max(1, Math.round(20 * chipMult));
       for (let i = -2; i <= 2; i++) {
         const sx = Math.max(48, Math.min(WW() - 48, player.x + i * 68));
-        this.floorSpears.push({ x: sx, timer: -Math.abs(i) * 4, hitCd: 0, idx: i });
+        this.floorSpears.push({ x: sx, dmg: spDmg, timer: -Math.abs(i) * 4, hitCd: 0, idx: i });
       }
     } else if (pick === 'P1_CROSS_SEAL') {
       const cx = Math.max(120, Math.min(WW() - 120, player.x));
-      const clDmg = this.darkFlameSwordAura ? 48 : 32;
+      const clDmg = Math.max(1, Math.round(32 * (this.flameSwordAura ? 1.5 : 1) * chipMult));
       this.crossLines = [
-        { x1: cx - 180, y1: GY() - 190, x2: cx + 180, y2: GY() + 10, timer: -2, hitDone: false, dmg: clDmg, isDarkFlame: this.darkFlameSwordAura },
-        { x1: cx + 180, y1: GY() - 190, x2: cx - 180, y2: GY() + 10, timer: -2, hitDone: false, dmg: clDmg, isDarkFlame: this.darkFlameSwordAura },
-        { x1: Math.max(20, cx - 220), y1: GY() - 32, x2: Math.min(WW() - 20, cx + 220), y2: GY() - 32, timer: -14, hitDone: false, dmg: clDmg, isDarkFlame: this.darkFlameSwordAura },
+        { x1: cx - 180, y1: GY() - 190, x2: cx + 180, y2: GY() + 10, timer: -2, hitDone: false, dmg: clDmg, isFlameAura: this.flameSwordAura },
+        { x1: cx + 180, y1: GY() - 190, x2: cx - 180, y2: GY() + 10, timer: -2, hitDone: false, dmg: clDmg, isFlameAura: this.flameSwordAura },
+        { x1: Math.max(20, cx - 220), y1: GY() - 32, x2: Math.min(WW() - 20, cx + 220), y2: GY() - 32, timer: -14, hitDone: false, dmg: clDmg, isFlameAura: this.flameSwordAura },
       ];
     } else if (pick === 'P1_ROAR_SHOCKWAVE') {
       this.roarRings = [];
@@ -2202,13 +2319,13 @@ export const AshuraBoss: BossEntity & {
     if (this.thunderCmdTimer > 0) this.thunderCmdTimer = Math.max(0, this.thunderCmdTimer - dt);
     if (
       this.phase === 1 &&
-      this.darkFlameSwordAura &&
+      this.flameSwordAura &&
       (this.state === 'WINDUP' || this.state === 'ATTACK') &&
-      Math.random() < 0.65 * dt
+      Math.random() < 0.72 * dt
     ) {
       const fx = this.x + (Math.random() - 0.5) * 140;
       const fy = GY() - 45 - Math.random() * 115;
-      Effects.spawnParticles(fx, fy, Math.random() < 0.55 ? '#07030c' : '#be123c', 1, 1.8, 1.5, -0.05);
+      Effects.spawnParticles(fx, fy, Math.random() < 0.55 ? '#f97316' : '#fde047', 1, 1.9, 1.6, -0.07);
     }
 
     for (let i = this.afterimages.length - 1; i >= 0; i--) {
@@ -2314,7 +2431,7 @@ export const AshuraBoss: BossEntity & {
 
     // ステートマシン
     if (this.state === 'IDLE') {
-      this.darkFlameSwordAura = false;
+      this.flameSwordAura = false;
       this.facing = player.x < this.x ? -1 : 1;
       this.y = lerp(this.y, GY(), 0.2);
       this.vx *= 0.8;
@@ -2369,12 +2486,52 @@ export const AshuraBoss: BossEntity & {
         this.stateTimer = 0;
       }
     } else if (this.state === 'STAGGER') {
+      const prevT = t - dt;
       this.x = Math.max(40, Math.min(WW() - 40, this.x + this.vx * dt));
       this.y = lerp(this.y, GY(), 0.25);
+      this.jumpY = lerp(this.jumpY, 0, 0.28);
       this.vx *= 0.85;
       this.p2Pose = 'kneel';
       this.foldOpened = true;
-      if (t > (p2 ? 88 : 108)) {
+      if (!p2 && this.staggerSwords.length > 0) {
+        for (const sw of this.staggerSwords) {
+          if (sw.hitFlash > 0) sw.hitFlash = Math.max(0, sw.hitFlash - dt);
+          if (t < 12) {
+            const fp = clamp(t / 12, 0, 1);
+            const fe = 1 - Math.pow(1 - fp, 2);
+            sw.x = lerp(sw.originX, sw.startX, fe);
+            sw.y = lerp(sw.originY, sw.startY, fe) - Math.sin(fp * Math.PI) * 32;
+            sw.rot = lerp(sw.originRot, sw.startRot, fe);
+          } else if (prevT < 12 && t >= 12) {
+            sw.x = sw.startX;
+            sw.y = sw.startY;
+            sw.rot = sw.startRot;
+            Effects.spawnParticles(sw.startX, GY() - 3, '#a855f7', 5, 2.6, 1.5, 0.05);
+          } else if (t < sw.recallStart) {
+            sw.x = sw.startX;
+            sw.y = sw.startY;
+            sw.rot = sw.startRot;
+          } else if (!sw.equipped) {
+            if (prevT < sw.recallStart && t >= sw.recallStart) {
+              Effects.spawnParticles(sw.startX, GY() - 4, '#c084fc', 8, 2.8, 1.6, 0.04);
+            }
+            const rp = clamp((t - sw.recallStart) / (sw.recallEnd - sw.recallStart), 0, 1);
+            const re = 1 - Math.pow(1 - rp, 2.2);
+            const hx = this.x - this.facing * this.armHands[sw.armIdx].x;
+            const hy = this.armHands[sw.armIdx].y + Math.round(this.bodyDropY);
+            sw.x = lerp(sw.startX, hx, re);
+            sw.y = lerp(sw.startY, hy, re) - Math.sin(rp * Math.PI) * 28;
+            sw.rot = lerp(sw.startRot, this.weaponRots[sw.armIdx], re);
+            if (t >= sw.recallEnd) {
+              sw.equipped = true;
+              Sound.swordSwing();
+              Effects.spawnParticles(hx, hy, '#e879f9', 6, 2.4, 1.5);
+            }
+          }
+        }
+      }
+      if (t > (p2 ? 88 : 138)) {
+        this.staggerSwords = [];
         this.state = 'IDLE';
         this.stateTimer = 0;
       }
@@ -2407,7 +2564,7 @@ export const AshuraBoss: BossEntity & {
     } else if (this.state === 'ATTACK') {
       this.updateAttack(dt, t, player);
     } else if (this.state === 'RECOVER') {
-      this.darkFlameSwordAura = false;
+      this.flameSwordAura = false;
       this.y = lerp(this.y, GY(), 0.22);
       this.vx *= 0.82;
       this.p2Pose = 'stand';
@@ -2439,7 +2596,7 @@ export const AshuraBoss: BossEntity & {
       Sound.dash();
       Sound.eyeFlash();
       this.vx = this.facing * 15.9;
-      Effects.addShockwave(this.x, GY() - 78, this.darkFlameSwordAura ? '#be123c' : '#c084fc', 76, 2.5);
+      Effects.addShockwave(this.x, GY() - 78, this.flameSwordAura ? '#f97316' : '#c084fc', 76, 2.5);
     } else if (pat === 'P1_GROUND_WAVE') {
       // 腕の振り下ろし完了 t=5 で地面抉り＋剣波生成を同期発火
       Sound.swordSwing();
@@ -2539,7 +2696,8 @@ export const AshuraBoss: BossEntity & {
   updateAttack(dt, t, player) {
     const pat = this.currentPattern;
 
-    const swordMult = this.darkFlameSwordAura ? 1.5 : 1;
+    const chipMult = this.getP1DamageMult();
+    const swordMult = (this.flameSwordAura ? 1.5 : 1) * chipMult;
 
     // ---------------------- PHASE 1 ATTACKS (11種) ----------------------
     if (pat === 'P1_SIX_ARM_FLURRY') {
@@ -2566,27 +2724,27 @@ export const AshuraBoss: BossEntity & {
         const sx = this.x + this.facing * 54;
         const baseA = this.facing > 0 ? 0 : Math.PI;
         if (beat === 0) {
-          Effects.addSlash(sx, GY() - 82, baseA + (this.facing > 0 ? 0.18 : -0.18), 80, 2.3, this.darkFlameSwordAura ? '#9f1239' : '#d946ef', true, 'CRESCENT', 15);
+          Effects.addSlash(sx, GY() - 82, baseA + (this.facing > 0 ? 0.18 : -0.18), 80, 2.3, this.flameSwordAura ? '#f97316' : '#d946ef', true, 'CRESCENT', 15);
         } else if (beat === 1) {
-          Effects.addSlash(sx, GY() - 94, baseA + (this.facing > 0 ? -0.26 : 0.26), 84, 2.35, this.darkFlameSwordAura ? '#be123c' : '#ff3388', true, 'CRESCENT', 15);
+          Effects.addSlash(sx, GY() - 94, baseA + (this.facing > 0 ? -0.26 : 0.26), 84, 2.35, this.flameSwordAura ? '#ef4444' : '#ff3388', true, 'CRESCENT', 15);
         } else if (beat === 2) {
-          Effects.addSlash(sx, GY() - 74, baseA + (this.facing > 0 ? -0.42 : 0.42), 78, 2.2, this.darkFlameSwordAura ? '#9f1239' : '#e879f9', true, 'CRESCENT', 14);
+          Effects.addSlash(sx, GY() - 74, baseA + (this.facing > 0 ? -0.42 : 0.42), 78, 2.2, this.flameSwordAura ? '#f97316' : '#e879f9', true, 'CRESCENT', 14);
         } else {
-          Effects.addSlash(sx + this.facing * 8, GY() - 86, baseA + 0.36, 92, 2.45, this.darkFlameSwordAura ? '#be123c' : '#ff3388', true, 'CRESCENT', 16);
-          Effects.addSlash(sx + this.facing * 8, GY() - 86, baseA - 0.36, 92, 2.45, this.darkFlameSwordAura ? '#581c87' : '#d946ef', true, 'CRESCENT', 16);
+          Effects.addSlash(sx + this.facing * 8, GY() - 86, baseA + 0.36, 92, 2.45, this.flameSwordAura ? '#ef4444' : '#ff3388', true, 'CRESCENT', 16);
+          Effects.addSlash(sx + this.facing * 8, GY() - 86, baseA - 0.36, 92, 2.45, this.flameSwordAura ? '#f97316' : '#d946ef', true, 'CRESCENT', 16);
         }
-        if (this.darkFlameSwordAura) {
-          Effects.addSlash(sx, GY() - 84, baseA, 88, 2.45, '#09030e', true, 'CRESCENT', 16);
+        if (this.flameSwordAura) {
+          Effects.addSlash(sx, GY() - 84, baseA, 88, 2.45, '#fde047', true, 'CRESCENT', 15);
         }
         for (let k = 0; k < 5; k++) {
           const spA = baseA + (Math.random() - 0.5) * 1.4;
-          Effects.addSparkLine(sx, GY() - 80, spA, 20 + Math.random() * 18, k % 2 === 0 ? '#ffffff' : this.darkFlameSwordAura ? '#fb7185' : '#ff66cc');
+          Effects.addSparkLine(sx, GY() - 80, spA, 20 + Math.random() * 18, k % 2 === 0 ? '#ffffff' : this.flameSwordAura ? '#fb923c' : '#ff66cc');
         }
       }
       if (t >= 3 && t <= 12 && !this.hitPlayerThisAttack) {
         if (Math.abs(player.x - (this.x + this.facing * 60)) < 85 && player.y > GY() - 105) {
           this.hitPlayerThisAttack = true;
-          player.receiveAttack(Math.round(24 * swordMult), this.facing, this.x + this.facing * 55, GY() - 25, true, this);
+          player.receiveAttack(Math.max(1, Math.round(24 * swordMult)), this.facing, this.x + this.facing * 55, GY() - 25, true, this);
         }
       }
       if (t >= 16) {
@@ -2608,10 +2766,10 @@ export const AshuraBoss: BossEntity & {
         Sound.bossSlam();
         Effects.shakeMag = Math.max(Effects.shakeMag, 5.5);
         const impX = this.x + this.facing * 54;
-        this.spawnFloorImpact(impX, 1, this.darkFlameSwordAura ? '#be123c' : '#e879f9');
-        Effects.addSlash(impX, GY() - 32, this.facing > 0 ? 0.28 : Math.PI - 0.28, 56, 1.65, this.darkFlameSwordAura ? '#be123c' : '#e879f9', true, 'CRESCENT', 14);
-        if (this.darkFlameSwordAura) {
-          Effects.addSlash(impX, GY() - 32, this.facing > 0 ? 0.28 : Math.PI - 0.28, 60, 1.85, '#09030e', true, 'CRESCENT', 15);
+        this.spawnFloorImpact(impX, 1, this.flameSwordAura ? '#f97316' : '#e879f9');
+        Effects.addSlash(impX, GY() - 32, this.facing > 0 ? 0.28 : Math.PI - 0.28, 56, 1.65, this.flameSwordAura ? '#f97316' : '#e879f9', true, 'CRESCENT', 14);
+        if (this.flameSwordAura) {
+          Effects.addSlash(impX, GY() - 32, this.facing > 0 ? 0.28 : Math.PI - 0.28, 60, 1.85, '#fde047', true, 'CRESCENT', 14);
         }
         const count = this.hp < this.maxHp * 0.78 ? 2 : 1;
         for (let i = 0; i < count; i++) {
@@ -2620,11 +2778,11 @@ export const AshuraBoss: BossEntity & {
             y: GY() - (i === 0 ? 18 : 42),
             vx: this.facing * (6.1 + i * 0.6),
             vy: 0,
-            dmg: Math.round(26 * swordMult),
+            dmg: Math.max(1, Math.round(26 * swordMult)),
             reflected: false,
             life: 140,
             tone: 'YELLOW',
-            isDarkFlame: this.darkFlameSwordAura,
+            isFlameAura: this.flameSwordAura,
           });
         }
       }
@@ -2638,23 +2796,23 @@ export const AshuraBoss: BossEntity & {
         const sx = this.x + this.facing * 42;
         const sy = GY() - 92;
         const upA = this.facing > 0 ? -0.68 : Math.PI + 0.68;
-        Effects.addSlash(sx, sy, upA, 92, 2.35, this.darkFlameSwordAura ? '#be123c' : '#e879f9', true, 'CRESCENT', 16);
-        if (this.darkFlameSwordAura) {
-          Effects.addSlash(sx, sy, upA, 96, 2.5, '#09030e', true, 'CRESCENT', 16);
+        Effects.addSlash(sx, sy, upA, 92, 2.35, this.flameSwordAura ? '#f97316' : '#e879f9', true, 'CRESCENT', 16);
+        if (this.flameSwordAura) {
+          Effects.addSlash(sx, sy, upA, 96, 2.5, '#fde047', true, 'CRESCENT', 15);
         }
         for (let k = 0; k < 6; k++) {
-          Effects.addSparkLine(sx, sy, upA + (Math.random() - 0.5) * 1.1, 22 + Math.random() * 18, k % 2 === 0 ? '#ffffff' : this.darkFlameSwordAura ? '#fb7185' : '#ffe066');
+          Effects.addSparkLine(sx, sy, upA + (Math.random() - 0.5) * 1.1, 22 + Math.random() * 18, k % 2 === 0 ? '#ffffff' : this.flameSwordAura ? '#fb923c' : '#ffe066');
         }
       }
       if (t - dt < 7 && t >= 7) {
         const upA = this.facing > 0 ? -0.82 : Math.PI + 0.82;
-        Effects.addSlash(this.x + this.facing * 46, GY() - 112, upA, 102, 1.95, this.darkFlameSwordAura ? '#9f1239' : '#ff3388', true, 'CRESCENT', 12);
+        Effects.addSlash(this.x + this.facing * 46, GY() - 112, upA, 102, 1.95, this.flameSwordAura ? '#ef4444' : '#ff3388', true, 'CRESCENT', 12);
       }
       if (t >= 3 && t <= 14 && !this.hitPlayerThisAttack) {
         const hitDist = Math.hypot(player.x - (this.x + this.facing * 50), player.y - (GY() - 110));
         if (hitDist < 95) {
           this.hitPlayerThisAttack = true;
-          player.receiveAttack(Math.round(28 * swordMult), this.facing, this.x + this.facing * 50, GY() - 110, true, this);
+          player.receiveAttack(Math.max(1, Math.round(28 * swordMult)), this.facing, this.x + this.facing * 50, GY() - 110, true, this);
         }
       }
       if (t >= 22) {
@@ -2662,27 +2820,39 @@ export const AshuraBoss: BossEntity & {
         this.stateTimer = 0;
       }
     } else if (pat === 'P1_HEAVEN_SLAM') {
-      if (t >= 4 && t <= 10 && !this.hitPlayerThisAttack) {
+      if (t < 4 && Math.random() < 0.9) {
+        this.p1Afterimages.push({
+          x: this.x,
+          facing: this.facing,
+          torsoTilt: this.torsoTilt,
+          bodyDropY: this.bodyDropY,
+          armHands: this.armHands.map((h) => ({ ...h })),
+          weaponRots: [...this.weaponRots],
+          bladeFlips: [...this.bladeFlips],
+          alpha: 0.65,
+        });
+      }
+      if (t >= 3 && t <= 8 && !this.hitPlayerThisAttack) {
         if (Math.abs(player.x - this.x) < 76 && player.y > GY() - 92) {
           this.hitPlayerThisAttack = true;
-          player.receiveAttack(Math.round(28 * swordMult), player.x < this.x ? -1 : 1, this.x, GY() - 28, true, this);
+          player.receiveAttack(Math.max(1, Math.round(28 * swordMult)), player.x < this.x ? -1 : 1, this.x, GY() - 28, true, this);
         }
       }
-      if (t - dt < 6 && t >= 6) {
+      if (t - dt < 4 && t >= 4) {
         Sound.bossSlam();
-        Effects.shakeMag = Math.max(Effects.shakeMag, 8.2);
-        this.spawnFloorImpact(this.x, 2, this.darkFlameSwordAura ? '#be123c' : '#d946ef');
-        Effects.addShockwave(this.x, GY(), this.darkFlameSwordAura ? '#be123c' : '#d946ef', 108, 3);
-        Effects.spawnParticles(this.x, GY() - 6, this.darkFlameSwordAura ? '#09030f' : '#e879f9', 16, 4.4, 2.1, 0.06);
+        Effects.shakeMag = Math.max(Effects.shakeMag, 8.6);
+        this.spawnFloorImpact(this.x, 2, this.flameSwordAura ? '#f97316' : '#d946ef');
+        Effects.addShockwave(this.x, GY(), this.flameSwordAura ? '#f97316' : '#d946ef', 112, 3.2);
+        Effects.spawnParticles(this.x, GY() - 6, this.flameSwordAura ? '#fde047' : '#e879f9', 18, 4.6, 2.2, 0.06);
         this.heavenBlasts.push({
           x: this.x,
           timer: 0,
-          dmg: Math.round(30 * swordMult),
-          isDarkFlame: this.darkFlameSwordAura,
+          dmg: Math.max(1, Math.round(30 * swordMult)),
+          isFlameAura: this.flameSwordAura,
           hitDone: false,
         });
       }
-      if (t >= 38) {
+      if (t >= 40) {
         this.state = 'RECOVER';
         this.stateTimer = 0;
       }
@@ -2703,7 +2873,7 @@ export const AshuraBoss: BossEntity & {
           });
         }
         if (Math.random() < 0.65) {
-          Effects.spawnParticles(this.x - this.facing * 26, GY() - 6, this.darkFlameSwordAura ? '#be123c' : '#c084fc', 1, 2.2, 1.5, -0.02);
+          Effects.spawnParticles(this.x - this.facing * 26, GY() - 6, this.flameSwordAura ? '#f97316' : '#c084fc', 1, 2.2, 1.5, -0.02);
         }
       } else {
         this.vx *= Math.pow(0.74, dt);
@@ -2712,18 +2882,18 @@ export const AshuraBoss: BossEntity & {
         Sound.swordSwing();
         const sx = this.x + this.facing * 48;
         const baseA = this.facing > 0 ? 0 : Math.PI;
-        Effects.addSlash(sx, GY() - 84, baseA + (this.facing > 0 ? 0.24 : -0.24), 86, 2.35, this.darkFlameSwordAura ? '#be123c' : t < 7 ? '#e879f9' : '#ff3388', true, 'CRESCENT', 15);
-        if (this.darkFlameSwordAura) {
-          Effects.addSlash(sx, GY() - 84, baseA + (this.facing > 0 ? 0.24 : -0.24), 90, 2.5, '#09030e', true, 'CRESCENT', 16);
+        Effects.addSlash(sx, GY() - 84, baseA + (this.facing > 0 ? 0.24 : -0.24), 86, 2.35, this.flameSwordAura ? '#f97316' : t < 7 ? '#e879f9' : '#ff3388', true, 'CRESCENT', 15);
+        if (this.flameSwordAura) {
+          Effects.addSlash(sx, GY() - 84, baseA + (this.facing > 0 ? 0.24 : -0.24), 90, 2.5, '#fde047', true, 'CRESCENT', 15);
         }
         for (let k = 0; k < 5; k++) {
-          Effects.addSparkLine(sx, GY() - 78, baseA + (Math.random() - 0.5) * 1.2, 22 + Math.random() * 16, k % 2 === 0 ? '#ffffff' : this.darkFlameSwordAura ? '#fb7185' : '#d946ef');
+          Effects.addSparkLine(sx, GY() - 78, baseA + (Math.random() - 0.5) * 1.2, 22 + Math.random() * 16, k % 2 === 0 ? '#ffffff' : this.flameSwordAura ? '#fb923c' : '#d946ef');
         }
       }
       if (t >= 3 && t <= 13 && !this.hitPlayerThisAttack) {
         if (Math.abs(player.x - (this.x + this.facing * 46)) < 78 && player.y > GY() - 96) {
           this.hitPlayerThisAttack = true;
-          player.receiveAttack(Math.round(26 * swordMult), this.facing, this.x + this.facing * 44, GY() - 25, true, this);
+          player.receiveAttack(Math.max(1, Math.round(26 * swordMult)), this.facing, this.x + this.facing * 44, GY() - 25, true, this);
         }
       }
       if (t >= 22) {
@@ -2761,7 +2931,7 @@ export const AshuraBoss: BossEntity & {
         }
         if (t >= 18 && !this.hitPlayerThisAttack && Math.abs(player.x - this.x) <= 95 && player.y > GY() - 60) {
           this.hitPlayerThisAttack = true;
-          player.receiveAttack(24, this.facing, this.x, GY() - 20, false, this);
+          player.receiveAttack(Math.max(1, Math.round(24 * chipMult)), this.facing, this.x, GY() - 20, false, this);
         }
       }
       if (t >= 26) {
@@ -2790,7 +2960,7 @@ export const AshuraBoss: BossEntity & {
         if (!rr.hitDone && (Math.abs(distToRoar - rr.r) < 20 || underBossCore)) {
           rr.hitDone = true;
           const kDir = Math.abs(player.x - this.x) < 4 ? this.facing : player.x < this.x ? -1 : 1;
-          player.receiveAttack(28, kDir, this.x, GY() - 40, false, this);
+          player.receiveAttack(Math.max(1, Math.round(10 * chipMult)), kDir, this.x, GY() - 40, false, this);
           if (player.state === 'HURT') {
             player.x = clamp(player.x + kDir * 12, 24, WW() - 24);
             player.vx = kDir * 12.5;
@@ -3112,7 +3282,7 @@ export const AshuraBoss: BossEntity & {
             Math.hypot(player.x - midX, player.y - 10 - midY) < hitRad ||
             Math.hypot(player.x - baseX, player.y - 10 - baseY) < hitRad;
           if (hitBlade) {
-            player.receiveAttack(30, fs.vx > 0 ? 1 : -1, tipX, tipY, true, this, () => {
+            player.receiveAttack(fs.dmg ?? 30, fs.vx > 0 ? 1 : -1, tipX, tipY, true, this, () => {
               fs.reflected = true;
               const angBack = Math.atan2(this.y - 105 - fs.y, this.x - fs.x);
               fs.vx = Math.cos(angBack) * 12.2;
@@ -3152,7 +3322,7 @@ export const AshuraBoss: BossEntity & {
       if (th.timer >= 24 && th.timer < 30) {
         if (!th.hitDone && Math.abs(player.x - th.x) < 18) {
           th.hitDone = true;
-          player.receiveAttack(30, player.x < th.x ? -1 : 1, th.x, player.y - 10, false, this);
+          player.receiveAttack(th.dmg ?? 30, player.x < th.x ? -1 : 1, th.x, player.y - 10, false, this);
         }
         if (th.timer - dt < 24) {
           Sound.bossSlam();
@@ -3191,14 +3361,14 @@ export const AshuraBoss: BossEntity & {
         Sound.bossSlam();
         Sound.ultimate(false);
         Effects.shakeMag = Math.max(Effects.shakeMag, 11.5);
-        Effects.addShockwave(hb.x, GY() - 10, hb.isDarkFlame ? '#be123c' : '#ff3388', 185, 4);
-        Effects.addShockwave(hb.x, GY() - 10, hb.isDarkFlame ? '#09030f' : '#d946ef', 145, 3);
-        this.spawnFloorImpact(hb.x - 105, 2, hb.isDarkFlame ? '#be123c' : '#ff3388');
-        this.spawnFloorImpact(hb.x + 105, 2, hb.isDarkFlame ? '#be123c' : '#ff3388');
+        Effects.addShockwave(hb.x, GY() - 10, hb.isFlameAura ? '#f97316' : '#ff3388', 185, 4);
+        Effects.addShockwave(hb.x, GY() - 10, hb.isFlameAura ? '#fde047' : '#d946ef', 145, 3);
+        this.spawnFloorImpact(hb.x - 105, 2, hb.isFlameAura ? '#f97316' : '#ff3388');
+        this.spawnFloorImpact(hb.x + 105, 2, hb.isFlameAura ? '#f97316' : '#ff3388');
         for (let k = -3; k <= 3; k++) {
           const px = clamp(hb.x + k * 48, 30, WW() - 30);
-          Effects.spawnParticles(px, GY() - 6, hb.isDarkFlame ? '#07030c' : '#e879f9', 7, 4.6, 2.2, -0.09);
-          Effects.addSparkLine(px, GY() - 8, -Math.PI * 0.5 + (Math.random() - 0.5) * 0.65, 28 + Math.random() * 18, hb.isDarkFlame ? '#fb7185' : '#ff3388');
+          Effects.spawnParticles(px, GY() - 6, hb.isFlameAura ? '#fb923c' : '#e879f9', 7, 4.6, 2.2, -0.09);
+          Effects.addSparkLine(px, GY() - 8, -Math.PI * 0.5 + (Math.random() - 0.5) * 0.65, 28 + Math.random() * 18, hb.isFlameAura ? '#fde047' : '#ff3388');
         }
       }
       if (hb.timer >= 20 && hb.timer <= 25 && !hb.hitDone) {
@@ -3221,7 +3391,7 @@ export const AshuraBoss: BossEntity & {
       if (sp.timer >= 26 && sp.timer <= 82 && sp.hitCd <= 0) {
         if (Math.abs(player.x - sp.x) < 15 && player.y >= GY() - 44) {
           sp.hitCd = 24;
-          player.receiveAttack(20, player.x < sp.x ? -1 : 1, sp.x, GY() - 16, false, this);
+          player.receiveAttack(sp.dmg ?? 20, player.x < sp.x ? -1 : 1, sp.x, GY() - 16, false, this);
         }
       }
       if (sp.timer >= 86) this.floorSpears.splice(i, 1);
@@ -3240,7 +3410,7 @@ export const AshuraBoss: BossEntity & {
           for (let k = -2; k <= 2; k++) {
             const px = mx + Math.cos(cutA) * k * 42;
             const py = my + Math.sin(cutA) * k * 42;
-            Effects.addSparkLine(px, py, cutA + (Math.random() - 0.5) * 0.6, 22 + Math.random() * 14, k === 0 ? '#ffffff' : cl.isDarkFlame ? '#be123c' : '#ff3388');
+            Effects.addSparkLine(px, py, cutA + (Math.random() - 0.5) * 0.6, 22 + Math.random() * 14, k === 0 ? '#ffffff' : cl.isFlameAura ? '#fb923c' : '#ff3388');
           }
         }
         const d = BossUtil.pointToSeg(player.x, player.y - 10, cl.x1, cl.y1, cl.x2, cl.y2);
@@ -3379,20 +3549,31 @@ export const AshuraBoss: BossEntity & {
       ];
       tgtRots = [2.98, 2.3, 0.82, -2.98, -2.3, -0.82];
     } else if (this.state === 'STAGGER') {
-      tgtDrop = 16;
-      tgtTilt = -0.18;
-      tgtPitch = 0.24;
-      tgtSX = 1.06;
-      tgtSY = 0.94;
-      tgtHands = [
-        { x: -74, y: hipBase - 14 },
-        { x: -84, y: hipBase + 10 },
-        { x: -64, y: hipBase + 20 },
-        { x: 74, y: hipBase - 14 },
-        { x: 84, y: hipBase + 10 },
-        { x: 64, y: hipBase + 20 },
-      ];
-      tgtRots = [2.35, 1.65, 0.95, -2.35, -1.65, -0.95];
+      const recovering = t >= 106;
+      snapScale = recovering ? 0.24 : 0.36;
+      tgtDrop = recovering ? 6 : 36;
+      tgtTilt = recovering ? -0.06 : -0.32;
+      tgtPitch = recovering ? 0.06 : 0.34;
+      tgtSX = recovering ? 1.0 : 1.08;
+      tgtSY = recovering ? 1.0 : 0.92;
+      tgtHands = recovering
+        ? [
+            { x: -76, y: hipBase - 24 },
+            { x: -92, y: hipBase - 56 },
+            { x: -72, y: hipBase - 2 },
+            { x: 76, y: hipBase - 24 },
+            { x: 92, y: hipBase - 56 },
+            { x: 72, y: hipBase - 2 },
+          ]
+        : [
+            { x: -64, y: hipBase + 12 },
+            { x: -76, y: hipBase + 22 },
+            { x: -56, y: hipBase + 28 },
+            { x: 64, y: hipBase + 12 },
+            { x: 76, y: hipBase + 22 },
+            { x: 56, y: hipBase + 28 },
+          ];
+      tgtRots = recovering ? [3.04, 2.36, 0.78, -3.04, -2.36, -0.78] : [2.35, 1.65, 0.95, -2.35, -1.65, -0.95];
     } else if (this.state === 'WINDUP') {
       if (pat === 'P1_SIX_ARM_FLURRY') {
         // 狂乱系溜め：6腕を左右非対称に後方へ巻き込む
@@ -3510,38 +3691,45 @@ export const AshuraBoss: BossEntity & {
           );
         }
       } else if (pat === 'P1_HEAVEN_SLAM') {
-        // 大上段溜め：思い切り高く掲げ、発射直前に6本すべての切先を真下の地面へ向ける
-        if (t < 30) {
-          tgtDrop = -22;
-          tgtTilt = 0.22;
-          tgtPitch = -0.22;
-          tgtSX = 0.94;
-          tgtSY = 1.07;
+        // 大上段溜め：ゆっくり大きく上へ溜めてから(t<34)、素早く剣先を真下へ向け(t>=34)狙いを定める
+        if (t < 34) {
+          snapScale = 0.16;
+          tgtDrop = -28;
+          tgtTilt = 0.24;
+          tgtPitch = -0.24;
+          tgtSX = 0.93;
+          tgtSY = 1.08;
           tgtHands = [
-            { x: -34, y: hipBase - 148 },
-            { x: -54, y: hipBase - 124 },
-            { x: -46, y: hipBase - 96 },
-            { x: 34, y: hipBase - 148 },
-            { x: 54, y: hipBase - 124 },
-            { x: 46, y: hipBase - 96 },
+            { x: -34, y: hipBase - 154 },
+            { x: -54, y: hipBase - 130 },
+            { x: -46, y: hipBase - 102 },
+            { x: 34, y: hipBase - 154 },
+            { x: 54, y: hipBase - 130 },
+            { x: 46, y: hipBase - 102 },
           ];
           tgtRots = [3.15, 2.95, 2.75, -3.15, -2.95, -2.75];
           tgtFlips = [false, false, false, true, true, true];
         } else {
-          snapScale = 0.44;
-          tgtDrop = -18;
-          tgtTilt = 0.08;
-          tgtPitch = 0.06;
+          snapScale = 0.58;
+          const jitter = Math.sin(t * 2.1) * 1.4;
+          tgtDrop = -26 + jitter;
+          tgtTilt = 0.06;
+          tgtPitch = 0.1;
+          tgtSX = 0.96;
+          tgtSY = 1.04;
           tgtHands = [
-            { x: -48, y: hipBase - 112 },
-            { x: -64, y: hipBase - 96 },
-            { x: -52, y: hipBase - 78 },
-            { x: 48, y: hipBase - 112 },
-            { x: 64, y: hipBase - 96 },
-            { x: 52, y: hipBase - 78 },
+            { x: -54, y: hipBase - 118 },
+            { x: -68, y: hipBase - 102 },
+            { x: -48, y: hipBase - 84 },
+            { x: 54, y: hipBase - 118 },
+            { x: 68, y: hipBase - 102 },
+            { x: 48, y: hipBase - 84 },
           ];
-          tgtRots = [0.08, 0.06, 0.04, -0.08, -0.06, -0.04];
+          tgtRots = [0.05, 0.03, 0.02, -0.05, -0.03, -0.02];
           tgtFlips = [false, false, false, true, true, true];
+          if (Math.random() < 0.6) {
+            Effects.addSparkLine(this.x + (Math.random() - 0.5) * 90, gy - 140, Math.PI * 0.5, 14, '#ff3388');
+          }
         }
       } else if (pat === 'P1_FLOOR_SPEARS') {
         // 地獄槍溜め：中段・下段4腕を水平脇構えへ引き絞る
@@ -3697,14 +3885,14 @@ export const AshuraBoss: BossEntity & {
         tgtRots = [2.65, 2.48, 2.25, 2.75, -2.36, -0.78];
         tgtFlips = [true, true, true, true, false, false];
       } else if (pat === 'P1_HEAVEN_SLAM') {
-        // 六刀地面突き刺し→周囲大爆破→引き抜き
+        // 素早く一気に地面へ突き刺す！(t<=28) → 引き抜き(t>28)
         if (t <= 28) {
-          snapScale = t <= 8 ? 0.54 : 0.28;
-          tgtDrop = t >= 5 ? 16 : 6;
-          tgtTilt = -0.14;
-          tgtPitch = 0.16;
-          tgtSX = t >= 6 && t < 13 ? 1.12 : 1.02;
-          tgtSY = t >= 6 && t < 13 ? 0.88 : 0.98;
+          snapScale = t <= 5 ? 0.88 : 0.34;
+          tgtDrop = t >= 3 ? 18 : 10;
+          tgtTilt = -0.18;
+          tgtPitch = 0.18;
+          tgtSX = t >= 4 && t < 11 ? 1.14 : 1.02;
+          tgtSY = t >= 4 && t < 11 ? 0.86 : 0.98;
           tgtHands = [
             { x: -58, y: hipBase + 6 },
             { x: -42, y: hipBase + 16 },
@@ -3716,7 +3904,7 @@ export const AshuraBoss: BossEntity & {
           tgtRots = [0, 0, 0, 0, 0, 0];
           tgtFlips = [false, false, false, true, true, true];
         } else {
-          snapScale = 0.34;
+          snapScale = 0.36;
           tgtDrop = 2;
           tgtTilt = 0.08;
           tgtPitch = -0.06;
@@ -3951,8 +4139,9 @@ export const AshuraBoss: BossEntity & {
       this.phase === 1 &&
       this.state === 'ATTACK' &&
       this.currentPattern === 'P1_HEAVEN_SLAM' &&
-      (this.stateTimer ?? 0) >= 4 &&
+      (this.stateTimer ?? 0) >= 3 &&
       (this.stateTimer ?? 0) <= 30;
+    const isChipped = this.phase === 1 && this.chippedSwords[idx];
 
     ctx.save();
     if (isStabbingFloor) {
@@ -3963,24 +4152,37 @@ export const AshuraBoss: BossEntity & {
     ctx.translate(Math.round(hx), Math.round(hy));
     ctx.rotate(wRot);
     if (showBlade) {
-      if (this.phase === 1 && this.darkFlameSwordAura) {
-        const tick = (this.breathPhase ?? 0) * 3.8 + idx * 1.1;
+      if (this.phase === 1 && this.flameSwordAura) {
+        const tick = (this.breathPhase ?? 0) * 4.2 + idx * 1.1;
         ctx.save();
         for (let k = 0; k < 6; k++) {
           const yOff = 12 + k * ((bLen - 18) / 5);
-          const sway = Math.round(Math.sin(tick + k * 1.4) * 3);
-          const wOut = Math.round(8 - k * 0.65);
-          const hFlame = Math.round(18 - k * 1.1);
-          ctx.fillStyle = k % 2 === 0 ? 'rgba(190, 18, 60, 0.72)' : 'rgba(88, 28, 135, 0.72)';
+          const sway = Math.round(Math.sin(tick + k * 1.4) * 3.5);
+          const wOut = Math.round(9 - k * 0.7);
+          const hFlame = Math.round(20 - k * 1.2);
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.72)';
           ctx.fillRect(-wOut + sway, yOff - 2, wOut * 2, hFlame);
-          ctx.fillStyle = '#050209';
+          ctx.fillStyle = 'rgba(251, 146, 60, 0.88)';
           ctx.fillRect(-wOut + 2 + sway, yOff, Math.max(4, wOut * 2 - 4), Math.max(8, hFlame - 4));
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(-Math.max(1, wOut - 5) + sway, yOff + 2, Math.max(2, (wOut - 5) * 2), Math.max(5, hFlame - 8));
         }
         ctx.restore();
       }
       ctx.save();
       if (flipBlade) ctx.scale(-1, 1);
+      if (isChipped) ctx.globalAlpha *= 0.8;
       ctx.drawImage(bSpr, -Math.floor(bSpr.width / 2), -17);
+      if (isChipped) {
+        ctx.fillStyle = '#07040e';
+        for (let c = 0; c < 4; c++) {
+          const cy = 24 + c * Math.round((bLen - 34) / 4);
+          ctx.fillRect(-3, cy, 4, 3);
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(1, cy + 1, 2, 2);
+          ctx.fillStyle = '#07040e';
+        }
+      }
       ctx.restore();
     }
     ctx.drawImage(sp.gauntlet, -11, -11);
@@ -4085,14 +4287,14 @@ export const AshuraBoss: BossEntity & {
       if (hb.timer < 20) {
         const prog = clamp(hb.timer / 20, 0, 1);
         const blink = 0.45 + 0.5 * Math.sin(hb.timer * 0.85);
-        BossUtil.drawDangerZone(ctx, hbx, gy, 350, 26, prog, hb.isDarkFlame ? 'PURPLE' : 'RED');
-        ctx.fillStyle = hb.isDarkFlame
-          ? `rgba(190, 18, 60, ${(0.22 + prog * 0.42).toFixed(2)})`
+        BossUtil.drawDangerZone(ctx, hbx, gy, 350, 26, prog, hb.isFlameAura ? 'YELLOW' : 'RED');
+        ctx.fillStyle = hb.isFlameAura
+          ? `rgba(249, 115, 22, ${(0.24 + prog * 0.44).toFixed(2)})`
           : `rgba(255, 51, 136, ${(0.2 + prog * 0.4).toFixed(2)})`;
         ctx.fillRect(hbx - 175, gy - 4, 350, 4);
         for (let k = -3; k <= 3; k++) {
           const rx = hbx + k * 48;
-          ctx.fillStyle = prog > 0.68 ? '#ffffff' : hb.isDarkFlame ? '#fb7185' : '#ff3388';
+          ctx.fillStyle = prog > 0.68 ? '#ffffff' : hb.isFlameAura ? '#fde047' : '#ff3388';
           ctx.globalAlpha = blink;
           ctx.fillRect(rx - 3, gy - 6, 6, 3);
         }
@@ -4105,11 +4307,11 @@ export const AshuraBoss: BossEntity & {
           const distScale = 1 - Math.abs(k) * 0.08;
           const pilH = Math.round((96 - p * 34) * distScale);
           const pilW = Math.round((24 - p * 8) * distScale);
-          ctx.fillStyle = hb.isDarkFlame ? '#07030c' : '#1b072e';
+          ctx.fillStyle = hb.isFlameAura ? '#7c2d12' : '#1b072e';
           ctx.fillRect(px - pilW, gy - pilH - 6, pilW * 2, pilH + 6);
-          ctx.fillStyle = hb.isDarkFlame ? '#be123c' : '#d946ef';
+          ctx.fillStyle = hb.isFlameAura ? '#f97316' : '#d946ef';
           ctx.fillRect(px - Math.max(4, Math.round(pilW * 0.68)), gy - pilH, Math.max(8, Math.round(pilW * 1.36)), pilH);
-          ctx.fillStyle = '#ffffff';
+          ctx.fillStyle = hb.isFlameAura ? '#fef08a' : '#ffffff';
           ctx.fillRect(px - 3, gy - pilH + 4, 6, Math.max(8, pilH - 6));
         }
       }
@@ -4231,8 +4433,8 @@ export const AshuraBoss: BossEntity & {
           ctx.closePath();
           ctx.fill();
         };
-        drawBeam(halfW + 3, cl.isDarkFlame ? '#06020b' : '#1e052b');
-        drawBeam(halfW, cl.isDarkFlame ? '#be123c' : '#ff2266');
+        drawBeam(halfW + 3, cl.isFlameAura ? '#7c2d12' : '#1e052b');
+        drawBeam(halfW, cl.isFlameAura ? '#f97316' : '#ff2266');
         drawBeam(halfW * 0.42, '#ffffff');
         // 中央の菱形閃光
         const starR = Math.round((1 - lifeP) * 20);
@@ -4517,7 +4719,10 @@ export const AshuraBoss: BossEntity & {
           this.upperToLocal(-34, hipY - 34),
         ];
         for (let i = 2; i >= 1; i--) {
-          const showBackBlade = gameState !== 'MOVIE' || this.movieEquipped[i + 3];
+          const swBack = this.staggerSwords.find((s) => s.armIdx === i + 3);
+          const showBackBlade =
+            (gameState !== 'MOVIE' || this.movieEquipped[i + 3]) &&
+            (this.state !== 'STAGGER' || !swBack || swBack.equipped);
           this.drawArm(
             ctx,
             sp,
@@ -4541,7 +4746,10 @@ export const AshuraBoss: BossEntity & {
           }
         }
         for (let i = 2; i >= 1; i--) {
-          const showFrontBlade = gameState !== 'MOVIE' || this.movieEquipped[i];
+          const swFront = this.staggerSwords.find((s) => s.armIdx === i);
+          const showFrontBlade =
+            (gameState !== 'MOVIE' || this.movieEquipped[i]) &&
+            (this.state !== 'STAGGER' || !swFront || swFront.equipped);
           this.drawArm(
             ctx,
             sp,
@@ -4635,6 +4843,7 @@ export const AshuraBoss: BossEntity & {
         ctx.restore();
 
         // 5. 奥側の主腕（idx 3）＋奥側大袖肩当て（胴体より手前レイヤーに配置し肩切れ違和感を解消）
+        const swArm3 = this.staggerSwords.find((s) => s.armIdx === 3);
         this.drawArm(
           ctx,
           sp,
@@ -4645,7 +4854,7 @@ export const AshuraBoss: BossEntity & {
           this.armHands[3].y,
           this.weaponRots[3],
           ribbonCheck(3),
-          gameState !== 'MOVIE' || this.movieEquipped[3],
+          (gameState !== 'MOVIE' || this.movieEquipped[3]) && (this.state !== 'STAGGER' || !swArm3 || swArm3.equipped),
           this.bladeFlips[3]
         );
         ctx.save();
@@ -4663,6 +4872,7 @@ export const AshuraBoss: BossEntity & {
         ctx.restore();
 
         // 7. 最前面の主力腕（idx 0：大太刀）＋正面大袖肩当て
+        const swArm0 = this.staggerSwords.find((s) => s.armIdx === 0);
         this.drawArm(
           ctx,
           sp,
@@ -4673,7 +4883,7 @@ export const AshuraBoss: BossEntity & {
           this.armHands[0].y,
           this.weaponRots[0],
           ribbonCheck(0),
-          gameState !== 'MOVIE' || this.movieEquipped[0],
+          (gameState !== 'MOVIE' || this.movieEquipped[0]) && (this.state !== 'STAGGER' || !swArm0 || swArm0.equipped),
           this.bladeFlips[0]
         );
         ctx.save();
@@ -4772,6 +4982,64 @@ export const AshuraBoss: BossEntity & {
             // 刀が刺さっている地面の根元影
             ctx.fillStyle = '#07040e';
             ctx.fillRect(Math.round(ms.startX - 5), gy - 1, 10, 2);
+          }
+        }
+      }
+
+      // 体幹ダウン中に周囲の地面に突き刺さった6本の刀＆刃毀れ状態
+      if (this.state === 'STAGGER' && this.staggerSwords.length > 0) {
+        const blades = [sp.greatBlade, sp.curvedBlade, sp.vajraBlade];
+        const tNow = this.stateTimer ?? 0;
+        for (const sw of this.staggerSwords) {
+          if (sw.equipped) continue;
+          const bSpr = blades[sw.row];
+          const isChipped = this.chippedSwords[sw.armIdx];
+          const isStuck = tNow >= 11 && tNow < sw.recallStart + 8;
+          ctx.save();
+          if (isStuck) {
+            ctx.beginPath();
+            ctx.rect(0, 0, WW(), gy);
+            ctx.clip();
+          }
+          if (sw.hitFlash > 0) ctx.filter = 'brightness(2.0)';
+          if (isChipped) ctx.globalAlpha = 0.72;
+          ctx.translate(Math.round(sw.x), Math.round(sw.y));
+          ctx.rotate(sw.rot);
+          ctx.drawImage(bSpr, -Math.floor(bSpr.width / 2), -17);
+          if (isChipped) {
+            ctx.fillStyle = '#07040e';
+            ctx.fillRect(-3, 18, 4, 3);
+            ctx.fillRect(-2, 34, 4, 3);
+            ctx.fillRect(-3, 50, 4, 3);
+            ctx.fillStyle = '#64748b';
+            ctx.fillRect(1, 19, 2, 2);
+            ctx.fillRect(2, 35, 2, 2);
+          }
+          ctx.restore();
+
+          if (tNow >= 12 && tNow < sw.recallStart) {
+            const sx = Math.round(sw.startX);
+            ctx.fillStyle = '#07040e';
+            ctx.fillRect(sx - 6, gy - 1, 12, 2);
+            if (!isChipped) {
+              const pulse = 0.45 + 0.45 * Math.sin(tNow * 0.25 + sw.armIdx);
+              ctx.save();
+              ctx.globalAlpha = pulse;
+              ctx.strokeStyle = '#fbbf24';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.ellipse(sx, gy - 2, 13, 4, 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+              if (sw.hp < sw.maxHp) {
+                const bw = 20;
+                const fill = Math.max(1, Math.round((sw.hp / sw.maxHp) * bw));
+                ctx.fillStyle = '#090512';
+                ctx.fillRect(sx - 10, Math.round(sw.startY) - 18, bw, 4);
+                ctx.fillStyle = '#fbbf24';
+                ctx.fillRect(sx - 9, Math.round(sw.startY) - 17, Math.max(1, fill - 2), 2);
+              }
+            }
           }
         }
       }
@@ -4905,15 +5173,15 @@ export const AshuraBoss: BossEntity & {
       } else {
         // 地面を削りながら迫る巨大三日月魔剣波（反射時は青白の逆向き三日月波）
         const rad = 26;
-        const bodyCol = w.reflected ? '#38bdf8' : w.isDarkFlame ? '#be123c' : '#e879f9';
-        const outCol = w.reflected ? '#082f49' : w.isDarkFlame ? '#06020b' : '#1b052b';
+        const bodyCol = w.reflected ? '#38bdf8' : w.isFlameAura ? '#f97316' : '#e879f9';
+        const outCol = w.reflected ? '#082f49' : w.isFlameAura ? '#7c2d12' : '#1b052b';
         Effects.drawCrescentArc(ctx, wx - dir * 16, wy, baseAngle, rad, 2.05, 11, outCol, bodyCol, '#ffffff');
         // 背後の砕け散る土煙・紫炎粒子（地面接地面付近）
         if (Math.abs(w.y - gy) < 48) {
           ctx.save();
-          ctx.fillStyle = w.reflected ? '#bae6fd' : w.isDarkFlame ? '#be123c' : '#ff3388';
+          ctx.fillStyle = w.reflected ? '#bae6fd' : w.isFlameAura ? '#fde047' : '#ff3388';
           ctx.fillRect(wx - dir * 18, gy - 4, 6, 3);
-          ctx.fillStyle = w.isDarkFlame ? '#06020b' : '#2e1065';
+          ctx.fillStyle = w.isFlameAura ? '#ea580c' : '#2e1065';
           ctx.fillRect(wx - dir * 24, gy - 3, 5, 3);
           ctx.restore();
         }
