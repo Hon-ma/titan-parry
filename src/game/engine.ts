@@ -258,6 +258,14 @@ export class GameEngine {
     this.onMapCamChange?.(this.mapCamX, this.mapCamY);
   }
 
+  centerMapCameraOn(worldX: number, worldY: number) {
+    if (this.state !== 'SELECT') return;
+    this.mapManualPan = true;
+    this.mapCamX = Math.max(0, Math.min(MAP_W - Const.PW, worldX - Const.PW * 0.5));
+    this.mapCamY = Math.max(0, Math.min(MAP_H - Const.PH, worldY - Const.PH * 0.5));
+    this.onMapCamChange?.(this.mapCamX, this.mapCamY);
+  }
+
   resetMapCameraAutoFollow() {
     this.mapManualPan = false;
   }
@@ -908,6 +916,7 @@ export class GameEngine {
     const isUrban = theme === 'urban_ruins';
     const isDesert = theme === 'scorching_desert';
     const isGrove = theme === 'sacred_grove';
+    const isAshura = theme === 'ashura_peak';
 
     const skyImg = isUrban
       ? PixelArt.urbanSkyCache
@@ -915,21 +924,27 @@ export class GameEngine {
         ? PixelArt.desertSkyCache
         : isGrove
           ? PixelArt.groveSkyCache
-          : PixelArt.skyCache;
+          : isAshura
+            ? PixelArt.ashuraSkyCache
+            : PixelArt.skyCache;
     const midImg = isUrban
       ? PixelArt.urbanMidCache
       : isDesert
         ? PixelArt.desertMidCache
         : isGrove
           ? PixelArt.groveMidCache
-          : PixelArt.midCache;
+          : isAshura
+            ? PixelArt.ashuraMidCache
+            : PixelArt.midCache;
     const floorImg = isUrban
       ? PixelArt.urbanFloorCache
       : isDesert
         ? PixelArt.desertFloorCache
         : isGrove
           ? PixelArt.groveFloorCache
-          : PixelArt.floorCache;
+          : isAshura
+            ? PixelArt.ashuraFloorCache
+            : PixelArt.floorCache;
 
     ctx.drawImage(skyImg, Math.round(-cx * 0.18), 0);
     ctx.drawImage(midImg, Math.round(-cx * 0.48), 0);
@@ -938,7 +953,9 @@ export class GameEngine {
         ? 'rgba(165, 28, 10, 0.24)'
         : isGrove
           ? 'rgba(10, 48, 66, 0.26)'
-          : 'rgba(110, 18, 24, 0.22)';
+          : isAshura
+            ? 'rgba(78, 12, 66, 0.28)'
+            : 'rgba(110, 18, 24, 0.22)';
       ctx.fillRect(0, 0, C.PW, C.GROUND_Y);
     }
 
@@ -949,8 +966,24 @@ export class GameEngine {
       const pulse = 0.35 + Math.sin(performance.now() * 0.008) * 0.2;
       ctx.fillStyle = `rgba(72, 235, 255, ${pulse})`;
       ctx.fillRect(0, C.GROUND_Y + 3, C.WORLD_W, 2);
+    } else if (isAshura && this.boss && this.boss.phase === 2) {
+      const pulse = 0.35 + Math.sin(performance.now() * 0.01) * 0.22;
+      ctx.fillStyle = `rgba(232, 85, 255, ${pulse})`;
+      ctx.fillRect(0, C.GROUND_Y + 3, C.WORLD_W, 2);
     }
-    ctx.fillStyle = isUrban ? '#48b848' : isDesert ? '#ffaa33' : isGrove ? (this.boss?.phase === 2 ? '#55ddff' : '#44ffaa') : '#4488ff';
+    ctx.fillStyle = isUrban
+      ? '#48b848'
+      : isDesert
+        ? '#ffaa33'
+        : isGrove
+          ? this.boss?.phase === 2
+            ? '#55ddff'
+            : '#44ffaa'
+          : isAshura
+            ? this.boss?.phase === 2
+              ? '#ff3388'
+              : '#c044ff'
+            : '#4488ff';
     ctx.fillRect(0, 0, 3, C.GROUND_Y);
     ctx.fillRect(C.WORLD_W - 3, 0, 3, C.GROUND_Y);
 
@@ -958,6 +991,7 @@ export class GameEngine {
       if (isUrban) this.drawStreetLamp(ctx, bx, C.GROUND_Y);
       else if (isDesert) this.drawDesertObelisk(ctx, bx, C.GROUND_Y);
       else if (isGrove) this.drawGroveLantern(ctx, bx, C.GROUND_Y);
+      else if (isAshura) this.drawAshuraLantern(ctx, bx, C.GROUND_Y);
       else this.drawBrazier(ctx, bx, C.GROUND_Y);
     }
     for (const e of E.embers) {
@@ -987,6 +1021,17 @@ export class GameEngine {
               ? `rgba(120, 255, 200, ${e.alpha * 0.85})`
               : `rgba(195, 255, 145, ${e.alpha * 0.75})`;
         ctx.fillRect(Math.round(e.x), Math.round(e.y), isAzure ? 2 : 1, 1);
+      } else if (isAshura) {
+        const isCrimson = Math.floor(e.x) % 3 === 0;
+        ctx.fillStyle =
+          this.boss && this.boss.phase === 2
+            ? isCrimson
+              ? `rgba(255, 55, 140, ${e.alpha})`
+              : `rgba(250, 210, 110, ${e.alpha * 0.85})`
+            : isCrimson
+              ? `rgba(220, 80, 255, ${e.alpha * 0.9})`
+              : `rgba(175, 110, 255, ${e.alpha * 0.75})`;
+        ctx.fillRect(Math.round(e.x), Math.round(e.y), isCrimson ? 2 : 1, 1);
       } else {
         ctx.fillStyle =
           this.boss && this.boss.phase === 2
@@ -1118,12 +1163,27 @@ export class GameEngine {
     ctx.fillRect(bx - 1, by - 23 + bob, 2, 2);
   }
 
+  private drawAshuraLantern(ctx: CanvasRenderingContext2D, bx: number, by: number) {
+    ctx.fillStyle = '#140b24';
+    ctx.fillRect(bx - 4, by - 17, 8, 17);
+    ctx.fillStyle = '#2d184f';
+    ctx.fillRect(bx - 7, by - 20, 14, 3);
+    ctx.fillRect(bx - 5, by - 22, 10, 2);
+    const f = Math.floor(performance.now() / 90 + bx) % 3;
+    const isP2 = this.boss && this.boss.phase === 2;
+    ctx.fillStyle = isP2 ? '#ff3388' : '#c044ff';
+    ctx.fillRect(bx - 3, by - 27 - f, 6, 5 + f);
+    ctx.fillStyle = '#fae8ff';
+    ctx.fillRect(bx - 1, by - 25 - (f % 2), 2, 3);
+  }
+
   private drawAnchors(ctx: CanvasRenderingContext2D) {
     const best = this.state === 'BATTLE' || this.state === 'PHASE_MOVIE' ? Player.getBestWireTarget(this.boss) : null;
     const theme = this.boss && this.boss.stageTheme ? this.boss.stageTheme : 'ruins';
     const isUrban = theme === 'urban_ruins';
     const isDesert = theme === 'scorching_desert';
     const isGrove = theme === 'sacred_grove';
+    const isAshura = theme === 'ashura_peak';
     for (const a of Const.ANCHORS) {
       const isBest = best && best.type === 'ANCHOR' && best.x === a.x && best.y === a.y;
       const ax = Math.round(a.x);
@@ -1150,6 +1210,13 @@ export class GameEngine {
         ctx.fillStyle = isBest ? '#66ffff' : '#35b887';
         ctx.fillRect(ax - 4, ay - 4, 8, 8);
         ctx.fillStyle = isBest ? '#ffffff' : '#9effdf';
+        ctx.fillRect(ax - 2, ay - 2, 4, 4);
+      } else if (isAshura) {
+        ctx.fillStyle = '#261140';
+        ctx.fillRect(ax - 6, ay - 6, 12, 12);
+        ctx.fillStyle = isBest ? '#66ffff' : '#a855f7';
+        ctx.fillRect(ax - 4, ay - 4, 8, 8);
+        ctx.fillStyle = isBest ? '#ffffff' : '#f5d061';
         ctx.fillRect(ax - 2, ay - 2, 4, 4);
       } else {
         ctx.fillStyle = '#090b12';
@@ -1182,10 +1249,15 @@ export class GameEngine {
     const W = this.dispCanvas.width;
     const H = this.dispCanvas.height;
     const mt = this.movieTimer;
+    const isLongIntro = mode === 'INTRO' && this.boss.id === 'ashura';
+    const introCloseStart = isLongIntro ? 346 : 220;
+    const bannerStart = isLongIntro ? 248 : 135;
+    const bannerEnd = isLongIntro ? 340 : 220;
+
     let barH = 88;
     if (mode === 'INTRO') {
       if (mt < 20) barH = (mt / 20) * 88;
-      else if (mt > 220) barH = Math.max(0, (1 - (mt - 220) / 30) * 88);
+      else if (mt > introCloseStart) barH = Math.max(0, (1 - (mt - introCloseStart) / 34) * 88);
     } else {
       if (mt < 14) barH = (mt / 14) * 88;
     }
@@ -1195,7 +1267,7 @@ export class GameEngine {
 
     const showBanner =
       mode === 'INTRO'
-        ? mt >= 135 && mt <= 220
+        ? mt >= bannerStart && mt <= bannerEnd
         : mode === 'PHASE2'
           ? mt >= 24 && mt <= 112
           : false;
@@ -1203,10 +1275,10 @@ export class GameEngine {
     if (showBanner) {
       const alpha =
         mode === 'INTRO'
-          ? mt < 150
-            ? (mt - 135) / 15
-            : mt > 200
-              ? (220 - mt) / 20
+          ? mt < bannerStart + 15
+            ? (mt - bannerStart) / 15
+            : mt > bannerEnd - 20
+              ? (bannerEnd - mt) / 20
               : 1
           : mode === 'PHASE2'
             ? mt < 36

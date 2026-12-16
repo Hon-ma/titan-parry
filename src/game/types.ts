@@ -9,6 +9,8 @@ export type GameState =
   | 'VICTORY'
   | 'GAMEOVER';
 
+export type TelegraphTone = 'YELLOW' | 'RED' | 'PURPLE';
+
 export interface WireTarget {
   x: number;
   y: number;
@@ -74,10 +76,14 @@ export interface PlayerInterface {
   maxHp: number;
   slowTimer: number;
   state: string;
+  stateTimer?: number;
+  grounded?: boolean;
+  guardBreakDuration?: number;
   invulnTimer: number;
   attackType?: string;
   engulfMode?: 'ACID' | 'VINE_DRAIN';
   startEngulfed?(boss: BossEntity, mode?: 'ACID' | 'VINE_DRAIN'): void;
+  forceGuardBreak?(knockDir: number, stunFrames?: number, label?: string, dmg?: number): void;
   registerHit(dmg: number, isCrit: boolean): void;
   receiveAttack(
     rawDmg: number,
@@ -87,7 +93,7 @@ export interface PlayerInterface {
     canParry: boolean,
     boss: BossEntity | null,
     onParryCallback?: (() => void) | null,
-    options?: { noKnockback?: boolean }
+    options?: { noKnockback?: boolean; purpleGuardBreak?: boolean; stunFrames?: number }
   ): void;
 }
 
@@ -115,6 +121,7 @@ export interface BossEntity {
   _posture?: number;
   _maxPosture?: number;
   _postureDelay?: number;
+  _postureDelayTarget?: number;
   _fatalTaken?: boolean;
 
   reset(): void;

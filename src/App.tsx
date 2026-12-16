@@ -104,6 +104,10 @@ export default function App() {
     engineRef.current?.panMapCamera(dxPixel, dyPixel);
   }, []);
 
+  const handleCenterMap = useCallback((worldX: number, worldY: number) => {
+    engineRef.current?.centerMapCameraOn(worldX, worldY);
+  }, []);
+
   const handleResetMapFollow = useCallback(() => {
     engineRef.current?.resetMapCameraAutoFollow();
   }, []);
@@ -155,6 +159,7 @@ export default function App() {
             onHoverNode={handleHoverNode}
             registerMapCamSync={registerMapCamSync}
             onPanMap={handlePanMap}
+            onCenterMap={handleCenterMap}
             onResetMapFollow={handleResetMapFollow}
           />
         )}

@@ -61,7 +61,7 @@ const BOSS_SPECS: Record<string, BossFrameSpec> = {
     boss: AshuraBoss,
     srcCenterX: 680,
     srcGroundY: Const.GROUND_Y,
-    scale: 0.54,
+    scale: 0.42,
     theme: 'ashura_peak',
   },
 };
@@ -188,43 +188,9 @@ function drawOutpostDiorama(ctx: CanvasRenderingContext2D, tick: number) {
 
 function drawRegionBackdrop(
   ctx: CanvasRenderingContext2D,
-  theme: BossFrameSpec['theme'],
-  tick: number
+  theme: BossFrameSpec['theme']
 ) {
   ctx.imageSmoothingEnabled = false;
-  if (theme === 'ashura_peak') {
-    // Crimson-violet demon peak sky
-    const bands = ['#090512', '#120a21', '#1c0e33', '#291345'];
-    for (let i = 0; i < bands.length; i++) {
-      ctx.fillStyle = bands[i];
-      ctx.fillRect(0, i * 28, PORTRAIT_W, 30);
-    }
-    // Purple moon
-    ctx.fillStyle = '#9d4edd';
-    ctx.beginPath();
-    ctx.arc(38, 28, 14, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#d48aff';
-    ctx.fillRect(32, 22, 10, 10);
-    // Jagged distant peak silhouettes
-    ctx.fillStyle = '#12081f';
-    for (let px = 0; px < PORTRAIT_W; px += 24) {
-      const h = 24 + ((px * 7) % 18);
-      ctx.fillRect(px, GROUND_Y_IN_PORTRAIT - h, 22, h);
-    }
-    // Lightning flicker
-    if (tick % 14 === 0) {
-      ctx.fillStyle = '#e49eff';
-      ctx.fillRect(156, 0, 2, 54);
-      ctx.fillRect(154, 54, 2, 22);
-    }
-    // Obsidian stone floor
-    ctx.fillStyle = '#150c22';
-    ctx.fillRect(0, GROUND_Y_IN_PORTRAIT, PORTRAIT_W, PORTRAIT_H - GROUND_Y_IN_PORTRAIT);
-    ctx.fillStyle = '#4e2778';
-    ctx.fillRect(0, GROUND_Y_IN_PORTRAIT, PORTRAIT_W, 2);
-    return;
-  }
 
   const sky =
     theme === 'urban_ruins'
@@ -233,7 +199,9 @@ function drawRegionBackdrop(
         ? PixelArt.desertSkyCache
         : theme === 'sacred_grove'
           ? PixelArt.groveSkyCache
-          : PixelArt.skyCache;
+          : theme === 'ashura_peak'
+            ? PixelArt.ashuraSkyCache
+            : PixelArt.skyCache;
 
   const mid =
     theme === 'urban_ruins'
@@ -242,7 +210,9 @@ function drawRegionBackdrop(
         ? PixelArt.desertMidCache
         : theme === 'sacred_grove'
           ? PixelArt.groveMidCache
-          : PixelArt.midCache;
+          : theme === 'ashura_peak'
+            ? PixelArt.ashuraMidCache
+            : PixelArt.midCache;
 
   const floor =
     theme === 'urban_ruins'
@@ -251,7 +221,9 @@ function drawRegionBackdrop(
         ? PixelArt.desertFloorCache
         : theme === 'sacred_grove'
           ? PixelArt.groveFloorCache
-          : PixelArt.floorCache;
+          : theme === 'ashura_peak'
+            ? PixelArt.ashuraFloorCache
+            : PixelArt.floorCache;
 
   // Draw crisp pixel slice of the battle stage caches
   ctx.drawImage(sky, 110, 18, 260, 146, 0, 0, PORTRAIT_W, GROUND_Y_IN_PORTRAIT);
@@ -312,7 +284,7 @@ export function BossPortrait({ kind, bossId, alt, accentColor, revealed }: BossP
       }
 
       // 1. Draw matching biome pixel backdrop
-      drawRegionBackdrop(ctx, spec.theme, tick);
+      drawRegionBackdrop(ctx, spec.theme);
 
       // 2. Render crisp pixel boss onto offscreen layer
       offCtx.clearRect(0, 0, PORTRAIT_W, PORTRAIT_H);
@@ -383,6 +355,11 @@ export function BossPortrait({ kind, bossId, alt, accentColor, revealed }: BossP
         const n = spec.boss as typeof NatureBoss;
         n.hoverPhase += 0.16;
         n.ringAngle += 0.08;
+      } else if (bossId === 'ashura') {
+        const a = spec.boss as typeof AshuraBoss;
+        a.haloAngle += 0.06;
+        (a as { updatePoseAnimation?: (dt: number) => void }).updatePoseAnimation?.(1);
+        (a as { updateScarf?: (dt: number) => void }).updateScarf?.(1);
       }
       tick++;
     };

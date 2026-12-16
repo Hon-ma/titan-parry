@@ -1,7 +1,7 @@
 import { Const } from '../constants';
 import { Effects } from '../effects';
 import { Sound } from '../sound';
-import { BossEntity, PlayerInterface } from '../types';
+import { BossEntity, PlayerInterface, TelegraphTone } from '../types';
 
 export interface PartDef {
   hp: number;
@@ -35,24 +35,32 @@ export const BossUtil = {
     return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
   },
 
-  drawWindupCross(ctx: CanvasRenderingContext2D, x: number, y: number, isUnblockable: boolean) {
-    const col = isUnblockable ? '#ff2222' : '#ffe044';
+  drawWindupCross(ctx: CanvasRenderingContext2D, x: number, y: number, tone: boolean | TelegraphTone) {
+    const t: TelegraphTone = tone === true ? 'RED' : tone === false ? 'YELLOW' : tone;
+    const col = t === 'PURPLE' ? '#c855ff' : t === 'RED' ? '#ff2222' : '#ffe044';
     const sx = Math.round(x);
     const sy = Math.round(y);
     const len = 15 + (Math.floor(performance.now() / 55) % 5);
     ctx.fillStyle = col;
     ctx.fillRect(sx - len, sy - 1, len * 2, 2);
     ctx.fillRect(sx - 1, sy - len, 2, len * 2);
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = t === 'PURPLE' ? '#f5d0ff' : '#ffffff';
     ctx.fillRect(sx - 3, sy - 3, 6, 6);
   },
 
-  drawTelegraphRing(ctx: CanvasRenderingContext2D, x: number, y: number, progress: number, isUnblockable = false) {
+  drawTelegraphRing(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    progress: number,
+    tone: boolean | TelegraphTone = false
+  ) {
     const p = Math.max(0, Math.min(1, progress));
     const sx = Math.round(x);
     const sy = Math.round(y);
     const outerR = Math.max(4, Math.round(34 * (1 - p) + 4));
-    const col = isUnblockable ? '#ff2233' : '#ffe055';
+    const t: TelegraphTone = tone === true ? 'RED' : tone === false ? 'YELLOW' : tone;
+    const col = t === 'PURPLE' ? '#c855ff' : t === 'RED' ? '#ff2233' : '#ffe055';
 
     ctx.save();
     ctx.strokeStyle = col;
@@ -63,7 +71,7 @@ export const BossUtil = {
     ctx.stroke();
 
     ctx.globalAlpha = 0.75;
-    ctx.strokeStyle = '#ffffff';
+    ctx.strokeStyle = t === 'PURPLE' ? '#f5d0ff' : '#ffffff';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.arc(sx, sy, 5, 0, Math.PI * 2);
@@ -87,18 +95,32 @@ export const BossUtil = {
     w: number,
     h: number,
     progress: number,
-    isUnblockable = true
+    tone: boolean | TelegraphTone = true
   ) {
     const p = Math.max(0, Math.min(1, progress));
     const rx = Math.round(x - w / 2);
     const ry = Math.round(y - h);
+    const t: TelegraphTone = tone === true ? 'RED' : tone === false ? 'YELLOW' : tone;
+    const bgFill =
+      t === 'PURPLE'
+        ? 'rgba(186, 60, 255, 0.22)'
+        : t === 'RED'
+          ? 'rgba(255, 35, 35, 0.22)'
+          : 'rgba(255, 224, 85, 0.20)';
+    const progFill =
+      t === 'PURPLE'
+        ? 'rgba(205, 85, 255, 0.54)'
+        : t === 'RED'
+          ? 'rgba(255, 50, 35, 0.52)'
+          : 'rgba(255, 224, 85, 0.50)';
+    const strokeCol = t === 'PURPLE' ? '#d466ff' : t === 'RED' ? '#ff3333' : '#ffe055';
     ctx.save();
-    ctx.fillStyle = isUnblockable ? 'rgba(255, 35, 35, 0.22)' : 'rgba(255, 224, 85, 0.20)';
+    ctx.fillStyle = bgFill;
     ctx.fillRect(rx, ry, Math.round(w), Math.round(h));
-    ctx.fillStyle = isUnblockable ? 'rgba(255, 50, 35, 0.52)' : 'rgba(255, 224, 85, 0.50)';
+    ctx.fillStyle = progFill;
     const fillW = Math.round(w * p);
     ctx.fillRect(Math.round(x - fillW / 2), ry, fillW, Math.round(h));
-    ctx.strokeStyle = isUnblockable ? '#ff3333' : '#ffe055';
+    ctx.strokeStyle = strokeCol;
     ctx.lineWidth = 1;
     ctx.strokeRect(rx, ry, Math.round(w), Math.round(h));
     ctx.restore();
@@ -190,7 +212,7 @@ export const BossUtil = {
     if (this.isBossStaggered(boss) || boss.state === 'PHASE_CHANGE') return;
     if (boss._posture === undefined) boss._posture = 0;
     boss._maxPosture = boss._maxPosture || 120;
-    boss._postureDelay = 150;
+    boss._postureDelay = boss._postureDelayTarget ?? 150;
     boss._posture = Math.min(boss._maxPosture, boss._posture + amount);
     if (boss._posture >= boss._maxPosture) {
       boss._posture = 0;

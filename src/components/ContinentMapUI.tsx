@@ -5,7 +5,10 @@ import {
   ChevronRight,
   Compass,
   Crosshair,
+  Eye,
+  EyeOff,
   Lock,
+  Map as MapIcon,
   Move,
   Swords,
   Volume2,
@@ -14,7 +17,13 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { MAP_NODE_DOSSIERS } from '../game/bossDossierData';
 import { Const } from '../game/constants';
-import { CONTINENT_NODES, MAP_H, MAP_W } from '../game/continentMap';
+import {
+  CONTINENT_NODES,
+  getContinentMinimapCanvas,
+  MAP_H,
+  MAP_W,
+  ROUTE_SEGMENTS,
+} from '../game/continentMap';
 import { EngineUISnapshot } from '../game/types';
 import { BossPortrait } from './BossPortrait';
 
@@ -30,10 +39,13 @@ interface ContinentMapUIProps {
   onHoverNode: (nodeIndex: number | null) => void;
   registerMapCamSync: (cb: ((camX: number, camY: number) => void) | null) => void;
   onPanMap: (dxPixel: number, dyPixel: number) => void;
+  onCenterMap: (worldX: number, worldY: number) => void;
   onResetMapFollow: () => void;
 }
 
 const SHORT_NODE_LABELS = ['砦', '遺跡', '廃都', '砂漠', '聖域', '霊峰'];
+const MINIMAP_W = 160;
+const MINIMAP_H = 90;
 
 export function ContinentMapUI({
   snapshot,
@@ -47,11 +59,17 @@ export function ContinentMapUI({
   onHoverNode,
   registerMapCamSync,
   onPanMap,
+  onCenterMap,
   onResetMapFollow,
 }: ContinentMapUIProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const pinLayerRef = useRef<HTMLDivElement | null>(null);
   const pinItemRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const minimapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const minimapViewportRef = useRef<HTMLDivElement | null>(null);
+  const coordsRef = useRef<HTMLSpanElement | null>(null);
+  const minimapDragRef = useRef(false);
+
   const dragStateRef = useRef<{
     active: boolean;
     lastX: number;
@@ -62,6 +80,7 @@ export function ContinentMapUI({
 
   const [isDragging, setIsDragging] = useState(false);
   const [manualPan, setManualPan] = useState(false);
+  const [minimapOpen, setMinimapOpen] = useState(true);
 
   const bossDossiers = MAP_NODE_DOSSIERS.filter((d) => d.kind === 'BOSS');
   const clearedCount = bossDossiers.filter(
@@ -90,40 +109,131 @@ export function ContinentMapUI({
           ? '体幹値'
           : '詳細攻略メモ';
 
-  // Reset manualPan hint when walking starts or active node changes
+  // Reset manualPan hint when walking starts
   useEffect(() => {
     if (snapshot.isMoving) {
       setManualPan(false);
     }
   }, [snapshot.isMoving]);
 
-  // 60fps zero-rerender DOM sync between 960x540 map camera & interactive map pin layer
+  // Paint crisp pixel minimap canvas whenever progression or selected node changes
+  useEffect(() => {
+    if (!minimapOpen) return;
+    const mc = minimapCanvasRef.current;
+    if (!mc) return;
+    const ctx = mc.getContext('2d');
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = false;
+
+    const base = getContinentMinimapCanvas();
+    ctx.clearRect(0, 0, MINIMAP_W, MINIMAP_H);
+    ctx.drawImage(base, 0, 0, MINIMAP_W, MINIMAP_H);
+
+    // Soft radial mist shroud over locked regions on minimap
+    for (let i = 0; i < CONTINENT_NODES.length; i++) {
+      if (i > snapshot.unlockedMaxNode) {
+        const nx = Math.round((CONTINENT_NODES[i].x / MAP_W) * MINIMAP_W);
+        const ny = Math.round((CONTINENT_NODES[i].y / MAP_H) * MINIMAP_H);
+        const grad = ctx.createRadialGradient(nx, ny, 3, nx, ny, 22);
+        grad.addColorStop(0, 'rgba(7, 10, 19, 0.85)');
+        grad.addColorStop(0.6, 'rgba(7, 10, 19, 0.55)');
+        grad.addColorStop(1, 'rgba(7, 10, 19, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(nx, ny, 22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Draw unlocked route lines cleanly
+    for (let r = 0; r < ROUTE_SEGMENTS.length; r++) {
+      if (r + 1 > snapshot.unlockedMaxNode) continue;
+      const pts = ROUTE_SEGMENTS[r];
+      ctx.strokeStyle = 'rgba(232, 184, 75, 0.65)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let p = 0; p < pts.length; p++) {
+        const sx = (pts[p].x / MAP_W) * MINIMAP_W;
+        const sy = (pts[p].y / MAP_H) * MINIMAP_H;
+        if (p === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+    }
+
+    // Draw crisp node beacons on minimap
+    for (let i = 0; i < CONTINENT_NODES.length; i++) {
+      const geo = CONTINENT_NODES[i];
+      const dossier = MAP_NODE_DOSSIERS[i];
+      const isUnlocked = i <= snapshot.unlockedMaxNode;
+      const isCurrent = snapshot.currentMapNode === i;
+      const isCleared = Boolean(dossier.bossId && snapshot.records[dossier.bossId]?.cleared);
+      const nx = Math.round((geo.x / MAP_W) * MINIMAP_W);
+      const ny = Math.round((geo.y / MAP_H) * MINIMAP_H);
+
+      if (isCurrent) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(nx - 3, ny - 3, 6, 6);
+      } else {
+        ctx.fillStyle = '#05070d';
+        ctx.fillRect(nx - 2, ny - 2, 5, 5);
+      }
+
+      ctx.fillStyle = !isUnlocked
+        ? '#3b4663'
+        : isCleared
+          ? '#ffe066'
+          : dossier.accentColor;
+      ctx.fillRect(nx - 1, ny - 1, 3, 3);
+    }
+  }, [minimapOpen, snapshot.unlockedMaxNode, snapshot.currentMapNode, snapshot.records]);
+
+  // 60fps zero-rerender DOM sync between 960x540 map camera, pins, minimap frame, & coordinates
   useEffect(() => {
     const syncPins = (camX: number, camY: number) => {
       const layer = pinLayerRef.current;
-      if (!layer) return;
-      const rx = -(camX / MAP_W) * 100;
-      const ry = -(camY / MAP_H) * 100;
-      layer.style.transform = `translate3d(${rx}%, ${ry}%, 0)`;
+      if (layer) {
+        const rx = -(camX / MAP_W) * 100;
+        const ry = -(camY / MAP_H) * 100;
+        layer.style.transform = `translate3d(${rx}%, ${ry}%, 0)`;
 
-      // Hide pins that slide under the right dossier or top header cleanly
-      for (let i = 0; i < CONTINENT_NODES.length; i++) {
-        const el = pinItemRefs.current[i];
-        if (!el) continue;
-        const geo = CONTINENT_NODES[i];
-        const vx = geo.x - camX;
-        const vy = geo.y - camY;
-        const behindDossier = !hideDossier && vx > 304 && vy > 20;
-        const outOfView = vx < -18 || vx > Const.PW + 18 || vy < 10 || vy > Const.PH + 16;
-        const occluded = behindDossier || outOfView;
-        el.style.opacity = occluded ? '0' : '1';
-        el.style.pointerEvents = occluded ? 'none' : 'auto';
+        // Hide pins that slide under the right dossier or top header cleanly
+        for (let i = 0; i < CONTINENT_NODES.length; i++) {
+          const el = pinItemRefs.current[i];
+          if (!el) continue;
+          const geo = CONTINENT_NODES[i];
+          const vx = geo.x - camX;
+          const vy = geo.y - camY;
+          const behindDossier = !hideDossier && vx > 304 && vy > 20;
+          const outOfView = vx < -18 || vx > Const.PW + 18 || vy < 10 || vy > Const.PH + 16;
+          const occluded = behindDossier || outOfView;
+          el.style.opacity = occluded ? '0' : '1';
+          el.style.pointerEvents = occluded ? 'none' : 'auto';
+        }
+      }
+
+      const mmBox = minimapViewportRef.current;
+      if (mmBox) {
+        const leftPct = (camX / MAP_W) * 100;
+        const topPct = (camY / MAP_H) * 100;
+        mmBox.style.left = `${leftPct}%`;
+        mmBox.style.top = `${topPct}%`;
+      }
+
+      if (coordsRef.current) {
+        const centerX = Math.round(camX + Const.PW * 0.5)
+          .toString()
+          .padStart(3, '0');
+        const centerY = Math.round(camY + Const.PH * 0.5)
+          .toString()
+          .padStart(3, '0');
+        coordsRef.current.textContent = `POS ${centerX}·${centerY}`;
       }
     };
 
     registerMapCamSync(syncPins);
     return () => registerMapCamSync(null);
-  }, [registerMapCamSync, hideDossier]);
+  }, [registerMapCamSync, hideDossier, minimapOpen]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -164,6 +274,15 @@ export function ContinentMapUI({
     setIsDragging(false);
   };
 
+  const panFromMinimapPointer = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    const fracX = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const fracY = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    setManualPan(true);
+    onCenterMap(fracX * MAP_W, fracY * MAP_H);
+  };
+
   return (
     <div
       ref={viewportRef}
@@ -175,6 +294,14 @@ export function ContinentMapUI({
         isDragging ? 'cursor-grabbing' : 'cursor-grab'
       }`}
     >
+      {/* Subtle non-blocking cartographic atlas edge frame & corner brackets */}
+      <div className="pointer-events-none absolute inset-x-2 top-13 bottom-2 z-0 border border-[#243659]/55">
+        <div className="absolute -top-px -left-px w-3 h-3 border-t-2 border-l-2 border-[#e8b84b]/65" />
+        <div className="absolute -top-px -right-px w-3 h-3 border-t-2 border-r-2 border-[#e8b84b]/65" />
+        <div className="absolute -bottom-px -left-px w-3 h-3 border-b-2 border-l-2 border-[#e8b84b]/65" />
+        <div className="absolute -bottom-px -right-px w-3 h-3 border-b-2 border-r-2 border-[#e8b84b]/65" />
+      </div>
+
       {/* 200% x 200% interactive pin overlay translated 1:1 with the 960x540 continent map */}
       <div
         ref={pinLayerRef}
@@ -187,10 +314,10 @@ export function ContinentMapUI({
             snapshot.isUnlockAnimating && snapshot.unlockTargetNode === geo.nodeIndex;
           const isUnlocked = geo.nodeIndex <= snapshot.unlockedMaxNode && !isUnlockingHidden;
           const isCurrent = !snapshot.isMoving && snapshot.currentMapNode === geo.nodeIndex;
-          const isCleared = Boolean(
-            dossier.bossId && snapshot.records[dossier.bossId]?.cleared
-          );
+          const rec = dossier.bossId ? snapshot.records[dossier.bossId] : undefined;
+          const isCleared = Boolean(rec?.cleared);
           const labelAbove = geo.nodeIndex >= 4;
+          const nodeTag = geo.nodeIndex === 0 ? 'BASE' : `0${geo.nodeIndex}`;
 
           return (
             <div
@@ -220,19 +347,20 @@ export function ContinentMapUI({
                     ? `${dossier.nodeName}へ移動`
                     : `${dossier.nodeName}（未解放）`
                 }
-                className={`group relative w-11 h-11 flex items-center justify-center focus:outline-none ${
+                className={`group relative w-12 h-12 flex items-center justify-center focus:outline-none ${
                   isUnlocked ? 'cursor-pointer' : 'cursor-not-allowed'
                 }`}
               >
+                {/* Cartographic Node Plaque with pointer stem */}
                 <span
-                  className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap px-2 py-0.5 text-[11px] font-bold tracking-wide border-2 flex items-center gap-1 pixel-shadow-text ${
-                    labelAbove ? '-top-6' : 'top-9'
+                  className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap px-2 py-0.5 text-[11px] font-bold tracking-wide border-2 flex items-center gap-1.5 pixel-shadow-text transition-colors ${
+                    labelAbove ? '-top-7' : 'top-10'
                   } ${
                     !isUnlocked
-                      ? 'bg-[#070a13] border-[#242c42] text-slate-500'
+                      ? 'bg-[#070a13]/95 border-[#252e47] text-slate-500'
                       : isCurrent
-                        ? 'bg-[#0b1120] text-white shadow-[2px_2px_0_#04060b]'
-                        : 'bg-[#090d18] border-[#394869] text-slate-200 group-hover:border-[#8fa8db] group-hover:text-white shadow-[2px_2px_0_#04060b]'
+                        ? 'bg-[#0c1324] text-white shadow-[3px_3px_0_#04060b]'
+                        : 'bg-[#090e1a]/95 border-[#394869] text-slate-200 group-hover:border-[#8fa8db] group-hover:text-white shadow-[2px_2px_0_#04060b]'
                   }`}
                   style={
                     isUnlocked && isCurrent
@@ -240,10 +368,42 @@ export function ContinentMapUI({
                       : undefined
                   }
                 >
-                  {!isUnlocked && <Lock className="w-2.5 h-2.5 text-slate-500 shrink-0" />}
-                  <span>{isUnlocked ? dossier.nodeName : '未踏の領域'}</span>
-                  {isUnlocked && isCleared && (
-                    <Check className="w-3 h-3 text-[#ffe066] shrink-0" />
+                  {/* Tiny pointer stem connecting plaque to landmark */}
+                  <span
+                    aria-hidden="true"
+                    className={`absolute left-1/2 -translate-x-1/2 w-[2px] h-[6px] ${
+                      labelAbove ? '-bottom-[6px]' : '-top-[6px]'
+                    }`}
+                    style={{
+                      backgroundColor: !isUnlocked
+                        ? '#252e47'
+                        : isCurrent
+                          ? dossier.accentColor
+                          : '#394869',
+                    }}
+                  />
+
+                  {!isUnlocked ? (
+                    <>
+                      <Lock className="w-2.5 h-2.5 text-slate-500 shrink-0" />
+                      <span className="text-[10px] tracking-wider">封印領域</span>
+                    </>
+                  ) : (
+                    <>
+                      <span
+                        className="font-mono-tech text-[9px] px-1 py-0 leading-tight bg-black/40 border border-white/10"
+                        style={{ color: dossier.accentColor }}
+                      >
+                        {nodeTag}
+                      </span>
+                      <span>{dossier.nodeName}</span>
+                      {isCleared && rec && (
+                        <span className="font-mono-tech text-[10px] text-[#ffe066] flex items-center gap-0.5">
+                          <Check className="w-2.5 h-2.5 shrink-0" />
+                          <span>{rec.rank}</span>
+                        </span>
+                      )}
+                    </>
                   )}
                 </span>
               </button>
@@ -284,6 +444,13 @@ export function ContinentMapUI({
               {clearedCount}/{bossDossiers.length}
             </strong>
           </div>
+
+          <span
+            ref={coordsRef}
+            className="hidden xl:inline-block font-mono-tech text-[10px] text-[#7ea1d6] tracking-wider shrink-0"
+          >
+            POS 000·198
+          </span>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -291,6 +458,20 @@ export function ContinentMapUI({
             <Move className="w-3 h-3 text-[#66ccff]" />
             <span>ドラッグで地図探索</span>
           </span>
+
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setMinimapOpen((v) => !v)}
+            className="pixel-btn flex items-center gap-1.5 px-2.5 py-1 text-xs text-slate-200 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {minimapOpen ? (
+              <EyeOff className="w-3.5 h-3.5 text-[#e8b84b]" />
+            ) : (
+              <Eye className="w-3.5 h-3.5 text-[#e8b84b]" />
+            )}
+            <span className="hidden sm:inline">{minimapOpen ? '広域図OFF' : '広域図ON'}</span>
+          </button>
 
           <button
             type="button"
@@ -319,11 +500,59 @@ export function ContinentMapUI({
         </div>
       </header>
 
-      {/* Bottom-left Quick-Select Waypoint Strip + Camera Recenter + Status Banner */}
+      {/* Bottom-left Interactive Minimap + Quick-Select Waypoint Strip + Camera Recenter */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
         className="absolute left-3.5 bottom-3 z-10 flex flex-col items-start gap-2 max-w-[calc(100%-390px)]"
       >
+        {minimapOpen && !hideDossier && (
+          <div className="pixel-panel-dark p-1.5 hidden sm:flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <span className="flex items-center gap-1 font-mono-tech text-[9px] tracking-[0.12em] text-[#e8b84b]">
+                <MapIcon className="w-2.5 h-2.5" />
+                <span>ATLAS RADAR</span>
+              </span>
+              <span className="text-[9px] text-slate-400">クリックで移動</span>
+            </div>
+            <div className="relative w-[160px] h-[90px] border border-[#2d3b5c] bg-[#050914] overflow-hidden">
+              <canvas
+                ref={minimapCanvasRef}
+                width={MINIMAP_W}
+                height={MINIMAP_H}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  e.stopPropagation();
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  minimapDragRef.current = true;
+                  panFromMinimapPointer(e);
+                }}
+                onPointerMove={(e) => {
+                  if (!minimapDragRef.current) return;
+                  panFromMinimapPointer(e);
+                }}
+                onPointerUp={() => {
+                  minimapDragRef.current = false;
+                }}
+                onPointerCancel={() => {
+                  minimapDragRef.current = false;
+                }}
+                className="w-full h-full block pixel-canvas cursor-crosshair"
+              />
+              {/* Real-time 50%x50% camera viewport frame */}
+              <div
+                ref={minimapViewportRef}
+                className="pointer-events-none absolute border border-[#ffe066] bg-[#ffe066]/10 shadow-[0_0_0_1px_rgba(4,6,12,0.85)]"
+                style={{
+                  width: `${(Const.PW / MAP_W) * 100}%`,
+                  height: `${(Const.PH / MAP_H) * 100}%`,
+                  left: '0%',
+                  top: '36%',
+                }}
+              />
+            </div>
+          </div>
+        )}
+
         {snapshot.isUnlockAnimating ? (
           <div className="pixel-panel px-3 py-1.5 border-[#e8b84b] text-xs text-[#ffe088] font-bold tracking-wider">
             ▶ 新ルート開通 — 未知の領域が大陸地図に刻まれた
@@ -440,14 +669,14 @@ export function ContinentMapUI({
                 {activeDossier.loreDesc}
               </p>
 
-              <div className="mt-3 grid grid-cols-2 gap-2 pixel-inset p-2.5 text-xs">
+              <div className="mt-3 grid grid-cols-2 gap-3 pixel-inset p-2.5 text-xs">
                 <div>
                   <span className="block text-[10px] text-slate-400">討伐進捗</span>
                   <span className="font-mono-tech font-bold text-[#ffe066]">
                     {clearedCount} / {bossDossiers.length} 巨像
                   </span>
                 </div>
-                <div className="border-l-2 border-[#1e273d] pl-2.5">
+                <div>
                   <span className="block text-[10px] text-slate-400">直近の目標</span>
                   <span className="font-bold text-slate-100">古代遺跡（南東）</span>
                 </div>
@@ -555,7 +784,7 @@ export function ContinentMapUI({
                     {attempts} 回
                   </span>
                 </div>
-                <div className="border-x-2 border-[#1e273d]">
+                <div className="border-x border-[#1e273d]">
                   <span className="block text-[10px] text-slate-400">最大HP</span>
                   <span
                     className={`font-mono-tech text-xs font-bold ${

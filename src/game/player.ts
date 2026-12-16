@@ -40,6 +40,7 @@ export const Player: PlayerInterface & {
   parryPenaltyCount: number;
   parryPenaltyTimer: number;
   guardedThisParry: boolean;
+  guardBreakDuration: number;
   counterWindow: number;
   plungeCooldown: number;
   dashCooldown: number;
@@ -112,6 +113,7 @@ export const Player: PlayerInterface & {
   parryPenaltyCount: 0,
   parryPenaltyTimer: 0,
   guardedThisParry: false,
+  guardBreakDuration: 30,
   counterWindow: 0,
   plungeCooldown: 0,
   dashCooldown: 0,
@@ -176,6 +178,7 @@ export const Player: PlayerInterface & {
     this.parryPenaltyCount = 0;
     this.parryPenaltyTimer = 0;
     this.guardedThisParry = false;
+    this.guardBreakDuration = 30;
     this.counterWindow = 0;
     this.plungeCooldown = 0;
     this.dashCooldown = 0;
@@ -236,6 +239,29 @@ export const Player: PlayerInterface & {
       Effects.triggerHitStop(5, 4);
       Effects.spawnParticles(this.x, this.y - 10, '#44ffaa', 14, 3.2, 2);
     }
+  },
+
+  forceGuardBreak(knockDir, stunFrames = 24, label = '崩し！！', dmg = 0) {
+    if (!this._isBattleActive()) return;
+    if (dmg > 0) {
+      this.hp = Math.max(0, this.hp - dmg);
+    }
+    this.state = 'GUARD_BREAK';
+    this.stateTimer = 0;
+    this.guardBreakDuration = stunFrames;
+    this.invulnTimer = Math.max(this.invulnTimer, 10);
+    this.parryWindow = 0;
+    this.vx = knockDir * 3.8;
+    this.vy = 0;
+    this.currentHitCombo = 0;
+    Sound.guard();
+    Sound.parry();
+    Effects.triggerHitStop(7, 5);
+    Effects.triggerFlash(0.24, '#d966ff');
+    Effects.addShockwave(this.x, this.y - 11, '#e888ff', 48, 2);
+    Effects.spawnParticles(this.x, this.y - 11, '#d966ff', 16, 3.5, 2);
+    Effects.spawnFloatingText(this.x, this.y - 26, label, '#f0aaff', 24);
+    if (this.hp <= 0) this._onDied();
   },
 
   canUseStamina() {
@@ -904,7 +930,8 @@ export const Player: PlayerInterface & {
     } else if (this.state === 'GUARD_BREAK') {
       this.vx *= 0.86;
       this.vy += 0.27 * dt;
-      if (this.stateTimer >= 30) {
+      if (this.stateTimer >= (this.guardBreakDuration || 30)) {
+        this.guardBreakDuration = 30;
         this.state = this.grounded ? 'IDLE' : 'JUMP';
       }
     } else if (this.state === 'ATTACK') {
@@ -1254,6 +1281,28 @@ export const Player: PlayerInterface & {
       return;
     }
 
+    if (options?.purpleGuardBreak && this.state === 'PARRY') {
+      this.hp = Math.max(0, this.hp - rawDmg);
+      this.stamina = 0;
+      this.staminaExhausted = true;
+      this.staminaRegenDelay = 52;
+      this.parryWindow = 0;
+      this.invulnTimer = 18;
+      this.state = 'GUARD_BREAK';
+      this.stateTimer = 0;
+      this.guardBreakDuration = options.stunFrames ?? 32;
+      this.vx = knockDir * 4.4;
+      Sound.damage();
+      Sound.guard();
+      Effects.triggerHitStop(9, 6);
+      Effects.triggerFlash(0.32, '#c844ff');
+      Effects.addShockwave(this.x, this.y - 10, '#d966ff', 54, 2);
+      Effects.spawnParticles(this.x, this.y - 10, '#d966ff', 20, 4.0, 2);
+      Effects.spawnFloatingText(this.x, this.y - 26, `GUARD CRUSH!! -${rawDmg}`, '#e888ff', 25);
+      if (this.hp <= 0) this._onDied();
+      return;
+    }
+
     if (canParry && this.state === 'PARRY' && this.parryWindow > 0) {
       this.parryCount++;
       this.parryCooldown = 0;
@@ -1331,11 +1380,16 @@ export const Player: PlayerInterface & {
     } else {
       this.hp = Math.max(0, this.hp - rawDmg);
       this.invulnTimer = 26;
-      this.state = 'HURT';
+      if (options?.stunFrames && options.stunFrames > 0) {
+        this.state = 'GUARD_BREAK';
+        this.guardBreakDuration = options.stunFrames;
+      } else {
+        this.state = 'HURT';
+      }
       this.stateTimer = 0;
-      this.vx = knockDir * 4.5;
-      this.vy = -2.6;
-      this.grounded = false;
+      this.vx = knockDir * (options?.stunFrames ? 2.4 : 4.5);
+      this.vy = options?.stunFrames ? -0.8 : -2.6;
+      if (!options?.stunFrames) this.grounded = false;
       this.currentHitCombo = 0;
       Sound.damage();
       Effects.triggerHitStop(8, 5.5);

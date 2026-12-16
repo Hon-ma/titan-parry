@@ -58,6 +58,9 @@ export const PixelArt = {
   groveSkyCache: null as unknown as HTMLCanvasElement,
   groveMidCache: null as unknown as HTMLCanvasElement,
   groveFloorCache: null as unknown as HTMLCanvasElement,
+  ashuraSkyCache: null as unknown as HTMLCanvasElement,
+  ashuraMidCache: null as unknown as HTMLCanvasElement,
+  ashuraFloorCache: null as unknown as HTMLCanvasElement,
   initialized: false,
 
   createSprite(rows: string[], palette: Record<string, string>): HTMLCanvasElement {
@@ -972,5 +975,203 @@ export const PixelArt = {
       }
     }
     this.groveFloorCache = gFl;
+
+    // 修羅の霊峰ステージ（ダークアシュラ専用）
+    const aSky = document.createElement('canvas');
+    aSky.width = 640;
+    aSky.height = GY;
+    const asg = aSky.getContext('2d')!;
+    const aSkyCols = ['#06030d', '#0c0619', '#150929', '#200c3b', '#2d104b', '#3b1256'];
+    for (let y = 0; y < GY; y++) {
+      const fy = (y / GY) * (aSkyCols.length - 1);
+      const i0 = Math.floor(fy);
+      const frac = fy - i0;
+      for (let x = 0; x < aSky.width; x++) {
+        const thresh = this.BAYER4[y & 3][x & 3] / 16;
+        const ci = Math.min(aSkyCols.length - 1, i0 + (frac > thresh ? 1 : 0));
+        asg.fillStyle = aSkyCols[ci];
+        asg.fillRect(x, y, 1, 1);
+      }
+    }
+    // 紅紫の満月と霧輪コロナ
+    const amX = 438;
+    const amY = 58;
+    const amR = 30;
+    for (let y = amY - 56; y <= amY + 56; y++) {
+      for (let x = amX - 56; x <= amX + 56; x++) {
+        if (x < 0 || x >= aSky.width || y < 0 || y >= GY) continue;
+        const dist = Math.hypot(x - amX, y - amY);
+        if (dist <= amR - 5) {
+          const lit = 0.9 - (x - (amX - amR)) / (amR * 2.5) - (y - (amY - amR)) / (amR * 2.5);
+          const crater = Math.sin(x * 0.25 + y * 0.15) > 0.65 && dist < amR - 8;
+          asg.fillStyle = crater ? '#b96be8' : lit > (this.BAYER4[y & 3][x & 3] / 16) * 0.8 ? '#f7d6ff' : '#d68fff';
+          asg.fillRect(x, y, 1, 1);
+        } else if (dist <= amR) {
+          const t = (dist - (amR - 5)) / 5;
+          asg.fillStyle = t < this.BAYER4[y & 3][x & 3] / 16 ? '#c864ff' : '#8532bd';
+          asg.fillRect(x, y, 1, 1);
+        } else if (dist <= 54) {
+          const ringBand = Math.abs(dist - 44) < 3 ? 0.45 : 0;
+          const t = Math.max(ringBand, (1 - (dist - amR) / 24) * 0.65);
+          if (t > this.BAYER4[y & 3][x & 3] / 16) {
+            asg.fillStyle = '#4c1873';
+            asg.fillRect(x, y, 1, 1);
+          }
+        }
+      }
+    }
+    // 遠方の険しい霊峰シルエット
+    const ashPeaks = [
+      { cx: 55, w: 120, h: 92 },
+      { cx: 165, w: 135, h: 118 },
+      { cx: 290, w: 110, h: 86 },
+      { cx: 515, w: 150, h: 128 },
+      { cx: 615, w: 100, h: 84 },
+    ];
+    for (const pk of ashPeaks) {
+      for (let y = GY - pk.h; y < GY; y++) {
+        const prog = (y - (GY - pk.h)) / pk.h;
+        const hw = Math.round(prog * (pk.w * 0.5) + Math.sin(y * 0.19 + pk.cx) * 3);
+        const lx = pk.cx - hw;
+        const rx = pk.cx + hw;
+        for (let x = lx; x <= rx; x++) {
+          if (x < 0 || x >= aSky.width) continue;
+          const isRim = x - lx <= 2;
+          asg.fillStyle = isRim ? '#381554' : '#120820';
+          asg.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+    // 遠空の微細星屑＆紫電の走る雲裂け
+    for (let i = 0; i < 38; i++) {
+      const sx = (i * 89 + 17) % aSky.width;
+      const sy = 8 + ((i * 47 + 7) % 88);
+      asg.fillStyle = i % 4 === 0 ? '#f0b8ff' : '#8a52ba';
+      asg.fillRect(sx, sy, 1, 1);
+    }
+    const skyBolts = [125, 315, 560];
+    for (const bx of skyBolts) {
+      let cx = bx;
+      for (let y = 0; y < 86; y += 3) {
+        asg.fillStyle = y % 6 === 0 ? '#e7aaff' : '#9c4ce6';
+        asg.fillRect(cx, y, 1, 3);
+        cx += ((y * 7 + bx) % 3) - 1;
+      }
+    }
+    this.ashuraSkyCache = aSky;
+
+    // 中景：朽ちた鳥居、石像シルエット、崖際の彼岸花、修羅の石柱
+    const aMid = document.createElement('canvas');
+    aMid.width = 760;
+    aMid.height = GY;
+    const amg = aMid.getContext('2d')!;
+    const drawTorii = (tx: number, w: number, h: number, tilt = 0) => {
+      amg.save();
+      amg.translate(tx, GY);
+      amg.rotate(tilt);
+      // 柱2本
+      const pxL = -Math.floor(w * 0.34);
+      const pxR = Math.floor(w * 0.34) - 8;
+      for (const px of [pxL, pxR]) {
+        amg.fillStyle = '#180d29';
+        amg.fillRect(px, -h + 14, 9, h - 10);
+        amg.fillStyle = '#331c52';
+        amg.fillRect(px, -h + 14, 2, h - 10);
+        // 封印札の紫光
+        amg.fillStyle = '#a855f7';
+        amg.fillRect(px + 3, -Math.floor(h * 0.55), 3, 7);
+      }
+      // 笠木・島木（反り屋根）
+      for (let x = -Math.floor(w * 0.54); x <= Math.floor(w * 0.54); x++) {
+        const edgeLift = Math.round(Math.pow(Math.abs(x) / (w * 0.54), 2) * 5);
+        amg.fillStyle = '#24123b';
+        amg.fillRect(x, -h - edgeLift + 4, 1, 7);
+        amg.fillStyle = '#472570';
+        amg.fillRect(x, -h - edgeLift + 3, 1, 2);
+      }
+      // 貫（横木）
+      amg.fillStyle = '#1d0f30';
+      amg.fillRect(-Math.floor(w * 0.44), -h + 22, Math.floor(w * 0.88), 5);
+      // 額束の紫印
+      amg.fillStyle = '#d946ef';
+      amg.fillRect(-3, -h + 11, 6, 11);
+      amg.fillStyle = '#fae8ff';
+      amg.fillRect(-1, -h + 14, 2, 5);
+      amg.restore();
+    };
+    drawTorii(142, 92, 118, -0.04);
+    drawTorii(538, 108, 134, 0.03);
+
+    // 崩壊した修羅の石像・石柱シルエット
+    const stoneStatues = [
+      { x: 280, w: 34, h: 86 },
+      { x: 382, w: 28, h: 68 },
+      { x: 678, w: 36, h: 96 },
+    ];
+    for (const st of stoneStatues) {
+      amg.fillStyle = '#120a1f';
+      amg.fillRect(st.x, GY - st.h, st.w, st.h);
+      amg.fillStyle = '#281742';
+      amg.fillRect(st.x, GY - st.h, 4, st.h);
+      // 角・欠けた頭頂シルエット
+      amg.fillStyle = '#1a0e2e';
+      amg.fillRect(st.x + 4, GY - st.h - 14, 4, 14);
+      amg.fillRect(st.x + st.w - 8, GY - st.h - 10, 4, 10);
+      // わずかに灯る第三の眼の残り火
+      amg.fillStyle = '#c026d3';
+      amg.fillRect(st.x + Math.floor(st.w / 2) - 1, GY - st.h + 10, 2, 2);
+    }
+
+    // 崖と赤い彼岸花の群生
+    for (let x = 0; x < aMid.width; x++) {
+      const mound = 10 + Math.sin(x * 0.022) * 5 + Math.cos(x * 0.055) * 3;
+      for (let y = Math.round(GY - mound); y < GY; y++) {
+        amg.fillStyle = y < GY - mound + 2 ? '#291540' : '#0f081a';
+        amg.fillRect(x, y, 1, 1);
+      }
+      if (x % 19 === 6 || x % 29 === 11) {
+        const baseY = Math.round(GY - mound);
+        amg.fillStyle = '#22442c';
+        amg.fillRect(x, baseY - 6, 1, 6);
+        amg.fillStyle = '#e11d48';
+        amg.fillRect(x - 2, baseY - 8, 5, 2);
+        amg.fillRect(x - 1, baseY - 10, 3, 2);
+        amg.fillStyle = '#fb7185';
+        amg.fillRect(x, baseY - 9, 1, 1);
+      }
+    }
+    this.ashuraMidCache = aMid;
+
+    // 地面：黒曜石の神域石畳＋紫の封印結界ライン
+    const aFl = document.createElement('canvas');
+    aFl.width = WW;
+    aFl.height = PH - GY;
+    const afg = aFl.getContext('2d')!;
+    afg.fillStyle = '#120b1f';
+    afg.fillRect(0, 0, WW, aFl.height);
+    for (let y = 0; y < aFl.height; y += 8) {
+      afg.fillStyle = '#07040e';
+      afg.fillRect(0, y, WW, 1);
+      const off = y % 16 === 0 ? 0 : 16;
+      for (let x = off; x < WW; x += 32) {
+        afg.fillRect(x, y, 1, 8);
+      }
+      afg.fillStyle = y === 0 ? '#4c2678' : '#211438';
+      afg.fillRect(0, y + 1, WW, 1);
+    }
+    // 封印ラインと魔導菱形ルーン
+    afg.fillStyle = '#582296';
+    afg.fillRect(0, 3, WW, 2);
+    for (let x = 20; x < WW - 20; x += 48) {
+      afg.fillStyle = '#a855f7';
+      afg.fillRect(x, 3, 14, 2);
+      afg.fillStyle = '#f0abfc';
+      afg.fillRect(x + 5, 2, 4, 3);
+      if ((x * 3) % 4 === 0) {
+        afg.fillStyle = '#9f1239';
+        afg.fillRect(x - 10, 0, 5, 1);
+      }
+    }
+    this.ashuraFloorCache = aFl;
   },
 };
