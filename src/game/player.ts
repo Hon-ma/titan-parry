@@ -1443,15 +1443,23 @@ export const Player: PlayerInterface & {
         this.state = 'HURT';
       }
       this.stateTimer = 0;
-      this.vx = knockDir * (options?.stunFrames ? 2.4 : 4.5);
-      this.vy = options?.stunFrames ? -0.8 : -2.6;
+      this.vx = knockDir * (options?.knockSpeedX ?? (options?.stunFrames ? 2.4 : 4.5));
+      this.vy = options?.knockSpeedY ?? (options?.stunFrames ? -0.8 : -2.6);
       if (!options?.stunFrames) this.grounded = false;
-      this.currentHitCombo = 0;
-      Sound.damage();
-      Effects.triggerHitStop(8, 5.5);
-      Effects.triggerFlash(0.35, '#ff2222');
-      Effects.spawnParticles(this.x, this.y - 10, '#ff4444', 18, 3.8, 2);
-      Effects.spawnFloatingText(this.x, this.y - 24, `-${rawDmg}`, '#ff5555', 24);
+      if (rawDmg > 0) {
+        this.currentHitCombo = 0;
+        Sound.damage();
+        Effects.triggerHitStop(8, 5.5);
+        Effects.triggerFlash(0.35, '#ff2222');
+        Effects.spawnParticles(this.x, this.y - 10, '#ff4444', 18, 3.8, 2);
+        Effects.spawnFloatingText(this.x, this.y - 24, `-${rawDmg}`, '#ff5555', 24);
+      } else {
+        Sound.guard();
+        Effects.triggerHitStop(6, 4.0);
+        Effects.triggerFlash(0.24, '#ffe055');
+        Effects.spawnParticles(this.x, this.y - 10, '#ffe055', 16, 4.2, 2);
+        Effects.spawnFloatingText(this.x, this.y - 24, '吹飛!!', '#ffe055', 22);
+      }
     }
 
     if (this.hp <= 0) {

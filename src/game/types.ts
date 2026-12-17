@@ -105,6 +105,8 @@ export interface PlayerInterface {
       stunFrames?: number;
       hitEngulfed?: boolean;
       releaseEngulf?: boolean;
+      knockSpeedX?: number;
+      knockSpeedY?: number;
     }
   ): void;
 }

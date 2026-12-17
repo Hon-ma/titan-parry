@@ -1476,7 +1476,7 @@ const P2_TONES: TelegraphToneMap = {
   P2_SPACE_REND: 'YELLOW',
   P2_GOUKEN_BREAKER: 'PURPLE',
   P2_KONGOU_SHATTER: 'RED',
-  P2_KAGERO_NITOU: 'YELLOW',
+  P2_HALO_SHOCK: 'RED',
   P2_SHIDEN_TENRAI: 'RED',
   P2_SHURA_EXECUTION: 'YELLOW',
   P2_KUZUSHI: 'PURPLE',
@@ -2688,7 +2688,7 @@ export const AshuraBoss: BossEntity & {
           const ox = this.x - this.facing * this.armHands[armIdx].x;
           const oy = this.armHands[armIdx].y + drop;
           const landT = 10 + Math.floor(Math.random() * 8);
-          const recallStart = 234 + row * 6 + Math.floor(Math.random() * 5);
+          const recallStart = 292 + row * 6 + Math.floor(Math.random() * 5);
           return {
             armIdx,
             row,
@@ -2750,9 +2750,10 @@ export const AshuraBoss: BossEntity & {
     this._posture = 0;
     if (this.phase === 2) {
       this.p2StaggerEngaged = true;
-      this.p2StaggerEngageTimer = Math.max(this.p2StaggerEngageTimer, 224);
+      this.p2StaggerEngageTimer = Math.max(this.p2StaggerEngageTimer, 225);
+      this.stateTimer = Math.min(this.stateTimer ?? 0, 445);
     } else {
-      this.stateTimer = Math.max(this.stateTimer ?? 0, 232);
+      this.stateTimer = Math.max(this.stateTimer ?? 0, 255);
     }
   },
 
@@ -2926,8 +2927,6 @@ export const AshuraBoss: BossEntity & {
       }
     } else if (this.currentPattern === 'P2_ROKUKAI_DANCE') {
       gain = (this.comboLeft ?? 1) === 1 ? 38 : 24;
-    } else if (this.currentPattern === 'P2_KAGERO_NITOU') {
-      gain = 32;
     } else if (this.currentPattern === 'P2_SPACE_REND') {
       gain = 48;
     } else if (this.currentPattern === 'P2_SHURA_EXECUTION') {
@@ -3055,12 +3054,12 @@ export const AshuraBoss: BossEntity & {
         if (!forceYellow && player.state === 'PARRY' && !recent2.includes('P2_GOUKEN_BREAKER') && Math.random() < 0.36) {
           pick = 'P2_GOUKEN_BREAKER';
         } else {
-          const pool = ['P2_KAGERO_NITOU', 'P2_KAGERO_NITOU', 'P2_ROKUKAI_DANCE', 'P2_SHINSOKU_IAI', 'P2_SPACE_REND'];
+          const pool = ['P2_ROKUKAI_DANCE', 'P2_SHINSOKU_IAI', 'P2_SPACE_REND'];
           if (!forceYellow) {
-            pool.push('P2_KONGOU_SHATTER', 'P2_KONGOU_SHATTER', 'P2_GOUKEN_BREAKER');
+            pool.push('P2_HALO_SHOCK', 'P2_HALO_SHOCK', 'P2_KONGOU_SHATTER', 'P2_KONGOU_SHATTER', 'P2_GOUKEN_BREAKER');
             if (Math.random() < 0.45) pool.push('P2_SHIDEN_TENRAI');
           }
-          pick = pickFromPool(pool, 'P2_KAGERO_NITOU');
+          pick = pickFromPool(pool, 'P2_ROKUKAI_DANCE');
         }
       } else {
         const pool = ['P2_SHINSOKU_IAI', 'P2_SPACE_REND'];
@@ -3079,9 +3078,12 @@ export const AshuraBoss: BossEntity & {
       } else if (pick === 'P2_SHINSOKU_IAI' && Math.random() < 0.5) {
         this.p2ChainQueue = ['P2_GOUKEN_BREAKER'];
       } else if (pick === 'P2_ROKUKAI_DANCE' && Math.random() < 0.5) {
-        this.p2ChainQueue = ['P2_KAGERO_NITOU'];
+        this.p2ChainQueue = ['P2_HALO_SHOCK'];
       } else if (pick === 'P2_GOUKEN_BREAKER' && Math.random() < 0.5) {
         this.p2ChainQueue = ['P2_KONGOU_SHATTER'];
+      } else if (pick === 'P2_HALO_SHOCK' && Math.random() < 0.3) {
+        const r = Math.random();
+        this.p2ChainQueue = [r < 0.4 ? 'P2_SORCERY_BARRAGE' : r < 0.8 ? 'P2_SHIDEN_TENRAI' : 'P2_SPACE_REND'];
       }
     }
 
@@ -3154,21 +3156,26 @@ export const AshuraBoss: BossEntity & {
       P1_RETREAT_LEAP: 22,
       P2_SHINSOKU_IAI: 21,
       P2_ROKUKAI_DANCE: 24,
-      P2_KAGERO_NITOU: 22,
+      P2_HALO_SHOCK: 22,
       P2_SORCERY_BARRAGE: 24,
       P2_SPACE_REND: 22,
-      P2_GOUKEN_BREAKER: 23,
-      P2_KONGOU_SHATTER: 24,
+      P2_GOUKEN_BREAKER: 29,
+      P2_KONGOU_SHATTER: 30,
       P2_SHIDEN_TENRAI: 20,
       P2_SHURA_EXECUTION: 22,
       P2_KUZUSHI: 4,
     };
     this.windupTargetDur = durMap[pick] ?? 20;
 
-    if (pick === 'P2_SHINSOKU_IAI' && this.phase === 2 && this.p2Enraged) {
-      this.p2IaEnragedDelay = true;
-      this.p2IaHoldDur = Math.floor(Math.random() * 181);
-      this.windupTargetDur = 18 + this.p2IaHoldDur + 16;
+    if (pick === 'P2_SHINSOKU_IAI') {
+      const closePass = Math.abs(player.x - this.x) < 115;
+      const destSide = closePass ? this.facing : -this.facing;
+      this.p2BlinkTargetX = clamp(player.x + destSide * 44, 54, WW() - 54);
+      if (this.phase === 2 && this.p2Enraged) {
+        this.p2IaEnragedDelay = true;
+        this.p2IaHoldDur = Math.floor(Math.random() * 181);
+        this.windupTargetDur = 18 + this.p2IaHoldDur + 16;
+      }
     } else if (pick === 'P2_GOUKEN_BREAKER' && this.phase === 2 && this.p2Enraged) {
       this.p2GoukenEnraged = true;
     }
@@ -3199,10 +3206,9 @@ export const AshuraBoss: BossEntity & {
     } else if (pick === 'P2_SORCERY_BARRAGE') {
       this.floatingSwords = [];
       const offsets = [
-        { ox: -54, oy: -124, delay: 38, arm: 4 },
-        { ox: 48, oy: -136, delay: 46, arm: 1 },
-        { ox: -84, oy: -94, delay: 54, arm: 4 },
-        { ox: 76, oy: -102, delay: 62, arm: 1 },
+        { ox: -56, oy: -124, delay: 38, arm: 4 },
+        { ox: 52, oy: -136, delay: 50, arm: 1 },
+        { ox: -82, oy: -94, delay: 62, arm: 4 },
       ];
       offsets.forEach((cfg, idx) => {
         this.floatingSwords.push({
@@ -3326,7 +3332,9 @@ export const AshuraBoss: BossEntity & {
       (this.state === 'WINDUP' || this.state === 'ATTACK') &&
       (this.currentPattern === 'P1_ASHURA_THUNDER' || this.currentPattern === 'P1_ROAR_SHOCKWAVE');
     const isShinsokuHaloSpin =
-      this.phase === 2 && this.state === 'WINDUP' && this.currentPattern === 'P2_SHINSOKU_IAI';
+      this.phase === 2 &&
+      this.state === 'WINDUP' &&
+      (this.currentPattern === 'P2_SHINSOKU_IAI' || this.currentPattern === 'P2_HALO_SHOCK');
     this.haloAngle +=
       (isShinsokuHaloSpin ? 1.15 : isRitualFastSpin ? 0.11 : this.state === 'ATTACK' ? 0.055 : this.state === 'STAGGER' ? 0.008 : 0.018) * dt;
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
@@ -3584,7 +3592,7 @@ export const AshuraBoss: BossEntity & {
           this.p2StaggerEngageTimer += dt;
         }
       }
-      if (p2 ? this.p2StaggerEngageTimer >= 240 || t >= 450 : t > 272) {
+      if (p2 ? this.p2StaggerEngageTimer >= 300 || t >= 520 : t > 330) {
         this.staggerSwords = [];
         this.p2StaggerEngaged = false;
         this.p2StaggerEngageTimer = 0;
@@ -3606,15 +3614,25 @@ export const AshuraBoss: BossEntity & {
               Effects.spawnParticles(this.x + (Math.random() - 0.5) * 32, GY() - 28 - Math.random() * 24, '#f97316', 1, 1.6, 1.4, -0.05);
             }
             if (prevT < teleStart && t >= teleStart) {
+              this.facing = player.x < this.x ? -1 : 1;
+              const closePass = Math.abs(player.x - this.x) < 115;
+              const destSide = closePass ? this.facing : -this.facing;
+              this.p2BlinkTargetX = clamp(player.x + destSide * 44, 54, WW() - 54);
               Sound.bossWarn(false);
               Sound.eyeFlash();
               Effects.addShockwave(this.x, GY() - 46, '#ffe055', 60, 2.6);
-              Effects.addSparkLine(this.x + this.facing * 10, GY() - 52, -Math.PI * 0.5, 22, '#ffe055');
+              Effects.addShockwave(this.p2BlinkTargetX, GY() - 42, '#ffe055', 52, 2.4);
+              Effects.addSparkLine(this.p2BlinkTargetX, GY() - 42, -Math.PI * 0.5, 22, '#ffe055');
             }
           }
-        } else if (pat === 'P2_ROKUKAI_DANCE' || pat === 'P2_KAGERO_NITOU') {
+        } else if (pat === 'P2_ROKUKAI_DANCE') {
           this.p2Pose = 'crouch';
           this.katanaPose = 'OVERHEAD';
+        } else if (pat === 'P2_HALO_SHOCK') {
+          this.p2Pose = 'stand';
+          this.katanaPose = 'IDLE';
+          this.foldOpened = true;
+          this.lowerPose = 'SEAL';
         } else if (pat === 'P2_SPACE_REND') {
           this.p2Pose = 'stand';
           this.katanaPose = 'OVERHEAD';
@@ -3730,14 +3748,11 @@ export const AshuraBoss: BossEntity & {
       Sound.bossWarn(false);
       return;
     } else if (pat === 'P2_SHINSOKU_IAI') {
-      // 一瞬の完全消失 → 漆黒霧＆紫電を残して瞬歩移動先を計算
+      // 一瞬の完全消失 → 漆黒霧＆紫電を残して予兆済み出現地点へ瞬歩
       Sound.dash();
       Sound.eyeFlash();
       this.p2Hidden = true;
       this.p2IaDelayedFired = false;
-      const closePass = Math.abs(player.x - this.x) < 115;
-      const destSide = closePass ? this.facing : -this.facing;
-      this.p2BlinkTargetX = clamp(player.x + destSide * 44, 54, WW() - 54);
       for (let i = 0; i < 2; i++) {
         this.afterimages.push({
           x: this.x + i * this.facing * 8,
@@ -3753,9 +3768,15 @@ export const AshuraBoss: BossEntity & {
       for (let k = 0; k < 5; k++) {
         Effects.addSparkLine(this.x, GY() - 42, (Math.random() - 0.5) * 0.8 + (this.facing > 0 ? 0 : Math.PI), 28 + Math.random() * 16, k % 2 === 0 ? '#ffe055' : '#d946ef');
       }
-    } else if (pat === 'P2_ROKUKAI_DANCE' || pat === 'P2_KAGERO_NITOU') {
+    } else if (pat === 'P2_ROKUKAI_DANCE') {
       this.katanaPose = 'OVERHEAD';
       this.p2Pose = 'crouch';
+    } else if (pat === 'P2_HALO_SHOCK') {
+      this.p2Pose = 'stand';
+      this.katanaPose = 'IDLE';
+      this.foldOpened = true;
+      this.lowerPose = 'SEAL';
+      this.vx = 0;
     } else if (pat === 'P2_SORCERY_BARRAGE') {
       Sound.magicCast();
       Effects.addShockwave(this.x, GY() - 88, '#d946ef', 80, 2.5);
@@ -4509,80 +4530,42 @@ export const AshuraBoss: BossEntity & {
         this.state = 'RECOVER';
         this.stateTimer = 0;
       }
-    } else if (pat === 'P2_KAGERO_NITOU') {
+    } else if (pat === 'P2_HALO_SHOCK') {
       const prevT = t - dt;
-      this.p2Pose = 'crouch';
-      this.katanaPose = t < 9 ? 'SLASH_R' : t < 14 ? 'OVERHEAD' : 'SLASH_L';
-      if (t < 5) {
-        this.x = clamp(this.x + this.facing * 3.8 * dt, 36, WW() - 36);
-      }
+      this.p2Pose = 'stand';
+      this.katanaPose = 'IDLE';
+      this.foldOpened = true;
+      this.lowerPose = 'SEAL';
+      this.vx = 0;
       if (prevT < 3 && t >= 3) {
-        Sound.swordSwing();
-        const sx = this.x + this.facing * 36;
-        Effects.addSlash(sx, GY() - 36, this.facing > 0 ? 0.28 : Math.PI - 0.28, 70, 2.3, '#ff2266', true, 'CRESCENT', 14);
-        Effects.addSlash(sx + this.facing * 4, GY() - 42, this.facing > 0 ? 0.42 : Math.PI - 0.42, 62, 2.1, '#d946ef', true, 'CRESCENT', 13);
-        Effects.addSparkLine(sx, GY() - 34, (this.facing > 0 ? 0 : Math.PI) + 0.3, 28, '#ffffff');
-        if (this.p2Enraged) {
-          Effects.addShockwave(sx, GY() - 28, '#f97316', 64, 2.6);
-          this.waves.push({
-            x: sx,
-            y: GY() - 22,
-            vx: this.facing * 6.4,
-            vy: 0,
-            dmg: 16,
-            reflected: false,
-            life: 84,
-            tone: 'YELLOW',
-            isFlameAura: true,
-          });
-        }
-      }
-      if (t >= 3 && t <= 8 && !this.hitPlayerThisAttack) {
-        const hitX = this.x + this.facing * 34;
-        if (Math.hypot(player.x - hitX, player.y - 10 - (GY() - 30)) < 70) {
-          this.hitPlayerThisAttack = true;
-          player.receiveAttack(20, this.facing, hitX, GY() - 28, true, this);
-        }
-      }
-      if (prevT < 10 && t >= 10) {
-        this.hitPlayerThisAttack = false;
-        this.facing = player.x < this.x ? -1 : 1;
-        Sound.bossWarn(false);
-        Effects.addSparkLine(this.x + this.facing * 12, GY() - 78, -Math.PI * 0.5, 22, '#ffe055');
-      }
-      if (prevT < 14 && t >= 14) {
+        Sound.bossRoar();
         Sound.bossSlam();
-        Effects.triggerImpactFrame(1);
-        Effects.shakeMag = Math.max(Effects.shakeMag, 7.6);
-        const sx = this.x + this.facing * 40;
-        Effects.addShockwave(sx, GY() - 4, '#ffe055', 86, 3.0);
-        Effects.addSlash(sx, GY() - 34, this.facing > 0 ? 0.34 : Math.PI - 0.34, 80, 2.4, '#ffe055', true, 'CRESCENT', 16);
-        for (let k = 0; k < 6; k++) {
-          Effects.addSparkLine(sx, GY() - 28, (this.facing > 0 ? 0 : Math.PI) + (Math.random() - 0.5) * 0.9, 26 + Math.random() * 14, k % 2 === 0 ? '#ffffff' : '#ff2266');
+        Effects.triggerImpactFrame(2);
+        Effects.triggerFlash(0.28, '#ffe055');
+        Effects.shakeMag = Math.max(Effects.shakeMag, 9.6);
+        const hx = this.x - this.facing * 5;
+        const hy = GY() - 78;
+        Effects.addShockwave(hx, hy, '#ffe055', 190, 4.2);
+        Effects.addShockwave(hx, hy, '#ff2244', 155, 3.4);
+        Effects.addShockwave(hx, hy, '#ffffff', 110, 2.8);
+        Effects.spawnParticles(hx, hy, '#ffe055', 24, 6.0, 2.4, 0);
+        Effects.spawnParticles(hx, hy, '#ff2244', 18, 5.2, 2.0, 0);
+        for (let k = 0; k < 16; k++) {
+          const ang = (k / 16) * Math.PI * 2;
+          Effects.addSparkLine(hx, hy, ang, 38 + Math.random() * 20, k % 2 === 0 ? '#ffe055' : '#ff2244');
         }
-        if (this.p2Enraged) {
-          Effects.addShockwave(sx, GY() - 24, '#f97316', 74, 2.8);
-          this.waves.push({
-            x: sx,
-            y: GY() - 22,
-            vx: this.facing * 7.4,
-            vy: 0,
-            dmg: 20,
-            reflected: false,
-            life: 88,
-            tone: 'YELLOW',
-            isFlameAura: true,
+      }
+      if (t >= 3 && t <= 9 && !this.hitPlayerThisAttack) {
+        if (Math.hypot(player.x - this.x, player.y - 12 - (GY() - 52)) < 155) {
+          this.hitPlayerThisAttack = true;
+          const kDir = Math.abs(player.x - this.x) < 4 ? (player.x < WW() * 0.5 ? 1 : -1) : player.x < this.x ? -1 : 1;
+          player.receiveAttack(0, kDir, this.x, GY() - 52, false, this, null, {
+            knockSpeedX: 11.8,
+            knockSpeedY: -4.2,
           });
         }
       }
-      if (t >= 14 && t <= 20 && !this.hitPlayerThisAttack) {
-        const hitX = this.x + this.facing * 38;
-        if (Math.hypot(player.x - hitX, player.y - 10 - (GY() - 28)) < 76) {
-          this.hitPlayerThisAttack = true;
-          player.receiveAttack(24, this.facing, hitX, GY() - 26, true, this);
-        }
-      }
-      if (t >= 24) {
+      if (t >= 20) {
         this.state = 'RECOVER';
         this.stateTimer = 0;
       }
@@ -5713,62 +5696,51 @@ export const AshuraBoss: BossEntity & {
         return { hipY, torsoTilt, headPitch, hands, rots, visible, weapons, auraFists, soriFlips, snap: t < 20.5 };
       }
 
-      if (pat === 'P2_KAGERO_NITOU') {
+      if (pat === 'P2_HALO_SHOCK') {
         if (st === 'WINDUP') {
           const e = easeOut(wp);
-          hipY = lerp(-58, -46, e);
-          torsoTilt = lerp(0.05, -0.16, e);
-          headPitch = -0.05;
-          lerpHand(0, 13.5, hipY + 14, 0.24, 14, hipY - 46, -2.24, e, 1);
-          lerpHand(3, -11, hipY + 14, 0.42, -10, hipY - 42, -2.04, e, 1);
-          setHand(2, lerp(24, 18, e), hipY + 8);
-          setHand(5, lerp(-23, -20, e), hipY + 8);
-          setHand(1, lerp(28, 22, e), hipY - 76);
-          setHand(4, lerp(-34, -26, e), hipY - 76);
-          return { hipY, torsoTilt, headPitch, hands, rots, visible, weapons, auraFists, soriFlips };
-        }
-        if (t < 9) {
-          const p = easeOut((t - 2.0) / 2.2);
-          hipY = -46;
-          torsoTilt = t < 2.0 ? -0.16 : lerp(-0.16, 0.34, p);
-          headPitch = -0.04;
-          if (t < 2.0) {
-            setHand(0, 14, hipY - 46, -2.24, 1);
-            setHand(3, -10, hipY - 42, -2.04, 1);
-          } else {
-            lerpHand(0, 14, hipY - 46, -2.24, 38, hipY + 6, 0.52, p, 1);
-            lerpHand(3, -10, hipY - 42, -2.04, 30, hipY + 12, 0.60, p, 1);
-          }
-          setHand(2, -12, hipY + 8);
-          setHand(5, -24, hipY + 8);
-          setHand(1, 34, hipY - 72);
-          setHand(4, -38, hipY - 72);
-          return { hipY, torsoTilt, headPitch, hands, rots, visible, weapons, auraFists, soriFlips, snap: t >= 2.0 && t < 4.5 };
-        }
-        if (t < 14) {
-          const p = easeOut((t - 9) / 3.8);
-          hipY = lerp(-46, -54, p);
-          torsoTilt = lerp(0.34, -0.22, p);
+          hipY = lerp(-58, -56, e);
+          torsoTilt = lerp(0.05, -0.18, e);
           headPitch = -0.06;
-          lerpHand(0, 38, hipY + 6, 0.52, 14, hipY - 48, -2.26, p, 1);
-          setHand(3, 28, hipY + 12, 0.62, 1);
-          setHand(2, 16, hipY + 6);
-          setHand(5, -20, hipY + 6);
-          setHand(1, 22, hipY - 82);
-          setHand(4, -26, hipY - 82);
+          lerpHand(0, 13.5, hipY + 14, 0.24, 14, hipY + 12, 0.62, e, 1);
+          lerpHand(3, -11, hipY + 14, 0.42, -12, hipY + 12, 0.72, e, 1);
+          setHand(2, lerp(24, 18, e), hipY + 4);
+          setHand(5, lerp(-23, -18, e), hipY + 4);
+          setHand(1, lerp(28, 34, e), lerp(hipY - 72, hipY - 82, e));
+          setHand(4, lerp(-34, -38, e), lerp(hipY - 72, hipY - 82, e));
+          auraFists[1] = true;
+          auraFists[4] = true;
           return { hipY, torsoTilt, headPitch, hands, rots, visible, weapons, auraFists, soriFlips };
         }
-        const p2 = easeOut((t - 14) / 2.2);
-        hipY = lerp(-54, -45, p2);
-        torsoTilt = lerp(-0.22, 0.40, p2);
-        headPitch = -0.04;
-        lerpHand(0, 14, hipY - 48, -2.26, 40, hipY + 10, 0.58, p2, 1);
-        setHand(3, 24, hipY + 14, 0.68, 1);
-        setHand(2, -14, hipY + 8);
-        setHand(5, -24, hipY + 8);
-        setHand(1, 40, hipY - 72);
-        setHand(4, -44, hipY - 72);
-        return { hipY, torsoTilt, headPitch, hands, rots, visible, weapons, auraFists, soriFlips, snap: t < 16.5 };
+        if (t < 3) {
+          hipY = -56;
+          torsoTilt = -0.20;
+          headPitch = -0.08;
+          setHand(0, 14, hipY + 12, 0.64, 1);
+          setHand(3, -12, hipY + 12, 0.74, 1);
+          setHand(2, 16, hipY + 2);
+          setHand(5, -16, hipY + 2);
+          setHand(1, 32, hipY - 84);
+          setHand(4, -36, hipY - 84);
+          auraFists[1] = true;
+          auraFists[4] = true;
+          return { hipY, torsoTilt, headPitch, hands, rots, visible, weapons, auraFists, soriFlips };
+        }
+        const p = easeOut((t - 3) / 2.6);
+        hipY = lerp(-56, -52, p);
+        torsoTilt = lerp(-0.20, 0.24, p);
+        headPitch = 0.04;
+        setHand(0, lerp(14, 24, p), hipY + 10, 0.42, 1);
+        setHand(3, lerp(-12, -20, p), hipY + 10, 0.56, 1);
+        setHand(2, lerp(16, 36, p), hipY + 2);
+        setHand(5, lerp(-16, -34, p), hipY + 2);
+        setHand(1, lerp(32, 46, p), hipY - 72);
+        setHand(4, lerp(-36, -50, p), hipY - 72);
+        auraFists[1] = t < 12;
+        auraFists[4] = t < 12;
+        auraFists[2] = t < 12;
+        auraFists[5] = t < 12;
+        return { hipY, torsoTilt, headPitch, hands, rots, visible, weapons, auraFists, soriFlips, snap: t < 5.2 };
       }
 
       if (pat === 'P2_KONGOU_SHATTER') {
@@ -7916,14 +7888,15 @@ export const AshuraBoss: BossEntity & {
           const prog = isIaDelayed
             ? clamp((tNow - iaTeleStart) / 16, 0, 1)
             : Math.min(1, tNow / Math.max(1, this.windupTargetDur));
-          const tx = this.x + this.facing * 24;
+          const isIa = this.currentPattern === 'P2_SHINSOKU_IAI';
+          const tx = isIa ? this.p2BlinkTargetX : this.x + this.facing * 24;
           const ty = this.y - 86;
           if (!isIaDelayed || tNow >= iaTeleStart) {
             BossUtil.drawTelegraphRing(ctx, tx, ty, prog, this.currentTone);
             BossUtil.drawWindupCross(ctx, tx, ty, this.currentTone);
           }
 
-          // 神速居合・剛拳破 溜め視認性強化（収束オーラリング）
+          // 神速居合・剛拳破・後輪衝撃 溜め視認性強化
           if (this.currentPattern === 'P2_SHINSOKU_IAI') {
             ctx.save();
             if (isIaDelayed && tNow < iaTeleStart) {
@@ -7941,19 +7914,51 @@ export const AshuraBoss: BossEntity & {
               ctx.arc(bx, Math.round(this.y) - 42, Math.max(10, rr1 - 10), 0, Math.PI * 2);
               ctx.stroke();
             } else {
-              const rr1 = Math.round(14 + (1 - prog) * 42);
-              ctx.globalAlpha = 0.4 + prog * 0.55;
-              ctx.strokeStyle = prog > 0.72 || isIaDelayed ? '#ffe055' : '#d946ef';
+              const ax = Math.round(this.p2BlinkTargetX);
+              const ay = Math.round(this.y) - 42;
+              const rrDest = Math.round(10 + (1 - prog) * 32);
+              ctx.globalAlpha = 0.45 + prog * 0.5;
+              ctx.strokeStyle = '#ffe055';
               ctx.lineWidth = 2.2;
               ctx.beginPath();
-              ctx.arc(bx, Math.round(this.y) - 42, rr1, 0, Math.PI * 2);
+              ctx.arc(ax, ay, rrDest, 0, Math.PI * 2);
               ctx.stroke();
               ctx.strokeStyle = '#ff2266';
-              ctx.lineWidth = 1.5;
+              ctx.lineWidth = 1.6;
               ctx.beginPath();
-              ctx.arc(bx, Math.round(this.y) - 42, Math.max(8, rr1 - 10), 0, Math.PI * 2);
+              ctx.moveTo(ax - rrDest - 6, ay);
+              ctx.lineTo(ax + rrDest + 6, ay);
+              ctx.moveTo(ax, ay - rrDest * 0.65);
+              ctx.lineTo(ax, ay + rrDest * 0.65);
+              ctx.stroke();
+
+              const rr1 = Math.round(14 + (1 - prog) * 42);
+              ctx.globalAlpha = 0.35 + prog * 0.45;
+              ctx.strokeStyle = prog > 0.72 || isIaDelayed ? '#ffe055' : '#d946ef';
+              ctx.lineWidth = 2.0;
+              ctx.beginPath();
+              ctx.arc(bx, ay, rr1, 0, Math.PI * 2);
               ctx.stroke();
             }
+            ctx.restore();
+          } else if (this.currentPattern === 'P2_HALO_SHOCK') {
+            ctx.save();
+            const pulse = 0.45 + 0.45 * Math.sin(tNow * 0.65);
+            const rRing = Math.round(36 + prog * 119);
+            ctx.globalAlpha = 0.35 + prog * 0.45;
+            ctx.strokeStyle = '#ff2244';
+            ctx.lineWidth = 2.2;
+            ctx.setLineDash([7, 5]);
+            ctx.beginPath();
+            ctx.arc(bx, gy - 52, 155, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.globalAlpha = pulse;
+            ctx.strokeStyle = '#ffe055';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.arc(bx, gy - 52, rRing, 0, Math.PI * 2);
+            ctx.stroke();
             ctx.restore();
           } else if (this.currentPattern === 'P2_GOUKEN_BREAKER') {
             const fx = Math.round(bx - this.facing * 24);
@@ -8487,8 +8492,28 @@ export const AshuraBoss: BossEntity & {
 
     // 2. 頭〜肩の背中寄り中心に配置した豪華16条光芒・宝珠付き大光背
     const haloCenter = toTorso(-5, -39);
+    const isHaloShockGlow =
+      isMain &&
+      this.currentPattern === 'P2_HALO_SHOCK' &&
+      (this.state === 'WINDUP' || (this.state === 'ATTACK' && (this.stateTimer ?? 0) < 12));
     rCtx.save();
     rCtx.translate(Math.round(haloCenter.x), Math.round(haloCenter.y));
+    if (isHaloShockGlow) {
+      const flare = 0.55 + 0.45 * Math.sin((this.breathPhase ?? 0) * 14);
+      rCtx.save();
+      rCtx.globalAlpha = flare * 0.85;
+      rCtx.strokeStyle = '#ffe055';
+      rCtx.lineWidth = 4;
+      rCtx.beginPath();
+      rCtx.arc(0, 0, 50, 0, Math.PI * 2);
+      rCtx.stroke();
+      rCtx.strokeStyle = '#ff2244';
+      rCtx.lineWidth = 2.5;
+      rCtx.beginPath();
+      rCtx.arc(0, 0, 58, 0, Math.PI * 2);
+      rCtx.stroke();
+      rCtx.restore();
+    }
     rCtx.rotate(this.haloAngle * 0.22);
     if (auraColor) rCtx.globalAlpha *= 0.55;
     rCtx.drawImage(s2.halo, -66, -66);
