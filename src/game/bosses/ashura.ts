@@ -1657,6 +1657,23 @@ interface GroundChunk {
   maxLife: number;
 }
 
+interface CageShard {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  vrot: number;
+  w: number;
+  h: number;
+  kind: 'ARMOR' | 'HORN' | 'MASK' | 'PAULDRON' | 'BLADE' | 'CORE_SEAL';
+  color: string;
+  edgeColor: string;
+  bounces: number;
+  life: number;
+  maxLife: number;
+}
+
 export const AshuraBoss: BossEntity & {
   x: number;
   y: number;
@@ -1721,6 +1738,7 @@ export const AshuraBoss: BossEntity & {
   p1Afterimages: P1Afterimage[];
   floorCracks: FloorCrack[];
   groundChunks: GroundChunk[];
+  cageShards: CageShard[];
   // P2 姿勢・連携・トリガー制御 + 6腕IKリグ＆羽衣マント
   p2Pose: 'stand' | 'crouch' | 'leap' | 'kneel';
   katanaPose: 'IDLE' | 'SHEATHE' | 'SLASH_R' | 'SLASH_L' | 'OVERHEAD' | 'AIR' | 'PARRY';
@@ -1919,6 +1937,7 @@ export const AshuraBoss: BossEntity & {
   p1Afterimages: [],
   floorCracks: [],
   groundChunks: [],
+  cageShards: [],
 
   p2Pose: 'stand',
   katanaPose: 'IDLE',
@@ -1989,8 +2008,20 @@ export const AshuraBoss: BossEntity & {
     return this.state === 'DEAD' && (this.stateTimer ?? 0) > 140;
   },
   skipPhaseChange() {
+    this.phase = 2;
     this.y = GY();
     this.jumpY = 0;
+    this.vx = 0;
+    this.vy = 0;
+    this.p2Pose = 'stand';
+    this.katanaPose = 'IDLE';
+    this.foldOpened = false;
+    this.lowerPose = 'REST';
+    this.p2Hidden = false;
+    this.haloAlpha = 1;
+    this.haloScale = 1;
+    this.cageShards = [];
+    this.snapP2Rig();
     this.state = 'IDLE';
     this.stateTimer = 0;
   },
@@ -2002,7 +2033,6 @@ export const AshuraBoss: BossEntity & {
     this.y = gy;
     this.jumpY = 0;
     this.facing = -1;
-    this.phase = 2;
     this.hp = Math.round(this.maxHp * 0.52);
     this.delayedHp = this.hp;
     this.vx = 0;
@@ -2028,19 +2058,22 @@ export const AshuraBoss: BossEntity & {
     this.haloScale = 1;
     this.shuraExecPhase = 'NONE';
     this.captureArms = [];
-    this.snapP2Rig();
+    this.cageShards = [];
 
     if (withTransition) {
+      // 第1形態という「檻」が内側から割れて第2形態が現れる演出を最初から再生
+      this.phase = 1;
       this.state = 'PHASE_CHANGE';
       this.stateTimer = 0;
-      Sound.bossRoar();
-      Sound.ultimate(true);
-      Effects.triggerHitStop(12, 8);
-      Effects.triggerFlash(0.65, '#dd55ff');
-      Effects.addShockwave(this.x, gy - 44, '#ff3388', 240, 4);
-      Effects.spawnParticles(this.x, gy - 44, '#aa44ff', 44, 6.2, 2.5);
-      Effects.spawnFloatingText(this.x, gy - 102, 'PHASE 2: 黒き武神・修羅凝縮！', '#ff66bb', 30);
+      Sound.guard();
+      Sound.bossSlam();
+      Effects.triggerHitStop(8, 7);
+      Effects.triggerFlash(0.32, '#c084fc');
+      Effects.addShockwave(this.x, gy - 96, '#a855f7', 120, 2.5);
+      Effects.spawnParticles(this.x, gy - 96, '#d946ef', 22, 4.2, 2.0);
     } else {
+      this.phase = 2;
+      this.snapP2Rig();
       this.state = 'IDLE';
       this.stateTimer = 0;
     }
@@ -2224,6 +2257,7 @@ export const AshuraBoss: BossEntity & {
     this.p1Afterimages = [];
     this.floorCracks = [];
     this.groundChunks = [];
+    this.cageShards = [];
 
     this.p2Pose = 'stand';
     this.katanaPose = 'IDLE';
@@ -2830,7 +2864,7 @@ export const AshuraBoss: BossEntity & {
     );
 
     if (this.phase === 1 && this.hp <= this.maxHp * 0.52 && this.hp > 0) {
-      this.phase = 2;
+      // 第1形態という「檻」を保ったまま亀裂・崩壊シネマティックへ突入（156FでP2へ移行）
       this.state = 'PHASE_CHANGE';
       this.stateTimer = 0;
       this.y = GY();
@@ -2851,7 +2885,6 @@ export const AshuraBoss: BossEntity & {
       this.katanaPose = 'IDLE';
       this.foldOpened = false;
       this.lowerPose = 'REST';
-      this.snapP2Rig();
       this.waves = [];
       this.floatingSwords = [];
       this.thunders = [];
@@ -2866,19 +2899,19 @@ export const AshuraBoss: BossEntity & {
       this.armedWaveTimer = 0;
       this.shuraExecPhase = 'NONE';
       this.captureArms = [];
+      this.cageShards = [];
       this._posture = 0;
       this._maxPosture = 300;
       this._postureDelay = 240;
       this.p2StaggerEngaged = false;
       this.p2StaggerEngageTimer = 0;
 
-      Sound.bossRoar();
-      Sound.ultimate(true);
-      Effects.triggerHitStop(12, 8);
-      Effects.triggerFlash(0.65, '#dd55ff');
-      Effects.addShockwave(this.x, GY() - 90, '#ff3388', 240, 4);
-      Effects.spawnParticles(this.x, GY() - 90, '#aa44ff', 44, 6.2, 2.5);
-      Effects.spawnFloatingText(this.x, GY() - 125, 'PHASE 2: 黒き武神・修羅凝縮！', '#ff66bb', 30);
+      Sound.guard();
+      Sound.bossSlam();
+      Effects.triggerHitStop(8, 7);
+      Effects.triggerFlash(0.32, '#c084fc');
+      Effects.addShockwave(this.x, GY() - 96, '#a855f7', 120, 2.5);
+      Effects.spawnParticles(this.x, GY() - 96, '#d946ef', 22, 4.2, 2.0);
     }
 
     if (this.phase === 2 && !this.p2Enraged && this.hp <= this.maxHp * 0.25 && this.hp > 0) {
@@ -2901,6 +2934,7 @@ export const AshuraBoss: BossEntity & {
       this.staggerSwords = [];
       this.clones = [];
       this.captureArms = [];
+      this.cageShards = [];
       this.shuraExecPhase = 'NONE';
       this.armedWaveTimer = 0;
       Effects.triggerSlowMo(50, 0.25);
@@ -3335,8 +3369,23 @@ export const AshuraBoss: BossEntity & {
       this.phase === 2 &&
       this.state === 'WINDUP' &&
       (this.currentPattern === 'P2_SHINSOKU_IAI' || this.currentPattern === 'P2_HALO_SHOCK');
+    const isPhaseSpin =
+      this.state === 'PHASE_CHANGE' &&
+      this.phase === 1 &&
+      (this.stateTimer ?? 0) >= 84 &&
+      (this.stateTimer ?? 0) < 134;
     this.haloAngle +=
-      (isShinsokuHaloSpin ? 1.15 : isRitualFastSpin ? 0.11 : this.state === 'ATTACK' ? 0.055 : this.state === 'STAGGER' ? 0.008 : 0.018) * dt;
+      (isShinsokuHaloSpin
+        ? 1.15
+        : isPhaseSpin
+          ? 0.24
+          : isRitualFastSpin
+            ? 0.11
+            : this.state === 'ATTACK'
+              ? 0.055
+              : this.state === 'STAGGER'
+                ? 0.008
+                : 0.018) * dt;
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
     if (this.delayedHp > this.hp) this.delayedHp = Math.max(this.hp, this.delayedHp - 6.5 * dt);
     if (this.shuraOkuriCd > 0) this.shuraOkuriCd = Math.max(0, this.shuraOkuriCd - dt);
@@ -3392,6 +3441,30 @@ export const AshuraBoss: BossEntity & {
       gc.vy += 0.25 * dt;
       gc.life += dt;
       if (gc.y > GY() + 4 || gc.life >= gc.maxLife) this.groundChunks.splice(i, 1);
+    }
+    for (let i = this.cageShards.length - 1; i >= 0; i--) {
+      const cs = this.cageShards[i];
+      cs.x += cs.vx * dt;
+      cs.y += cs.vy * dt;
+      cs.vy += 0.23 * dt;
+      cs.rot += cs.vrot * dt;
+      cs.life += dt;
+      if (cs.y >= GY() - 2) {
+        if (cs.bounces < 2 && Math.abs(cs.vy) > 1.2) {
+          cs.y = GY() - 2;
+          cs.vy = -Math.abs(cs.vy) * 0.34;
+          cs.vx *= 0.68;
+          cs.vrot *= 0.55;
+          cs.bounces++;
+          Effects.spawnParticles(cs.x, GY() - 2, '#94a3b8', 2, 1.8, 1.2, 0.08);
+        } else {
+          cs.y = GY() - 2;
+          cs.vy = 0;
+          cs.vx *= Math.pow(0.78, dt);
+          cs.vrot *= Math.pow(0.6, dt);
+        }
+      }
+      if (cs.life >= cs.maxLife) this.cageShards.splice(i, 1);
     }
 
     // 死亡演出
@@ -3522,20 +3595,262 @@ export const AshuraBoss: BossEntity & {
       }
     } else if (this.state === 'PHASE_CHANGE') {
       const prevT = t - dt;
-      if (t < 64 && Math.random() < 0.85) {
-        const ang = Math.random() * Math.PI * 2;
-        const rad = 75 - (t / 64) * 58;
-        Effects.spawnParticles(this.x + Math.cos(ang) * rad, GY() - 48 + Math.sin(ang) * rad, '#dd55ff', 2, 2.4, 2, -0.02);
-      }
-      if (prevT < 62 && t >= 62) {
-        Sound.eyeFlash();
-        Sound.bossRoar();
-        Effects.triggerZoom(1.15, 24);
-        Effects.shakeMag = 8;
-        Effects.addShockwave(this.x, GY() - 44, '#ff3388', 210, 4);
-        Effects.spawnParticles(this.x, GY() - 44, '#ffffff', 30, 5.4, 2.4);
-      }
-      if (t > 128) {
+      const gy = GY();
+      this.y = gy;
+      this.jumpY = 0;
+      this.vx = 0;
+      this.vy = 0;
+
+      // 第1幕 (0..84F): 檻の亀裂・内圧漏れ
+      if (t < 84) {
+        Effects.targetZoom = lerp(1.04, 1.15, t / 84);
+        Effects.zoomTimer = 4;
+        Effects.zoomAnchorY = 0.62;
+        this.haloScale = 1.0 + Math.sin(t * 0.55) * 0.035;
+        this.haloAlpha = 1;
+
+        if ((prevT < 18 && t >= 18) || (prevT < 44 && t >= 44) || (prevT < 70 && t >= 70)) {
+          const heavy = t >= 44;
+          Sound.hit(heavy);
+          Sound.guard();
+          if (t >= 70) {
+            Sound.bossWarn(true);
+            Effects.triggerFlash(0.18, '#ff2266');
+          }
+          Effects.shakeMag = Math.max(Effects.shakeMag, t >= 70 ? 6.5 : t >= 44 ? 5.2 : 4);
+          const cy = t >= 44 && t < 70 ? gy - 148 : gy - 96;
+          Effects.addShockwave(this.x, cy, t >= 70 ? '#ff2266' : '#d946ef', t >= 70 ? 120 : 88, 2.2);
+          for (let k = 0; k < 6; k++) {
+            const ang = (k / 6) * Math.PI * 2 + t * 0.17;
+            Effects.addSparkLine(this.x, cy, ang, 18 + Math.random() * 14, t >= 70 ? '#ffe055' : '#e879f9');
+          }
+          Effects.spawnParticles(this.x, cy, t >= 70 ? '#ff3388' : '#c084fc', 14, 3.8, 1.9, -0.03);
+        }
+
+        if (Math.random() < 0.72 * dt) {
+          Effects.spawnParticles(
+            this.x + (Math.random() - 0.5) * 68,
+            gy - 75 - Math.random() * 82,
+            Math.random() < 0.45 ? '#ff3388' : '#a855f7',
+            1,
+            2.2,
+            1.6,
+            -0.06
+          );
+        }
+      } else if (t < 156) {
+        // 第2幕 (84..156F): 臨界膨張 → 内圧収束の静寂
+        if (t < 134) {
+          const p = (t - 84) / 50;
+          Effects.targetZoom = lerp(1.15, 1.24, p);
+          Effects.zoomTimer = 4;
+          Effects.zoomAnchorY = 0.64;
+          this.haloScale = 1.02 + Math.sin(t * 0.9) * 0.1;
+
+          if ((prevT < 96 && t >= 96) || (prevT < 116 && t >= 116)) {
+            Sound.hit(true);
+            Sound.guard();
+            Effects.shakeMag = Math.max(Effects.shakeMag, 7.5);
+            Effects.addShockwave(this.x, gy - 98, '#ff2266', 148, 2.8);
+            Effects.spawnParticles(this.x, gy - 98, '#ffffff', 16, 4.6, 2.0, -0.02);
+            for (let k = 0; k < 8; k++) {
+              const ang = (k / 8) * Math.PI * 2 + 0.25;
+              Effects.addSparkLine(this.x, gy - 98, ang, 24 + Math.random() * 18, k % 2 === 0 ? '#ffffff' : '#ff3388');
+            }
+          }
+          if (Math.random() < 0.88 * dt) {
+            Effects.spawnParticles(
+              this.x + (Math.random() - 0.5) * 86,
+              gy - 60 - Math.random() * 98,
+              Math.random() < 0.4 ? '#ffffff' : '#ff2266',
+              1,
+              3.4,
+              1.8,
+              -0.05
+            );
+          }
+        } else {
+          // 134..156F: 破砕直前、すべてが中心へ凝縮するタメ
+          const ip = clamp((t - 134) / 22, 0, 1);
+          Effects.targetZoom = lerp(1.24, 1.27, ip);
+          Effects.zoomTimer = 4;
+          Effects.zoomAnchorY = 0.65;
+          this.haloScale = lerp(1.06, 0.5, ip);
+          this.haloAngle -= 0.12 * dt;
+          if (prevT < 134 && t >= 134) {
+            Sound.magicCast();
+          }
+          if (Math.random() < 0.9 * dt) {
+            const ang = Math.random() * Math.PI * 2;
+            const rad = 92 * (1 - ip * 0.78) + 10;
+            Effects.spawnParticles(
+              this.x + Math.cos(ang) * rad,
+              gy - 96 + Math.sin(ang) * rad * 0.85,
+              Math.random() < 0.5 ? '#ff3388' : '#e879f9',
+              2,
+              1.4,
+              1.7,
+              0
+            );
+          }
+        }
+      } else if (t < 198) {
+        // 第3幕 (156..198F): 檻の完全崩壊＋白黒反転インパクト＋第2形態出現
+        if (prevT < 156 && t >= 156) {
+          this.phase = 2;
+          this.p2Pose = 'kneel';
+          this.katanaPose = 'IDLE';
+          this.foldOpened = false;
+          this.lowerPose = 'REST';
+          this.p2Hidden = false;
+          this.snapP2Rig();
+          this.haloAlpha = 0.25;
+          this.haloScale = 0.68;
+          for (let i = 0; i < this.p2Scarf.length; i++) {
+            this.p2Scarf[i].x -= i * 1.4;
+            this.p2Scarf[i].y -= 6 + i * 1.5;
+          }
+
+          Effects.triggerImpactFrame(4);
+          Effects.triggerHitStop(5, 13);
+          Effects.triggerFlash(0.78, '#ffffff');
+          Sound.bossSlam();
+          Sound.ultimate(true);
+          Sound.parry();
+
+          Effects.addShockwave(this.x, gy - 82, '#ffffff', 280, 4.5);
+          Effects.addShockwave(this.x, gy - 82, '#ff2266', 210, 3.5);
+          Effects.spawnParticles(this.x, gy - 82, '#ff3388', 36, 6.2, 2.4, 0.04);
+          Effects.spawnParticles(this.x, gy - 82, '#1e1b4b', 24, 5.2, 2.6, 0.06);
+          for (let k = 0; k < 18; k++) {
+            const ang = (k / 18) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
+            Effects.addSparkLine(this.x, gy - 86, ang, 34 + Math.random() * 28, k % 2 === 0 ? '#ffffff' : '#ff3388');
+          }
+
+          // 第1形態「檻」の装甲・兜・角・大太刀破片を生成して爆散させる
+          const shards: CageShard[] = [];
+          const pushShard = (
+            kind: CageShard['kind'],
+            ox: number,
+            oy: number,
+            vx: number,
+            vy: number,
+            w: number,
+            h: number,
+            color: string,
+            edgeColor: string
+          ) => {
+            shards.push({
+              x: this.x + ox,
+              y: gy + oy,
+              vx,
+              vy,
+              rot: Math.random() * Math.PI * 2,
+              vrot: (Math.random() - 0.5) * 0.38,
+              w,
+              h,
+              kind,
+              color,
+              edgeColor,
+              bounces: 0,
+              life: 0,
+              maxLife: 105 + Math.random() * 30,
+            });
+          };
+          // 兜・角・仮面片
+          pushShard('HORN', -14, -152, -3.6, -6.2, 12, 4, '#f5d061', '#78350f');
+          pushShard('HORN', 14, -152, 3.8, -6.4, 12, 4, '#f5d061', '#78350f');
+          pushShard('MASK', -6, -140, -2.5, -5.2, 9, 7, '#2d164a', '#e879f9');
+          pushShard('MASK', 8, -138, 2.7, -4.8, 9, 7, '#1c1033', '#ff3388');
+          pushShard('MASK', -2, -134, -1.2, -5.8, 7, 5, '#e879f9', '#ffffff');
+          pushShard('MASK', 4, -130, 1.5, -4.6, 8, 5, '#2d164a', '#a855f7');
+          // 巨大大袖・胴鎧片
+          pushShard('PAULDRON', -42, -112, -5.8, -4.2, 15, 9, '#1c1033', '#a855f7');
+          pushShard('PAULDRON', 42, -112, 5.8, -4.4, 15, 9, '#1c1033', '#a855f7');
+          pushShard('PAULDRON', -36, -90, -4.5, -2.8, 12, 8, '#2e1065', '#c084fc');
+          pushShard('PAULDRON', 36, -90, 4.6, -3.0, 12, 8, '#2e1065', '#c084fc');
+          for (let k = 0; k < 8; k++) {
+            const side = k % 2 === 0 ? -1 : 1;
+            pushShard(
+              'ARMOR',
+              side * (12 + Math.random() * 24),
+              -62 - Math.random() * 52,
+              side * (2.2 + Math.random() * 4.4),
+              -2.2 - Math.random() * 4.2,
+              7 + Math.round(Math.random() * 5),
+              5 + Math.round(Math.random() * 4),
+              k % 3 === 0 ? '#241442' : '#110a24',
+              k % 2 === 0 ? '#9333ea' : '#581c87'
+            );
+          }
+          // 封印コア破片
+          for (let k = 0; k < 4; k++) {
+            const a = (k / 4) * Math.PI * 2 + 0.4;
+            pushShard('CORE_SEAL', Math.cos(a) * 10, -96 + Math.sin(a) * 10, Math.cos(a) * 4.2, Math.sin(a) * 3.5 - 2.6, 6, 6, '#ff2266', '#ffffff');
+          }
+          // 6本の巨大日本刀の砕けた刀身片
+          for (let k = 0; k < 12; k++) {
+            const side = k < 6 ? -1 : 1;
+            pushShard(
+              'BLADE',
+              side * (42 + (k % 3) * 18),
+              -42 - (k % 3) * 32,
+              side * (3.4 + Math.random() * 4.8),
+              -2.6 - Math.random() * 4.5,
+              14 + Math.round(Math.random() * 6),
+              3,
+              '#cbd5e1',
+              k % 2 === 0 ? '#e879f9' : '#64748b'
+            );
+          }
+          this.cageShards = shards;
+        }
+
+        Effects.targetZoom = 1.22;
+        Effects.zoomTimer = 6;
+        Effects.zoomAnchorY = 0.69;
+        this.haloAlpha = lerp(this.haloAlpha, 0.9, 0.12 * dt);
+        this.haloScale = lerp(this.haloScale, 1.0, 0.14 * dt);
+        if (Math.random() < 0.35 * dt) {
+          Effects.spawnParticles(
+            this.x + (Math.random() - 0.5) * 68,
+            gy - 12 - Math.random() * 54,
+            Math.random() < 0.4 ? '#ff3388' : '#312e81',
+            1,
+            1.4,
+            1.5,
+            -0.04
+          );
+        }
+      } else if (t < 300) {
+        // 第4幕 (198..300F): 強者の余裕（咆哮なし・静かな立ち上がりと眼光一閃）
+        this.haloAlpha = 1;
+        this.haloScale = lerp(this.haloScale, 1.0, 0.15 * dt);
+        if (t >= 204) {
+          this.p2Pose = 'stand';
+        }
+        if (prevT < 226 && t >= 226) {
+          Sound.eyeFlash();
+          const ex = this.x + this.facing * 2;
+          const ey = gy - 88;
+          Effects.addSparkLine(ex, ey, 0, 26, '#ffe055');
+          Effects.addSparkLine(ex, ey, Math.PI, 26, '#ff3388');
+        }
+        if (t < 266) {
+          Effects.targetZoom = 1.2;
+          Effects.zoomTimer = 4;
+          Effects.zoomAnchorY = 0.7;
+        } else {
+          Effects.targetZoom = 1.0;
+          Effects.zoomTimer = 0;
+        }
+      } else {
+        this.phase = 2;
+        this.p2Pose = 'stand';
+        this.katanaPose = 'IDLE';
+        this.foldOpened = false;
+        this.lowerPose = 'REST';
+        this.cageShards = [];
         this.state = 'IDLE';
         this.stateTimer = 0;
       }
@@ -3694,7 +4009,7 @@ export const AshuraBoss: BossEntity & {
 
     this.updateSubEntities(dt, player);
     this.updatePoseAnimation(dt);
-    if (p2) this.updateP2Mantle(dt);
+    if (this.phase === 2) this.updateP2Mantle(dt);
     else this.updateScarf(dt);
   },
 
@@ -5915,13 +6230,15 @@ export const AshuraBoss: BossEntity & {
       });
       const baseRate = rig.snap
         ? 0.96
-        : this.state === 'ATTACK'
-          ? 0.84
-          : this.state === 'MOVE'
-            ? 0.45
-            : this.state === 'WINDUP'
-              ? 0.42
-              : 0.28;
+        : this.state === 'PHASE_CHANGE'
+          ? 0.12
+          : this.state === 'ATTACK'
+            ? 0.84
+            : this.state === 'MOVE'
+              ? 0.45
+              : this.state === 'WINDUP'
+                ? 0.42
+                : 0.28;
       const rate = Math.min(1, baseRate * dt);
       this.p2HipY = lerp(this.p2HipY, rig.hipY, rate);
       this.p2TorsoTilt = lerp(this.p2TorsoTilt, rig.torsoTilt, rate);
@@ -6005,6 +6322,58 @@ export const AshuraBoss: BossEntity & {
             { x: 56, y: hipBase + 28 },
           ];
       tgtRots = recovering ? [3.04, 2.36, 0.78, -3.04, -2.36, -0.78] : [2.35, 1.65, 0.95, -2.35, -1.65, -0.95];
+    } else if (this.state === 'PHASE_CHANGE') {
+      if (t < 84) {
+        const vib = Math.sin(t * 1.45) * (t / 84) * 2.2;
+        snapScale = 0.24;
+        tgtDrop = 16 + vib * 0.6;
+        tgtTilt = -0.14 + vib * 0.015;
+        tgtPitch = 0.22;
+        tgtSX = 1.04;
+        tgtSY = 0.96;
+        tgtHands = [
+          { x: -58 + vib, y: hipBase - 12 },
+          { x: -74 - vib, y: hipBase - 32 },
+          { x: -56 + vib, y: hipBase + 14 },
+          { x: 58 - vib, y: hipBase - 12 },
+          { x: 74 + vib, y: hipBase - 32 },
+          { x: 56 - vib, y: hipBase + 14 },
+        ];
+        tgtRots = [2.65, 2.05, 1.05, -2.65, -2.05, -1.05];
+      } else if (t < 134) {
+        const vib = Math.sin(t * 2.1) * 3.4;
+        snapScale = 0.36;
+        tgtDrop = 6 + vib * 0.8;
+        tgtTilt = 0.08 + Math.sin(t * 1.7) * 0.09;
+        tgtPitch = -0.2;
+        tgtSX = 1.08 + Math.sin(t * 1.9) * 0.05;
+        tgtSY = 0.93 - Math.sin(t * 1.9) * 0.04;
+        tgtHands = [
+          { x: -88 + vib, y: hipBase - 42 },
+          { x: -102 - vib, y: hipBase - 68 },
+          { x: -78 + vib, y: hipBase + 4 },
+          { x: 88 - vib, y: hipBase - 42 },
+          { x: 102 + vib, y: hipBase - 68 },
+          { x: 78 - vib, y: hipBase + 4 },
+        ];
+        tgtRots = [2.95, 2.15, 0.95, -2.95, -2.15, -0.95];
+      } else {
+        snapScale = 0.42;
+        tgtDrop = 14;
+        tgtTilt = -0.08;
+        tgtPitch = 0.14;
+        tgtSX = 0.92;
+        tgtSY = 1.06;
+        tgtHands = [
+          { x: -46, y: hipBase - 22 },
+          { x: -62, y: hipBase - 38 },
+          { x: -48, y: hipBase + 8 },
+          { x: 46, y: hipBase - 22 },
+          { x: 62, y: hipBase - 38 },
+          { x: 48, y: hipBase + 8 },
+        ];
+        tgtRots = [2.5, 1.95, 1.15, -2.5, -1.95, -1.15];
+      }
     } else if (this.state === 'WINDUP') {
       if (this.auraChargeTimer > 0) {
         // 紅蓮炎纏専用モーション：全剣を引き絞って燃え上がらせる
@@ -7534,6 +7903,49 @@ export const AshuraBoss: BossEntity & {
         ctx.scale(this.bodyScaleX, this.bodyScaleY);
         ctx.drawImage(sp.torso, -67, -92);
 
+        // 檻崩壊演出中：胴体と大袖へ走る亀裂発光
+        if (this.state === 'PHASE_CHANGE') {
+          const tNow = this.stateTimer ?? 0;
+          const crackP = clamp(tNow / 134, 0.08, 1);
+          const hot = tNow >= 84;
+          const flick = 0.65 + 0.35 * Math.sin(tNow * (hot ? 1.5 : 0.7));
+          ctx.save();
+          ctx.globalAlpha = clamp(crackP * 1.1 * flick, 0, 1);
+          ctx.strokeStyle = hot ? '#ffffff' : '#ff2266';
+          ctx.lineWidth = hot ? 2.4 : 1.6;
+          ctx.beginPath();
+          // 胸コアから放射する亀裂線
+          ctx.moveTo(0, -56);
+          ctx.lineTo(-14, -72);
+          ctx.lineTo(-28, -82);
+          ctx.moveTo(0, -56);
+          ctx.lineTo(15, -70);
+          ctx.lineTo(31, -80);
+          if (tNow >= 28) {
+            ctx.moveTo(0, -56);
+            ctx.lineTo(-18, -40);
+            ctx.lineTo(-24, -18);
+            ctx.moveTo(0, -56);
+            ctx.lineTo(19, -38);
+            ctx.lineTo(25, -16);
+          }
+          if (tNow >= 62) {
+            ctx.moveTo(-14, -72);
+            ctx.lineTo(-42, -76);
+            ctx.moveTo(15, -70);
+            ctx.lineTo(44, -74);
+            ctx.moveTo(0, -56);
+            ctx.lineTo(2, -90);
+          }
+          ctx.stroke();
+          // コア内圧の脈動核
+          ctx.fillStyle = hot ? '#ffffff' : '#ff3388';
+          ctx.beginPath();
+          ctx.arc(0, -56, 3 + crackP * 5 + (hot ? Math.sin(tNow * 1.2) * 1.5 : 0), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
         // 登場演出中：胸のコアがまだ光を失って真っ黒な状態
         if (gameState === 'MOVIE' && this.movieDormantCore) {
           ctx.fillStyle = '#0c0f1d';
@@ -7550,6 +7962,38 @@ export const AshuraBoss: BossEntity & {
         ctx.translate(0, -90);
         ctx.rotate(this.headPitch);
         ctx.drawImage(sp.head, -46, -62);
+
+        // 檻崩壊演出中：兜・仮面の亀裂と眼光漏れ
+        if (this.state === 'PHASE_CHANGE') {
+          const tNow = this.stateTimer ?? 0;
+          if (tNow >= 36) {
+            const hp = clamp((tNow - 36) / 96, 0, 1);
+            ctx.save();
+            ctx.globalAlpha = clamp(hp * 1.15, 0, 1);
+            ctx.strokeStyle = tNow >= 92 ? '#ffffff' : '#ff3388';
+            ctx.lineWidth = tNow >= 92 ? 2 : 1.4;
+            ctx.beginPath();
+            ctx.moveTo(-2, -14);
+            ctx.lineTo(-10, -28);
+            ctx.lineTo(-14, -40);
+            ctx.moveTo(4, -14);
+            ctx.lineTo(13, -26);
+            if (tNow >= 74) {
+              ctx.moveTo(-10, -16);
+              ctx.lineTo(-22, -10);
+              ctx.moveTo(10, -16);
+              ctx.lineTo(22, -10);
+            }
+            ctx.stroke();
+            ctx.fillStyle = '#ff2266';
+            ctx.fillRect(-10, -17, 6, 2);
+            ctx.fillRect(4, -17, 6, 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(-8, -17, 2, 1);
+            ctx.fillRect(6, -17, 2, 1);
+            ctx.restore();
+          }
+        }
 
         // 登場演出中：目がまだ光を失って真っ黒な状態
         if (gameState === 'MOVIE' && this.movieDormantEyes) {
@@ -7649,6 +8093,53 @@ export const AshuraBoss: BossEntity & {
         ctx.restore();
 
         ctx.restore();
+
+        // 檻崩壊演出：内側から突き抜ける光芒スリット＆直前収束リング
+        if (this.state === 'PHASE_CHANGE') {
+          const tNow = this.stateTimer ?? 0;
+          const coreLoc = this.upperToLocal(0, hipY - 56);
+          const coreX = bx - this.facing * coreLoc.lx;
+          const coreY = coreLoc.ly;
+          if (tNow >= 68 && tNow < 134) {
+            const p = (tNow - 68) / 66;
+            ctx.save();
+            ctx.globalAlpha = 0.28 + p * 0.55;
+            const rays = [
+              { ang: -0.35, len: 52 + p * 75 },
+              { ang: 0.42, len: 46 + p * 68 },
+              { ang: Math.PI - 0.3, len: 50 + p * 70 },
+              { ang: Math.PI + 0.38, len: 44 + p * 64 },
+              { ang: -Math.PI / 2 + 0.14, len: 55 + p * 85 },
+            ];
+            for (const r of rays) {
+              ctx.strokeStyle = '#ff2266';
+              ctx.lineWidth = 3 + p * 2.5;
+              ctx.beginPath();
+              ctx.moveTo(coreX, coreY);
+              ctx.lineTo(coreX + Math.cos(r.ang) * r.len, coreY + Math.sin(r.ang) * r.len);
+              ctx.stroke();
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 1.2;
+              ctx.stroke();
+            }
+            ctx.restore();
+          } else if (tNow >= 134 && tNow < 156) {
+            const ip = clamp((tNow - 134) / 22, 0, 1);
+            const rr = Math.round(76 * (1 - ip) + 6);
+            ctx.save();
+            ctx.globalAlpha = 0.55 + ip * 0.45;
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(coreX, coreY, rr, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(coreX, coreY, 4 + ip * 5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
 
         // 重力掌・吸引破専用VFX（闇重力球・収束歪みリング・吸込速度線）
         if (gameState === 'BATTLE' && this.currentPattern === 'P1_GRAVITY_PALM') {
@@ -8030,6 +8521,27 @@ export const AshuraBoss: BossEntity & {
         if (ca.state === 'FLYING' || ca.state === 'LATCHED') {
           ctx.fillStyle = ca.state === 'LATCHED' ? '#ff3388' : '#ffe055';
           ctx.fillRect(2, -2, 4, 4);
+        }
+        ctx.restore();
+      }
+    }
+
+    // 檻崩壊で飛散したP1装甲・兜・角・大太刀の物理破片（世界座標）
+    if (this.cageShards.length > 0) {
+      for (const cs of this.cageShards) {
+        const fade = cs.life > cs.maxLife - 24 ? Math.max(0, (cs.maxLife - cs.life) / 24) : 1;
+        if (fade <= 0.02) continue;
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.translate(Math.round(cs.x), Math.round(cs.y));
+        ctx.rotate(cs.rot);
+        ctx.fillStyle = cs.edgeColor;
+        ctx.fillRect(-Math.floor(cs.w / 2) - 1, -Math.floor(cs.h / 2) - 1, cs.w + 2, cs.h + 2);
+        ctx.fillStyle = cs.color;
+        ctx.fillRect(-Math.floor(cs.w / 2), -Math.floor(cs.h / 2), cs.w, cs.h);
+        if (cs.kind === 'BLADE') {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-Math.floor(cs.w / 2), -Math.floor(cs.h / 2), cs.w, 1);
         }
         ctx.restore();
       }
@@ -8515,6 +9027,11 @@ export const AshuraBoss: BossEntity & {
       rCtx.restore();
     }
     rCtx.rotate(this.haloAngle * 0.22);
+    if (isMain && this.state === 'PHASE_CHANGE') {
+      rCtx.globalAlpha *= clamp(this.haloAlpha ?? 1, 0, 1);
+      const hs = this.haloScale ?? 1;
+      if (Math.abs(hs - 1) > 0.01) rCtx.scale(hs, hs);
+    }
     if (auraColor) rCtx.globalAlpha *= 0.55;
     rCtx.drawImage(s2.halo, -66, -66);
     rCtx.restore();
@@ -8602,15 +9119,35 @@ export const AshuraBoss: BossEntity & {
     rCtx.rotate(rig.headPitch);
     rCtx.drawImage(s2.head, -26, -39);
 
-    if (isMain && this.state === 'WINDUP') {
+    if (isMain && (this.state === 'WINDUP' || (this.state === 'PHASE_CHANGE' && (this.stateTimer ?? 0) >= 224 && (this.stateTimer ?? 0) <= 272))) {
       const eyeCol =
-        this.currentTone === 'RED' ? '#ff2244' : this.currentTone === 'PURPLE' ? '#d946ef' : '#ffe055';
+        this.state === 'PHASE_CHANGE'
+          ? '#ff3388'
+          : this.currentTone === 'RED'
+            ? '#ff2244'
+            : this.currentTone === 'PURPLE'
+              ? '#d946ef'
+              : '#ffe055';
       rCtx.fillStyle = eyeCol;
       rCtx.fillRect(-1, -9, 3, 2);
       rCtx.fillRect(3, -9, 2, 2);
       rCtx.fillStyle = '#ffffff';
       rCtx.fillRect(1, -9, 1, 1);
       rCtx.fillRect(4, -9, 1, 1);
+
+      if (this.state === 'PHASE_CHANGE') {
+        const pt = this.stateTimer ?? 0;
+        const gProg = 1 - Math.abs(pt - 236) / 28;
+        if (gProg > 0) {
+          const gLen = Math.max(2, Math.round(16 * gProg));
+          rCtx.fillStyle = '#ff3388';
+          rCtx.fillRect(2 - gLen, -9, gLen * 2, 1);
+          rCtx.fillStyle = '#ffe055';
+          rCtx.fillRect(2 - Math.round(gLen * 0.55), -9, Math.round(gLen * 1.1), 1);
+          rCtx.fillStyle = '#ffffff';
+          rCtx.fillRect(2, -9 - Math.round(gLen * 0.45), 1, Math.round(gLen * 0.9));
+        }
+      }
     }
     rCtx.restore();
     rCtx.restore();

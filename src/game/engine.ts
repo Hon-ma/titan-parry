@@ -705,16 +705,22 @@ export class GameEngine {
       this.boss.update(dt, Player);
       BossUtil.updateGenericPosture(this.boss, dt);
       const bossFocus = this.boss.getFocusX(Player.x);
-      let targetCam = Math.max(
-        0,
-        Math.min(Const.WORLD_W - Const.PW, bossFocus * 0.72 + Player.x * 0.28 - Const.PW / 2)
-      );
-      const minCamForPlayer = Math.max(0, Player.x - Const.PW + 58);
-      const maxCamForPlayer = Math.max(0, Math.min(Const.WORLD_W - Const.PW, Player.x - 58));
-      if (minCamForPlayer <= maxCamForPlayer) {
-        targetCam = Math.max(minCamForPlayer, Math.min(maxCamForPlayer, targetCam));
+      const isAshuraPhase = this.boss.id === 'ashura';
+      let targetCam: number;
+      if (isAshuraPhase && this.movieTimer < 266) {
+        targetCam = Math.max(0, Math.min(Const.WORLD_W - Const.PW, bossFocus - Const.PW / 2));
+      } else {
+        targetCam = Math.max(
+          0,
+          Math.min(Const.WORLD_W - Const.PW, bossFocus * 0.72 + Player.x * 0.28 - Const.PW / 2)
+        );
+        const minCamForPlayer = Math.max(0, Player.x - Const.PW + 58);
+        const maxCamForPlayer = Math.max(0, Math.min(Const.WORLD_W - Const.PW, Player.x - 58));
+        if (minCamForPlayer <= maxCamForPlayer) {
+          targetCam = Math.max(minCamForPlayer, Math.min(maxCamForPlayer, targetCam));
+        }
       }
-      E.camX = BossUtil.lerp(E.camX, targetCam, 0.14 * dt);
+      E.camX = BossUtil.lerp(E.camX, targetCam, (isAshuraPhase ? 0.1 : 0.14) * dt);
       E.updateAmbient();
       E.update(dt);
       I.updateBuffer(dt);
@@ -727,6 +733,9 @@ export class GameEngine {
         Player.invulnTimer = 35;
         E.zoom = 1.0;
         E.targetZoom = 1.0;
+        E.zoomTimer = 0;
+        E.zoomAnchorY = 0.5;
+        E.impactFrames = 0;
         I.clearAll();
         this.state = 'BATTLE';
         this.emitUiSnapshot();
@@ -1139,9 +1148,10 @@ export class GameEngine {
 
     dCtx.save();
     if (E.zoom !== 1.0) {
-      dCtx.translate(W / 2, H / 2);
+      const ay = H * E.zoomAnchorY;
+      dCtx.translate(W / 2, ay);
       dCtx.scale(E.zoom, E.zoom);
-      dCtx.translate(-W / 2, -H / 2);
+      dCtx.translate(-W / 2, -ay);
     }
     dCtx.drawImage(this.pixCanvas, 0, 0, W, H);
     E.drawFloatingTextsHD(dCtx, W / C.PW, H / C.PH);
@@ -1300,14 +1310,18 @@ export class GameEngine {
     const H = this.dispCanvas.height;
     const mt = this.movieTimer;
     const isLongIntro = mode === 'INTRO' && this.boss.id === 'ashura';
+    const isAshuraPhase2 = mode === 'PHASE2' && this.boss.id === 'ashura';
     const introCloseStart = isLongIntro ? 346 : 220;
-    const bannerStart = isLongIntro ? 248 : 135;
-    const bannerEnd = isLongIntro ? 340 : 220;
+    const bannerStart = isLongIntro ? 248 : isAshuraPhase2 ? 205 : 135;
+    const bannerEnd = isLongIntro ? 340 : isAshuraPhase2 ? 278 : 220;
 
-    let barH = 88;
+    let barH = isAshuraPhase2 ? 56 : 88;
     if (mode === 'INTRO') {
       if (mt < 20) barH = (mt / 20) * 88;
       else if (mt > introCloseStart) barH = Math.max(0, (1 - (mt - introCloseStart) / 34) * 88);
+    } else if (isAshuraPhase2) {
+      if (mt < 18) barH = (mt / 18) * 56;
+      else if (mt > 268) barH = Math.max(0, (1 - (mt - 268) / 32) * 56);
     } else {
       if (mt < 14) barH = (mt / 14) * 88;
     }
@@ -1319,7 +1333,9 @@ export class GameEngine {
       mode === 'INTRO'
         ? mt >= bannerStart && mt <= bannerEnd
         : mode === 'PHASE2'
-          ? mt >= 24 && mt <= 112
+          ? isAshuraPhase2
+            ? mt >= bannerStart && mt <= bannerEnd
+            : mt >= 24 && mt <= 112
           : false;
 
     if (showBanner) {
@@ -1330,17 +1346,23 @@ export class GameEngine {
             : mt > bannerEnd - 20
               ? (bannerEnd - mt) / 20
               : 1
-          : mode === 'PHASE2'
-            ? mt < 36
-              ? (mt - 24) / 12
-              : mt > 96
-                ? (112 - mt) / 16
+          : isAshuraPhase2
+            ? mt < bannerStart + 14
+              ? (mt - bannerStart) / 14
+              : mt > bannerEnd - 18
+                ? (bannerEnd - mt) / 18
                 : 1
-            : mt < 56
-              ? (mt - 42) / 14
-              : mt > 116
-                ? (132 - mt) / 16
-                : 1;
+            : mode === 'PHASE2'
+              ? mt < 36
+                ? (mt - 24) / 12
+                : mt > 96
+                  ? (112 - mt) / 16
+                  : 1
+              : mt < 56
+                ? (mt - 42) / 14
+                : mt > 116
+                  ? (132 - mt) / 16
+                  : 1;
 
       const accent =
         mode === 'INTRO' ? this.boss.color : mode === 'PHASE2' ? this.boss.p2Color : '#ffe055';
@@ -1353,26 +1375,29 @@ export class GameEngine {
       const mainText =
         mode === 'PHASE2' ? this.boss.phase2Label || `${this.boss.name} 第2形態` : this.boss.name;
 
+      const bannerY = isAshuraPhase2 ? 142 : H / 2;
+      const bannerHalfH = isAshuraPhase2 ? 48 : 64;
+
       dCtx.save();
       dCtx.globalAlpha = Math.max(0, Math.min(1, alpha));
       dCtx.textAlign = 'center';
-      dCtx.fillStyle = 'rgba(0, 0, 0, 0.62)';
-      dCtx.fillRect(0, H / 2 - 64, W, 128);
+      dCtx.fillStyle = isAshuraPhase2 ? 'rgba(6, 4, 12, 0.72)' : 'rgba(0, 0, 0, 0.62)';
+      dCtx.fillRect(0, bannerY - bannerHalfH, W, bannerHalfH * 2);
       dCtx.strokeStyle = accent;
       dCtx.lineWidth = 2;
       dCtx.beginPath();
-      dCtx.moveTo(W * 0.25, H / 2 - 64);
-      dCtx.lineTo(W * 0.75, H / 2 - 64);
-      dCtx.moveTo(W * 0.25, H / 2 + 64);
-      dCtx.lineTo(W * 0.75, H / 2 + 64);
+      dCtx.moveTo(W * 0.22, bannerY - bannerHalfH);
+      dCtx.lineTo(W * 0.78, bannerY - bannerHalfH);
+      dCtx.moveTo(W * 0.22, bannerY + bannerHalfH);
+      dCtx.lineTo(W * 0.78, bannerY + bannerHalfH);
       dCtx.stroke();
 
       dCtx.fillStyle = accent;
-      dCtx.font = 'bold 18px sans-serif';
-      dCtx.fillText(subText, W / 2, H / 2 - 22);
+      dCtx.font = `bold ${isAshuraPhase2 ? 16 : 18}px sans-serif`;
+      dCtx.fillText(subText, W / 2, bannerY - (isAshuraPhase2 ? 16 : 22));
       dCtx.fillStyle = '#ffffff';
-      dCtx.font = 'bold 40px sans-serif';
-      dCtx.fillText(mainText, W / 2, H / 2 + 30);
+      dCtx.font = `bold ${isAshuraPhase2 ? 36 : 40}px sans-serif`;
+      dCtx.fillText(mainText, W / 2, bannerY + (isAshuraPhase2 ? 24 : 30));
       dCtx.restore();
     }
     dCtx.fillStyle = 'rgba(255,255,255,0.55)';

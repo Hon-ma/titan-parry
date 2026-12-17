@@ -82,6 +82,7 @@ export const Effects = {
   zoom: 1.0,
   targetZoom: 1.0,
   zoomTimer: 0,
+  zoomAnchorY: 0.5,
   camX: 120,
 
   init() {
@@ -109,6 +110,7 @@ export const Effects = {
     this.zoom = 1.0;
     this.targetZoom = 1.0;
     this.zoomTimer = 0;
+    this.zoomAnchorY = 0.5;
   },
 
   spawnParticles(x: number, y: number, color: string, count: number, speed = 3.2, size = 2, gravity = 0.1) {
@@ -259,9 +261,14 @@ export const Effects = {
     if (this.zoomTimer > 0) {
       this.zoomTimer--;
       if (this.zoomTimer <= 0) this.targetZoom = 1.0;
+    } else {
+      this.zoomAnchorY += (0.5 - this.zoomAnchorY) * 0.16;
     }
-    this.zoom += (this.targetZoom - this.zoom) * 0.28;
-    if (Math.abs(this.zoom - 1.0) < 0.002 && this.targetZoom === 1.0) this.zoom = 1.0;
+    this.zoom += (this.targetZoom - this.zoom) * 0.22;
+    if (Math.abs(this.zoom - 1.0) < 0.002 && this.targetZoom === 1.0) {
+      this.zoom = 1.0;
+      this.zoomAnchorY = 0.5;
+    }
   },
 
   updateAmbient() {
