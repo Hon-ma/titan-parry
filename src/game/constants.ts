@@ -14,4 +14,4 @@ export const Const = {
 } as const;
 
 // DEV_ONLY: set false or remove after Dark Ashura Phase 2 balance tuning
-export const DEV_ASHURA_P2_ENABLED = true;
+export const DEV_ASHURA_P2_ENABLED = false;
