@@ -572,6 +572,19 @@ export const Player: PlayerInterface & {
             return;
           }
         }
+      } else if (boss.isP2Enraged?.()) {
+        const tickInterval = 24;
+        if (Math.floor(prevT / tickInterval) < Math.floor(this.stateTimer / tickInterval)) {
+          const tickDmg = 2;
+          this.hp = Math.max(0, this.hp - tickDmg);
+          Effects.spawnParticles(this.x, this.y - 10, '#ff3388', 7, 2.8, 1.8);
+          Effects.spawnFloatingText(this.x, this.y - 22, `-${tickDmg} 吸収`, '#ff66bb', 15);
+          boss.onEngulfDrainTick?.(tickDmg, this);
+          if (this.hp <= 0) {
+            this._onDied();
+            return;
+          }
+        }
       }
 
       if (Input.wasPressed('attack')) {

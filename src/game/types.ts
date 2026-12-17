@@ -168,4 +168,5 @@ export interface BossEntity {
   onEngulfStruggle?(): void;
   onEngulfDrainTick?(dmg: number, player: PlayerInterface): void;
   onEngulfEscape?(brokeOut: boolean, player: PlayerInterface): void;
+  isP2Enraged?(): boolean;
 }
