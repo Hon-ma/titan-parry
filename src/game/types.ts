@@ -82,8 +82,13 @@ export interface PlayerInterface {
   guardBreakDuration?: number;
   invulnTimer: number;
   attackType?: string;
-  engulfMode?: 'ACID' | 'VINE_DRAIN';
-  startEngulfed?(boss: BossEntity, mode?: 'ACID' | 'VINE_DRAIN'): void;
+  engulfMode?: 'ACID' | 'VINE_DRAIN' | 'ASHURA_BIND';
+  engulfStruggleMax?: number;
+  startEngulfed?(
+    boss: BossEntity,
+    mode?: 'ACID' | 'VINE_DRAIN' | 'ASHURA_BIND',
+    struggleMax?: number
+  ): void;
   forceGuardBreak?(knockDir: number, stunFrames?: number, label?: string, dmg?: number): void;
   registerHit(dmg: number, isCrit: boolean): void;
   receiveAttack(
@@ -94,7 +99,13 @@ export interface PlayerInterface {
     canParry: boolean,
     boss: BossEntity | null,
     onParryCallback?: (() => void) | null,
-    options?: { noKnockback?: boolean; purpleGuardBreak?: boolean; stunFrames?: number }
+    options?: {
+      noKnockback?: boolean;
+      purpleGuardBreak?: boolean;
+      stunFrames?: number;
+      hitEngulfed?: boolean;
+      releaseEngulf?: boolean;
+    }
   ): void;
 }
 

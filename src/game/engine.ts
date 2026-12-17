@@ -1435,7 +1435,12 @@ export class GameEngine {
     if (this.state === 'BATTLE' && P.state === 'ENGULFED') {
       const sx = (P.x - cx) * (W / Const.PW);
       const sy = (P.y - 42) * (H / Const.PH);
-      const prompt = P.engulfMode === 'VINE_DRAIN' ? '🌿 [Space] 連打で蔓を切り裂け！' : '⚡ [Space] 連打で切り裂け！';
+      const prompt =
+        P.engulfMode === 'ASHURA_BIND'
+          ? '⚡ [Space] 連打で振りほどけ！'
+          : P.engulfMode === 'VINE_DRAIN'
+            ? '🌿 [Space] 連打で蔓を切り裂け！'
+            : '⚡ [Space] 連打で切り裂け！';
       dCtx.save();
       dCtx.textAlign = 'center';
       dCtx.font = 'bold 21px sans-serif';

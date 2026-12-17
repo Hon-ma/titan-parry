@@ -69,12 +69,16 @@ export const Player: PlayerInterface & {
   hitComboTimer: number;
   engulfStruggle: number;
   engulfStruggleMax: number;
-  engulfMode: 'ACID' | 'VINE_DRAIN';
+  engulfMode: 'ACID' | 'VINE_DRAIN' | 'ASHURA_BIND';
   _isBattleActive: () => boolean;
   _onDied: () => void;
   setCallbacks(cbs: { isBattleActive: () => boolean; onDied: () => void }): void;
   reset(): void;
-  startEngulfed(boss: BossEntity, mode?: 'ACID' | 'VINE_DRAIN'): void;
+  startEngulfed(
+    boss: BossEntity,
+    mode?: 'ACID' | 'VINE_DRAIN' | 'ASHURA_BIND',
+    struggleMax?: number
+  ): void;
   canUseStamina(): boolean;
   consumeStamina(cost: number): void;
   canPerformFatal(boss: BossEntity | null): boolean;
@@ -209,28 +213,34 @@ export const Player: PlayerInterface & {
     this.engulfMode = 'ACID';
   },
 
-  startEngulfed(boss, mode = 'ACID') {
+  startEngulfed(boss, mode = 'ACID', struggleMax = 6) {
     this.state = 'ENGULFED';
     this.stateTimer = 0;
     this.engulfStruggle = 0;
-    this.engulfStruggleMax = 6;
+    this.engulfStruggleMax = struggleMax;
     this.engulfMode = mode;
     this.vx = 0;
     this.vy = 0;
     this.grounded = false;
     this.lastSkillLabel =
-      mode === 'VINE_DRAIN'
-        ? '棘蔓に捕縛された！[Space]連打で切り裂け！'
-        : '呑み込まれた！[Space]連打で切り裂け！';
+      mode === 'ASHURA_BIND'
+        ? '修羅の腕に捕縛された！[Space]連打で振りほどけ！'
+        : mode === 'VINE_DRAIN'
+          ? '棘蔓に捕縛された！[Space]連打で切り裂け！'
+          : '呑み込まれた！[Space]連打で切り裂け！';
     this.lastSkillTimer = 115;
     if (boss.getEngulfTarget) {
       const tgt = boss.getEngulfTarget(this);
-      this.x = BossUtil.lerp(this.x, tgt.x, 0.4);
-      this.y = BossUtil.lerp(this.y, tgt.y, 0.4);
+      this.x = BossUtil.lerp(this.x, tgt.x, mode === 'ASHURA_BIND' ? 0.85 : 0.4);
+      this.y = BossUtil.lerp(this.y, tgt.y, mode === 'ASHURA_BIND' ? 0.85 : 0.4);
     } else if (boss.corePos) {
       this.x = BossUtil.lerp(this.x, boss.corePos.x, 0.35);
     }
-    if (mode === 'VINE_DRAIN') {
+    if (mode === 'ASHURA_BIND') {
+      Sound.guard();
+      Effects.triggerHitStop(6, 5);
+      Effects.spawnParticles(this.x, this.y - 10, '#cc44ff', 14, 3.6, 2);
+    } else if (mode === 'VINE_DRAIN') {
       Sound.bossSlam();
       Effects.triggerHitStop(6, 5);
       Effects.spawnParticles(this.x, this.y - 10, '#ff4477', 14, 3.4, 2);
@@ -530,34 +540,37 @@ export const Player: PlayerInterface & {
       if (this.lastSkillTimer > 0) this.lastSkillTimer -= dt;
 
       const isVine = this.engulfMode === 'VINE_DRAIN';
+      const isBind = this.engulfMode === 'ASHURA_BIND';
       const anchor = boss.getEngulfTarget
         ? boss.getEngulfTarget(this)
         : {
             x: boss.corePos?.x ?? boss.getFocusX(this.x),
             y: (boss.corePos?.y ?? GY - 40) + 12,
           };
-      const targetX = anchor.x + Math.sin(this.stateTimer * 0.25) * 3.5;
-      const targetY = anchor.y + Math.cos(this.stateTimer * 0.3) * 3;
-      this.x = BossUtil.lerp(this.x, targetX, 0.28);
-      this.y = BossUtil.lerp(this.y, targetY, 0.28);
+      const targetX = anchor.x + Math.sin(this.stateTimer * 0.25) * (isBind ? 1.8 : 3.5);
+      const targetY = anchor.y + Math.cos(this.stateTimer * 0.3) * (isBind ? 1.5 : 3);
+      this.x = BossUtil.lerp(this.x, targetX, isBind ? 0.35 : 0.28);
+      this.y = BossUtil.lerp(this.y, targetY, isBind ? 0.35 : 0.28);
 
-      const tickInterval = isVine ? 22 : 24;
-      if (Math.floor(prevT / tickInterval) < Math.floor(this.stateTimer / tickInterval)) {
-        const tickDmg = isVine ? 4 : 5;
-        this.hp = Math.max(0, this.hp - tickDmg);
-        if (isVine) {
-          Sound.magicCast();
-          Effects.spawnParticles(this.x, this.y - 10, '#ff4488', 7, 2.5, 1.8);
-          Effects.spawnFloatingText(this.x, this.y - 22, `-${tickDmg} 吸収`, '#ff6699', 15);
-          boss.onEngulfDrainTick?.(tickDmg, this);
-        } else {
-          Sound.slimeSquish();
-          Effects.spawnParticles(this.x, this.y - 10, '#55ff88', 6, 2.2, 1.5);
-          Effects.spawnFloatingText(this.x, this.y - 20, `-${tickDmg}`, '#77ff99', 15);
-        }
-        if (this.hp <= 0) {
-          this._onDied();
-          return;
+      if (!isBind) {
+        const tickInterval = isVine ? 22 : 24;
+        if (Math.floor(prevT / tickInterval) < Math.floor(this.stateTimer / tickInterval)) {
+          const tickDmg = isVine ? 4 : 5;
+          this.hp = Math.max(0, this.hp - tickDmg);
+          if (isVine) {
+            Sound.magicCast();
+            Effects.spawnParticles(this.x, this.y - 10, '#ff4488', 7, 2.5, 1.8);
+            Effects.spawnFloatingText(this.x, this.y - 22, `-${tickDmg} 吸収`, '#ff6699', 15);
+            boss.onEngulfDrainTick?.(tickDmg, this);
+          } else {
+            Sound.slimeSquish();
+            Effects.spawnParticles(this.x, this.y - 10, '#55ff88', 6, 2.2, 1.5);
+            Effects.spawnFloatingText(this.x, this.y - 20, `-${tickDmg}`, '#77ff99', 15);
+          }
+          if (this.hp <= 0) {
+            this._onDied();
+            return;
+          }
         }
       }
 
@@ -566,7 +579,7 @@ export const Player: PlayerInterface & {
         this.chargePeakFlash = 6;
         Sound.slash((this.engulfStruggle % 3) + 1);
         Effects.addSlash(this.x, this.y - 10, Math.random() * Math.PI * 2, 22, 2.2, '#ffe066', true);
-        Effects.spawnParticles(this.x, this.y - 10, '#aaffcc', 9, 3.2, 2);
+        Effects.spawnParticles(this.x, this.y - 10, isBind ? '#e599ff' : '#aaffcc', 9, 3.2, 2);
         boss.onEngulfStruggle?.();
       }
 
@@ -579,18 +592,24 @@ export const Player: PlayerInterface & {
         this.jumpsLeft = 1;
         this.invulnTimer = 34;
         Sound.hit(true);
-        if (!isVine) Sound.slimeSquish();
+        if (!isVine && !isBind) Sound.slimeSquish();
         Effects.triggerHitStop(8, 5.5);
         Effects.triggerZoom(1.07, 10);
         Effects.addShockwave(this.x, this.y - 10, '#ffe055', 75, 3);
-        Effects.spawnFloatingText(this.x, this.y - 30, isVine ? '蔓切断脱出！！' : '破裂脱出！！', '#ffe055', 25);
+        Effects.spawnFloatingText(
+          this.x,
+          this.y - 30,
+          isBind ? '修羅腕撃破！！' : isVine ? '蔓切断脱出！！' : '破裂脱出！！',
+          '#ffe055',
+          25
+        );
         boss.onEngulfEscape?.(true, this);
         return;
       }
 
-      const maxHold = isVine ? 108 : 115;
+      const maxHold = isBind ? 360 : isVine ? 108 : 115;
       if (this.stateTimer >= maxHold) {
-        const finDmg = isVine ? 12 : 24;
+        const finDmg = isBind ? 16 : isVine ? 12 : 24;
         this.hp = Math.max(0, this.hp - finDmg);
         this.state = 'HURT';
         this.stateTimer = 0;
@@ -600,11 +619,11 @@ export const Player: PlayerInterface & {
         this.grounded = false;
         Sound.damage();
         Effects.triggerHitStop(7, 5);
-        Effects.triggerFlash(0.32, isVine ? '#ff4477' : '#44ff88');
+        Effects.triggerFlash(0.32, isBind ? '#aa44ff' : isVine ? '#ff4477' : '#44ff88');
         Effects.spawnFloatingText(
           this.x,
           this.y - 24,
-          isVine ? `生命強奪 -${finDmg}` : `消化吐出 -${finDmg}`,
+          isBind ? `修羅握砕 -${finDmg}` : isVine ? `生命強奪 -${finDmg}` : `消化吐出 -${finDmg}`,
           '#ff5555',
           22
         );
@@ -1194,6 +1213,7 @@ export const Player: PlayerInterface & {
       const dmg = Math.round(baseDmg * t.mult);
       this.registerHit(dmg, t.crit);
       boss.onHit(dmg, (hx + t.x) * 0.5, (hy + t.y) * 0.5, t.crit, null, t.targetRef, t.id);
+      if ((this.state as string) === 'GUARD_BREAK') return;
       const pMult = t.postureMult !== undefined ? t.postureMult : t.crit ? 1.15 : 1.0;
       BossUtil.applyPosture(boss, postureDmg * pMult, this);
 
@@ -1264,7 +1284,30 @@ export const Player: PlayerInterface & {
   },
 
   receiveAttack(rawDmg, knockDir, ax, ay, canParry, boss, onParryCallback = null, options) {
-    if (!this._isBattleActive() || this.state === 'ENGULFED') return;
+    if (!this._isBattleActive()) return;
+    if (this.state === 'ENGULFED') {
+      if (!options?.hitEngulfed) return;
+      this.hp = Math.max(0, this.hp - rawDmg);
+      this.currentHitCombo = 0;
+      this.chargePeakFlash = 6;
+      if (options.releaseEngulf) {
+        this.state = 'HURT';
+        this.stateTimer = 0;
+        this.invulnTimer = 30;
+        this.vx = knockDir * 5.6;
+        this.vy = -3.8;
+        this.grounded = false;
+      } else {
+        this.invulnTimer = 0;
+      }
+      Sound.damage();
+      Effects.triggerHitStop(options.releaseEngulf ? 10 : 5, options.releaseEngulf ? 6 : 3);
+      Effects.triggerFlash(0.32, '#ff2244');
+      Effects.spawnParticles(this.x, this.y - 10, '#ff4466', 18, 4.0, 2);
+      Effects.spawnFloatingText(this.x, this.y - 24, `-${rawDmg}`, '#ff5555', options.releaseEngulf ? 26 : 22);
+      if (this.hp <= 0) this._onDied();
+      return;
+    }
     if (this.invulnTimer > 0) {
       if (this.state === 'DASH' && !this.justDodgedThisDash) {
         this.justDodgedThisDash = true;
@@ -1467,7 +1510,9 @@ export const Player: PlayerInterface & {
     if (this.state === 'DEAD') {
       ctx.filter = 'brightness(0.65) saturate(0.6)';
     } else if (this.state === 'ENGULFED') {
-      if (this.engulfMode === 'VINE_DRAIN') {
+      if (this.engulfMode === 'ASHURA_BIND') {
+        ctx.filter = this.chargePeakFlash > 0 ? 'brightness(1.5)' : 'brightness(0.95) contrast(1.08)';
+      } else if (this.engulfMode === 'VINE_DRAIN') {
         ctx.filter = this.chargePeakFlash > 0 ? 'brightness(1.5)' : 'brightness(0.9) saturate(1.1)';
       } else {
         ctx.globalAlpha = 0.72;
