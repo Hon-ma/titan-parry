@@ -1455,7 +1455,6 @@ const P1_TONES: TelegraphToneMap = {
   P1_FLOOR_SPEARS: 'RED',
   P1_CROSS_SEAL: 'RED',
   P1_ROAR_SHOCKWAVE: 'RED',
-  P1_CLOSE_PUNISH: 'RED',
   P1_RETREAT_LEAP: 'YELLOW',
 };
 
@@ -1769,7 +1768,6 @@ export const AshuraBoss: BossEntity & {
   p2StaggerEngageTimer: number;
   shuraOkuriCampTimer: number;
   shuraOkuriCd: number;
-  p1CloseTimer: number;
   kuzushiCd: number;
   playerCarelessSwingCount: number;
   prevPlayerAttacking: boolean;
@@ -1971,7 +1969,6 @@ export const AshuraBoss: BossEntity & {
   p2StaggerEngageTimer: 0,
   shuraOkuriCampTimer: 0,
   shuraOkuriCd: 0,
-  p1CloseTimer: 0,
   kuzushiCd: 0,
   playerCarelessSwingCount: 0,
   prevPlayerAttacking: false,
@@ -2278,7 +2275,6 @@ export const AshuraBoss: BossEntity & {
     this.p2StaggerEngageTimer = 0;
     this.shuraOkuriCampTimer = 0;
     this.shuraOkuriCd = 0;
-    this.p1CloseTimer = 0;
     this.kuzushiCd = 0;
     this.playerCarelessSwingCount = 0;
     this.prevPlayerAttacking = false;
@@ -2977,12 +2973,6 @@ export const AshuraBoss: BossEntity & {
     const forceYellow = this.unblockableStreak >= 2;
 
     if (this.phase === 1) {
-      if (this.p1CloseTimer >= 72 && !forceYellow && this.lastPattern !== 'P1_CLOSE_PUNISH') {
-        this.p1CloseTimer = 0;
-        this.startPattern('P1_CLOSE_PUNISH', player);
-        return;
-      }
-
       let pool: string[] = [];
       if (inAir && Math.random() < 0.72) {
         pool = ['P1_ANTI_AIR_SWEEP', 'P1_BLADE_BARRAGE', 'P1_CROSS_SEAL'];
@@ -2993,7 +2983,6 @@ export const AshuraBoss: BossEntity & {
           'P1_FLOOR_SPEARS',
           'P1_ROAR_SHOCKWAVE',
           'P1_ASHURA_THUNDER',
-          'P1_CLOSE_PUNISH',
           'P1_RETREAT_LEAP',
         ];
       } else if (dist < 220) {
@@ -3186,7 +3175,6 @@ export const AshuraBoss: BossEntity & {
       P1_FLOOR_SPEARS: 26,
       P1_CROSS_SEAL: 30,
       P1_ROAR_SHOCKWAVE: 28,
-      P1_CLOSE_PUNISH: 28,
       P1_RETREAT_LEAP: 22,
       P2_SHINSOKU_IAI: 21,
       P2_ROKUKAI_DANCE: 24,
@@ -3374,8 +3362,8 @@ export const AshuraBoss: BossEntity & {
       this.phase === 1 &&
       (this.stateTimer ?? 0) >= 84 &&
       (this.stateTimer ?? 0) < 134;
-    this.haloAngle +=
-      (isShinsokuHaloSpin
+    let haloDelta =
+      isShinsokuHaloSpin
         ? 1.15
         : isPhaseSpin
           ? 0.24
@@ -3385,7 +3373,21 @@ export const AshuraBoss: BossEntity & {
               ? 0.055
               : this.state === 'STAGGER'
                 ? 0.008
-                : 0.018) * dt;
+                : 0.018;
+    if (this.state === 'PHASE_CHANGE' && this.phase === 2) {
+      const pt = this.stateTimer ?? 0;
+      if (pt < 210) {
+        haloDelta = 0;
+      } else if (pt < 252) {
+        const hp = clamp((pt - 210) / 42, 0, 1);
+        haloDelta = 1.45 * Math.pow(1 - hp, 1.35);
+      } else if (pt < 284) {
+        haloDelta = 0;
+      } else {
+        haloDelta = 0.018;
+      }
+    }
+    this.haloAngle += haloDelta * dt;
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
     if (this.delayedHp > this.hp) this.delayedHp = Math.max(this.hp, this.delayedHp - 6.5 * dt);
     if (this.shuraOkuriCd > 0) this.shuraOkuriCd = Math.max(0, this.shuraOkuriCd - dt);
@@ -3514,12 +3516,6 @@ export const AshuraBoss: BossEntity & {
 
     // P1 / P2 リアルタイム検知フック
     if (!p2 && this.state !== 'PHASE_CHANGE' && this.state !== 'STAGGER') {
-      const distP1 = Math.abs(player.x - this.x);
-      if (distP1 < 105 && player.y >= GY() - 75) {
-        this.p1CloseTimer += dt;
-      } else {
-        this.p1CloseTimer = Math.max(0, this.p1CloseTimer - dt * 1.2);
-      }
       this.prevPlayerAttacking = player.state === 'ATTACK';
     } else if (p2 && this.state !== 'PHASE_CHANGE' && this.state !== 'STAGGER') {
       const dist = Math.abs(player.x - this.x);
@@ -3704,8 +3700,9 @@ export const AshuraBoss: BossEntity & {
           this.lowerPose = 'REST';
           this.p2Hidden = false;
           this.snapP2Rig();
-          this.haloAlpha = 0.25;
-          this.haloScale = 0.68;
+          // 檻から出た直後は後輪なし・目も闇のまま
+          this.haloAlpha = 0;
+          this.haloScale = 0.28;
           for (let i = 0; i < this.p2Scarf.length; i++) {
             this.p2Scarf[i].x -= i * 1.4;
             this.p2Scarf[i].y -= 6 + i * 1.5;
@@ -3809,8 +3806,11 @@ export const AshuraBoss: BossEntity & {
         Effects.targetZoom = 1.22;
         Effects.zoomTimer = 6;
         Effects.zoomAnchorY = 0.69;
-        this.haloAlpha = lerp(this.haloAlpha, 0.9, 0.12 * dt);
-        this.haloScale = lerp(this.haloScale, 1.0, 0.14 * dt);
+        this.haloAlpha = 0;
+        this.haloScale = 0.28;
+        if (t >= 186) {
+          this.p2Pose = 'stand';
+        }
         if (Math.random() < 0.35 * dt) {
           Effects.spawnParticles(
             this.x + (Math.random() - 0.5) * 68,
@@ -3823,20 +3823,32 @@ export const AshuraBoss: BossEntity & {
           );
         }
       } else if (t < 300) {
-        // 第4幕 (198..300F): 強者の余裕（咆哮なし・静かな立ち上がりと眼光一閃）
-        this.haloAlpha = 1;
-        this.haloScale = lerp(this.haloScale, 1.0, 0.15 * dt);
-        if (t >= 204) {
-          this.p2Pose = 'stand';
+        // 第4幕 (198..300F): 一拍置いてから後輪が回転しながら出現→停止と同時に開眼（咆哮なし）
+        this.p2Pose = 'stand';
+        if (t < 210) {
+          this.haloAlpha = 0;
+          this.haloScale = 0.3;
+        } else if (t < 252) {
+          const hp = clamp((t - 210) / 42, 0, 1);
+          const ease = 1 - Math.pow(1 - hp, 2.2);
+          this.haloAlpha = clamp(hp * 1.4, 0, 1);
+          this.haloScale = lerp(0.32, 1.0, ease);
+          if (prevT < 210 && t >= 210) {
+            Sound.magicCast();
+          }
+        } else {
+          this.haloAlpha = 1;
+          this.haloScale = 1;
+          if (prevT < 252 && t >= 252) {
+            Sound.eyeFlash();
+            const ex = this.x + this.facing * 2;
+            const ey = gy - 88;
+            Effects.addSparkLine(ex, ey, 0, 28, '#ffe055');
+            Effects.addSparkLine(ex, ey, Math.PI, 28, '#ff3388');
+            Effects.addShockwave(this.x, gy - 86, '#ffe055', 68, 2);
+          }
         }
-        if (prevT < 226 && t >= 226) {
-          Sound.eyeFlash();
-          const ex = this.x + this.facing * 2;
-          const ey = gy - 88;
-          Effects.addSparkLine(ex, ey, 0, 26, '#ffe055');
-          Effects.addSparkLine(ex, ey, Math.PI, 26, '#ff3388');
-        }
-        if (t < 266) {
+        if (t < 268) {
           Effects.targetZoom = 1.2;
           Effects.zoomTimer = 4;
           Effects.zoomAnchorY = 0.7;
@@ -4042,9 +4054,6 @@ export const AshuraBoss: BossEntity & {
       for (let i = 0; i < 10; i++) {
         Effects.addSparkLine(this.x, GY() - 88, (i / 10) * Math.PI * 2, 26 + Math.random() * 14, i % 2 === 0 ? '#ffe055' : '#ff3388');
       }
-    } else if (pat === 'P1_CLOSE_PUNISH') {
-      this.p1CloseTimer = 0;
-      Sound.magicCast();
     } else if (pat === 'P1_RETREAT_LEAP') {
       Sound.dash();
       let awayDir = player.x < this.x ? 1 : -1;
@@ -4469,37 +4478,6 @@ export const AshuraBoss: BossEntity & {
       }
       if (t >= 36) {
         this.roarRings = [];
-        this.state = 'RECOVER';
-        this.stateTimer = 0;
-      }
-    } else if (pat === 'P1_CLOSE_PUNISH') {
-      const prevT = t - dt;
-      if (prevT < 3 && t >= 3) {
-        Sound.bossSlam();
-        Effects.shakeMag = Math.max(Effects.shakeMag, 8.2);
-        Effects.addShockwave(this.x, GY() - 56, '#ff2244', 130, 4);
-        Effects.addShockwave(this.x, GY() - 56, '#1b052b', 112, 6);
-        Effects.addSlash(this.x + this.facing * 42, GY() - 78, this.facing > 0 ? 0.2 : Math.PI - 0.2, 98, 2.4, '#ff2244', true, 'CRESCENT', 14);
-        Effects.addSlash(this.x - this.facing * 42, GY() - 78, this.facing > 0 ? Math.PI - 0.2 : 0.2, 98, 2.4, '#d946ef', true, 'CRESCENT', 14);
-        this.spawnFloorImpact(this.x, 2, '#ff2244');
-        for (let k = 0; k < 10; k++) {
-          Effects.addSparkLine(this.x, GY() - 62, (k / 10) * Math.PI * 2, 26 + Math.random() * 14, k % 2 === 0 ? '#ff2244' : '#ffe055');
-        }
-      }
-      if (t >= 3 && t <= 10 && !this.hitPlayerThisAttack) {
-        if (Math.hypot(player.x - this.x, player.y - 14 - (GY() - 48)) < 122) {
-          this.hitPlayerThisAttack = true;
-          const kDir = Math.abs(player.x - this.x) < 4 ? this.facing : player.x < this.x ? -1 : 1;
-          player.receiveAttack(Math.max(1, Math.round(24 * chipMult)), kDir, this.x, GY() - 48, false, this);
-          if (player.state === 'HURT') {
-            player.x = clamp(player.x + kDir * 14, 24, WW() - 24);
-            player.vx = kDir * 12.8;
-            player.vy = -4.6;
-            Effects.spawnParticles(player.x, player.y - 12, '#ff3366', 14, 4.4, 2.2, 0.04);
-          }
-        }
-      }
-      if (t >= 22) {
         this.state = 'RECOVER';
         this.stateTimer = 0;
       }
@@ -6702,23 +6680,6 @@ export const AshuraBoss: BossEntity & {
           { x: 26, y: hipBase - 24 },
         ];
         tgtRots = [2.45, 1.95, 1.35, -2.45, -1.95, -1.35];
-      } else if (pat === 'P1_CLOSE_PUNISH') {
-        // 張り付き罰技溜め：6腕を胴回りへぎゅっと引き絞り紅蓮エネルギーを圧縮
-        snapScale = 0.36;
-        tgtDrop = 14;
-        tgtTilt = -0.18;
-        tgtPitch = 0.18;
-        tgtSX = 1.08;
-        tgtSY = 0.92;
-        tgtHands = [
-          { x: -34, y: hipBase - 42 },
-          { x: -42, y: hipBase - 26 },
-          { x: -30, y: hipBase - 8 },
-          { x: 34, y: hipBase - 42 },
-          { x: 42, y: hipBase - 26 },
-          { x: 30, y: hipBase - 8 },
-        ];
-        tgtRots = [2.65, 2.25, 1.65, -2.65, -2.25, -1.65];
       } else if (pat === 'P1_RETREAT_LEAP') {
         // 離脱跳躍溜め：腰を深く落として刀を後方へ構える
         snapScale = 0.36;
@@ -7071,23 +7032,6 @@ export const AshuraBoss: BossEntity & {
           { x: 92, y: hipBase + 4 },
         ];
         tgtRots = [2.75, 1.95, 0.95, -2.75, -1.95, -0.95];
-      } else if (pat === 'P1_CLOSE_PUNISH') {
-        // 6腕全方位薙ぎ払い解放：左右全開＋衝撃波放出
-        snapScale = 0.48;
-        tgtDrop = 2;
-        tgtTilt = 0.18;
-        tgtPitch = -0.24;
-        tgtSX = 1.14;
-        tgtSY = 0.90;
-        tgtHands = [
-          { x: -106, y: hipBase - 42 },
-          { x: -112, y: hipBase - 70 },
-          { x: -94, y: hipBase + 6 },
-          { x: 106, y: hipBase - 42 },
-          { x: 112, y: hipBase - 70 },
-          { x: 94, y: hipBase + 6 },
-        ];
-        tgtRots = [1.55, 2.05, 1.05, -1.55, -2.05, -1.05];
       } else if (pat === 'P1_RETREAT_LEAP') {
         // 後方跳躍斬波：空中姿勢で前腕を振り下ろして2連波射出
         snapScale = 0.44;
@@ -9026,14 +8970,17 @@ export const AshuraBoss: BossEntity & {
       rCtx.stroke();
       rCtx.restore();
     }
-    rCtx.rotate(this.haloAngle * 0.22);
-    if (isMain && this.state === 'PHASE_CHANGE') {
-      rCtx.globalAlpha *= clamp(this.haloAlpha ?? 1, 0, 1);
-      const hs = this.haloScale ?? 1;
-      if (Math.abs(hs - 1) > 0.01) rCtx.scale(hs, hs);
+    const hidePhaseHalo = isMain && this.state === 'PHASE_CHANGE' && (this.haloAlpha ?? 1) <= 0.02;
+    if (!hidePhaseHalo) {
+      rCtx.rotate(this.haloAngle * 0.22);
+      if (isMain && this.state === 'PHASE_CHANGE') {
+        rCtx.globalAlpha *= clamp(this.haloAlpha ?? 1, 0, 1);
+        const hs = this.haloScale ?? 1;
+        if (Math.abs(hs - 1) > 0.01) rCtx.scale(hs, hs);
+      }
+      if (auraColor) rCtx.globalAlpha *= 0.55;
+      rCtx.drawImage(s2.halo, -66, -66);
     }
-    if (auraColor) rCtx.globalAlpha *= 0.55;
-    rCtx.drawImage(s2.halo, -66, -66);
     rCtx.restore();
 
     // 3. 背後の長尺黒マフラー＆腰の千切れ黒帯2本
@@ -9119,7 +9066,11 @@ export const AshuraBoss: BossEntity & {
     rCtx.rotate(rig.headPitch);
     rCtx.drawImage(s2.head, -26, -39);
 
-    if (isMain && (this.state === 'WINDUP' || (this.state === 'PHASE_CHANGE' && (this.stateTimer ?? 0) >= 224 && (this.stateTimer ?? 0) <= 272))) {
+    if (isMain && this.state === 'PHASE_CHANGE' && (this.stateTimer ?? 0) < 252) {
+      // 後輪の回転が止まるまでは目を黒く伏せておく
+      rCtx.fillStyle = '#05050a';
+      rCtx.fillRect(-2, -9, 8, 3);
+    } else if (isMain && (this.state === 'WINDUP' || (this.state === 'PHASE_CHANGE' && (this.stateTimer ?? 0) >= 252 && (this.stateTimer ?? 0) <= 290))) {
       const eyeCol =
         this.state === 'PHASE_CHANGE'
           ? '#ff3388'
@@ -9137,7 +9088,7 @@ export const AshuraBoss: BossEntity & {
 
       if (this.state === 'PHASE_CHANGE') {
         const pt = this.stateTimer ?? 0;
-        const gProg = 1 - Math.abs(pt - 236) / 28;
+        const gProg = 1 - Math.abs(pt - 260) / 22;
         if (gProg > 0) {
           const gLen = Math.max(2, Math.round(16 * gProg));
           rCtx.fillStyle = '#ff3388';
