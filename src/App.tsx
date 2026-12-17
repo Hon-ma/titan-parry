@@ -7,9 +7,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ContinentMapUI } from './components/ContinentMapUI';
 import { ControlsModal } from './components/ControlsModal';
 import { TitleScreen } from './components/TitleScreen';
+import { TrainingHUD } from './components/TrainingHUD';
 import { MAP_NODE_DOSSIERS } from './game/bossDossierData';
 import { GameEngine } from './game/engine';
-import { EngineUISnapshot } from './game/types';
+import { EngineUISnapshot, TrainingSandboxOptions } from './game/types';
 
 const INITIAL_SNAPSHOT: EngineUISnapshot = {
   state: 'TITLE',
@@ -21,6 +22,9 @@ const INITIAL_SNAPSHOT: EngineUISnapshot = {
   unlockTargetNode: null,
   muted: false,
   records: {},
+  trainingCompleted: false,
+  trainingPromptDismissed: false,
+  training: null,
 };
 
 export default function App() {
@@ -118,6 +122,41 @@ export default function App() {
     engineRef.current?.resetMapCameraAutoFollow();
   }, []);
 
+  const handleStartTraining = useCallback((mode: 'GUIDED' | 'SANDBOX') => {
+    engineRef.current?.startTraining(mode);
+    canvasRef.current?.focus();
+  }, []);
+
+  const handleSetTrainingStep = useCallback((stepIndex: number) => {
+    engineRef.current?.setTrainingStep(stepIndex);
+    canvasRef.current?.focus();
+  }, []);
+
+  const handleSwitchTrainingSandbox = useCallback(() => {
+    engineRef.current?.switchTrainingToSandbox();
+    canvasRef.current?.focus();
+  }, []);
+
+  const handleStartBossMockBattle = useCallback(() => {
+    engineRef.current?.startBossMockBattle();
+    canvasRef.current?.focus();
+  }, []);
+
+  const handleUpdateTrainingSandbox = useCallback((patch: Partial<TrainingSandboxOptions>) => {
+    engineRef.current?.updateTrainingSandbox(patch);
+    canvasRef.current?.focus();
+  }, []);
+
+  const handleDismissTrainingPrompt = useCallback(() => {
+    engineRef.current?.dismissTrainingPrompt();
+    canvasRef.current?.focus();
+  }, []);
+
+  const handleExitTraining = useCallback(() => {
+    engineRef.current?.exitTrainingToOutpost();
+    canvasRef.current?.focus();
+  }, []);
+
   const totalBosses = MAP_NODE_DOSSIERS.filter((d) => d.kind === 'BOSS').length;
   const clearedCount = MAP_NODE_DOSSIERS.filter(
     (d) => d.kind === 'BOSS' && d.bossId && snapshot.records[d.bossId]?.cleared
@@ -158,6 +197,8 @@ export default function App() {
             skipIntro={skipIntro}
             onWalkToNode={handleWalkToNode}
             onLaunchBoss={handleLaunchBoss}
+            onStartTraining={handleStartTraining}
+            onDismissTrainingPrompt={handleDismissTrainingPrompt}
             onLaunchDevAshuraP2={handleLaunchDevAshuraP2}
             onGoTitle={handleGoTitle}
             onOpenGuide={openControls}
@@ -170,6 +211,22 @@ export default function App() {
             onResetMapFollow={handleResetMapFollow}
           />
         )}
+
+        {snapshot.state === 'BATTLE' &&
+          snapshot.training?.active &&
+          (snapshot.training.mode === 'GUIDED' ||
+            snapshot.training.sandbox.opponent !== 'CLOTH_VOLCANOS' ||
+            snapshot.training.clothVolcanosDefeated) && (
+            <TrainingHUD
+              training={snapshot.training}
+              trainingCompleted={snapshot.trainingCompleted}
+              onSelectStep={handleSetTrainingStep}
+              onSwitchToSandbox={handleSwitchTrainingSandbox}
+              onStartBossMockBattle={handleStartBossMockBattle}
+              onUpdateSandbox={handleUpdateTrainingSandbox}
+              onExit={handleExitTraining}
+            />
+          )}
 
         <ControlsModal isOpen={controlsOpen} onClose={closeControls} />
       </div>

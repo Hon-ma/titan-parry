@@ -54,6 +54,43 @@ export interface BossRecord {
 
 export type MapNodeKind = 'FACILITY' | 'BOSS';
 
+export type TrainingMode = 'NONE' | 'GUIDED' | 'SANDBOX';
+
+export type TrainingSandboxOpponent = 'AUTOMATON' | 'CLOTH_VOLCANOS';
+
+export type TrainingAutomatonBehavior = 'IDLE' | 'YELLOW_PARRY' | 'MIXED_EVADE' | 'SPARRING';
+
+export interface TrainingSandboxOptions {
+  opponent: TrainingSandboxOpponent;
+  behavior: TrainingAutomatonBehavior;
+  immortal: boolean;
+  infiniteGauge: boolean;
+  infiniteFlasks: boolean;
+}
+
+export interface TrainingChecklistItem {
+  label: string;
+  done: boolean;
+  progressText?: string;
+}
+
+export interface TrainingUISnapshot {
+  active: boolean;
+  mode: TrainingMode;
+  stepIndex: number;
+  totalSteps: number;
+  stepTitle: string;
+  stepSummary: string;
+  keyHints: string[];
+  instructorTip: string;
+  tipAlert: boolean;
+  checklist: TrainingChecklistItem[];
+  justCompletedBanner: string | null;
+  allStepsCompleted: boolean;
+  clothVolcanosDefeated: boolean;
+  sandbox: TrainingSandboxOptions;
+}
+
 export interface EngineUISnapshot {
   state: GameState;
   selectedIndex: number;
@@ -64,7 +101,25 @@ export interface EngineUISnapshot {
   unlockTargetNode: number | null;
   muted: boolean;
   records: Record<string, BossRecord>;
+  trainingCompleted: boolean;
+  trainingPromptDismissed: boolean;
+  training: TrainingUISnapshot | null;
 }
+
+export type PlayerTrainingEvent =
+  | { type: 'MOVE' }
+  | { type: 'DOUBLE_JUMP' }
+  | { type: 'DASH' }
+  | { type: 'JUST_DODGE' }
+  | { type: 'WIRE' }
+  | { type: 'HEAL' }
+  | { type: 'STAMINA_EXHAUSTED' }
+  | { type: 'PARRY_PENALTY' }
+  | { type: 'JUST_PARRY' }
+  | { type: 'GUARD_EARLY' }
+  | { type: 'GUARD_CRUSH' }
+  | { type: 'HIT_UNPARRYABLE' }
+  | { type: 'ATTACK_HIT'; attackType: string; isCrit: boolean };
 
 export interface PlayerInterface {
   x: number;

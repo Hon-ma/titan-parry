@@ -1,8 +1,10 @@
 import { AshuraBoss } from './bosses/ashura';
 import { BossUtil } from './bosses/baseBoss';
+import { ClothVolcanosBoss } from './bosses/clothVolcanos';
 import { NatureBoss } from './bosses/nature';
 import { SandwormBoss } from './bosses/sandworm';
 import { SlimeBoss } from './bosses/slime';
+import { TrainingAutomaton } from './bosses/trainingAutomaton';
 import { VolcanosBoss } from './bosses/volcanos';
 import { Const, DEV_ASHURA_P2_ENABLED } from './constants';
 import {
@@ -24,7 +26,15 @@ import { Input } from './input';
 import { PixelArt } from './pixelArt';
 import { Player } from './player';
 import { Sound } from './sound';
-import { BossEntity, BossRecord, EngineUISnapshot, GameState, MovieFlags } from './types';
+import { TrainingManager } from './trainingManager';
+import {
+  BossEntity,
+  BossRecord,
+  EngineUISnapshot,
+  GameState,
+  MovieFlags,
+  TrainingSandboxOptions,
+} from './types';
 
 const RECORDS_STORAGE_KEY = 'titan_parry_records';
 
@@ -77,6 +87,7 @@ export class GameEngine {
   private lastMuted = false;
   // DEV_ONLY: Active developer Phase 2 test session config (null in normal gameplay)
   private devBattleConfig: { bossId: 'ashura'; withTransition: boolean } | null = null;
+  training: TrainingManager = new TrainingManager(() => this.emitUiSnapshot());
 
   private rafId: number | null = null;
   private cleanupInput: (() => void) | null = null;
@@ -129,6 +140,9 @@ export class GameEngine {
       unlockTargetNode: this.unlockAnim ? this.unlockAnim.targetNode : null,
       muted: Sound.muted,
       records: { ...this.records },
+      trainingCompleted: this.training.persisted.completed,
+      trainingPromptDismissed: this.training.persisted.promptDismissed,
+      training: this.training.getSnapshot(),
     };
   }
 
@@ -145,6 +159,7 @@ export class GameEngine {
       isBattleActive: () => this.state === 'BATTLE',
       onDied: () => this.onPlayerDied(),
     });
+    Player.setTrainingCallback((ev) => this.training.handlePlayerEvent(ev));
 
     this.boss = this.bossList[0];
     this.boss.reset();
@@ -190,6 +205,7 @@ export class GameEngine {
 
   destroy() {
     this.destroyed = true;
+    Player.setTrainingCallback(null);
     if (this.rafId !== null) {
       window.cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -274,6 +290,7 @@ export class GameEngine {
 
   goToSelect(keepCurrentNode = false) {
     Sound.init();
+    this.training.stop();
     this.devBattleConfig = null;
     if (!keepCurrentNode) {
       this.currentMapNode = 0;
@@ -323,6 +340,7 @@ export class GameEngine {
 
   goToTitle() {
     Sound.init();
+    this.training.stop();
     this.devBattleConfig = null;
     this.mapWalker.isMoving = false;
     this.mapWalker.queue = [];
@@ -378,7 +396,7 @@ export class GameEngine {
   launchSelectedBoss(overrideSkip?: boolean) {
     if (this.state !== 'SELECT' || this.mapWalker.isMoving || this.unlockAnim !== null) return;
     if (this.currentMapNode < 1) {
-      this.walkToNode(1);
+      this.startTraining(this.training.persisted.completed ? 'SANDBOX' : 'GUIDED');
       return;
     }
     this.selectedIndex = this.currentMapNode - 1;
@@ -388,10 +406,190 @@ export class GameEngine {
     this.startBossBattle(useMovie);
   }
 
+  startTraining(mode: 'GUIDED' | 'SANDBOX') {
+    Sound.init();
+    Sound.confirm();
+    this.devBattleConfig = null;
+    this.currentMapNode = 0;
+    if (mode === 'GUIDED') {
+      this.training.sandbox.opponent = 'AUTOMATON';
+    }
+    const useCloth = mode === 'SANDBOX' && this.training.sandbox.opponent === 'CLOTH_VOLCANOS';
+    TrainingAutomaton.reset();
+    ClothVolcanosBoss.reset();
+    this.boss = useCloth ? ClothVolcanosBoss : TrainingAutomaton;
+    Player.reset();
+    Player.x = 290;
+    Player.y = Const.GROUND_Y;
+    Player.facing = 1;
+    TrainingAutomaton.x = 500;
+    ClothVolcanosBoss.x = 650;
+    Effects.clear();
+    Input.clearAll();
+    this.battleTime = 0;
+    this.playerDeathTimer = 0;
+    this.endOverlayTimer = 0;
+    this.state = 'BATTLE';
+    this.training.start(mode);
+    Effects.camX = Math.max(
+      0,
+      Math.min(
+        Const.WORLD_W - Const.PW,
+        Player.x * 0.55 + this.boss.getFocusX(Player.x) * 0.45 - Const.PW / 2
+      )
+    );
+    this.emitUiSnapshot();
+  }
+
+  setTrainingStep(stepIndex: number) {
+    if (!this.training.active) return;
+    Sound.select();
+    if (this.boss.id !== 'automaton') {
+      this.boss = TrainingAutomaton;
+      TrainingAutomaton.reset();
+      TrainingAutomaton.x = 520;
+      Effects.clear();
+    }
+    Player.hp = Player.maxHp;
+    Player.stamina = Player.maxStamina;
+    Player.staminaExhausted = false;
+    this.training.enterStep(stepIndex);
+    Effects.camX = Math.max(
+      0,
+      Math.min(
+        Const.WORLD_W - Const.PW,
+        Player.x * 0.55 + TrainingAutomaton.getFocusX(Player.x) * 0.45 - Const.PW / 2
+      )
+    );
+  }
+
+  switchTrainingToSandbox() {
+    if (!this.training.active) return;
+    if (this.training.sandbox.opponent === 'CLOTH_VOLCANOS') {
+      this.startBossMockBattle();
+      return;
+    }
+    Sound.confirm();
+    this.boss = TrainingAutomaton;
+    Player.hp = Player.maxHp;
+    Player.stamina = Player.maxStamina;
+    Player.staminaExhausted = false;
+    this.training.switchToSandbox();
+  }
+
+  startBossMockBattle() {
+    if (!this.training.active) return;
+    Sound.init();
+    Sound.confirm();
+    if (this.training.mode !== 'SANDBOX') {
+      this.training.switchToSandbox();
+    }
+    this.training.setSandboxOptions({ opponent: 'CLOTH_VOLCANOS' });
+    this.training.markClothVolcanosReset();
+    this.boss = ClothVolcanosBoss;
+    Player.reset();
+    Player.x = 290;
+    Player.y = Const.GROUND_Y;
+    Player.facing = 1;
+    Effects.clear();
+    Input.clearAll();
+    this.battleTime = 0;
+    this.playerDeathTimer = 0;
+    this.endOverlayTimer = 0;
+    this.state = 'MOVIE';
+    this.movieTimer = 0;
+    this.movieFlags = { landed: false, roared: false, eyeFlashed: false };
+    Effects.camX = 0;
+    ClothVolcanosBoss.setupMovie?.();
+    this.emitUiSnapshot();
+  }
+
+  returnFromClothVolcanosToAutomaton(reason: 'ESC' | 'DEFEATED') {
+    if (!this.training.active) return;
+    Effects.timeScale = 1.0;
+    Effects.slowMoTimer = 0;
+    Effects.zoom = 1.0;
+    Effects.targetZoom = 1.0;
+    Effects.zoomTimer = 0;
+    Effects.zoomAnchorY = 0.5;
+    Effects.impactFrames = 0;
+    this.state = 'BATTLE';
+    this.movieTimer = 0;
+    this.playerDeathTimer = 0;
+    this.endOverlayTimer = 0;
+    this.boss = TrainingAutomaton;
+    TrainingAutomaton.reset();
+    TrainingAutomaton.x = 520;
+    ClothVolcanosBoss.reset();
+    Player.reset();
+    Player.x = 290;
+    Player.y = Const.GROUND_Y;
+    Player.facing = 1;
+    Effects.clear();
+    Input.clearAll();
+    if (reason === 'DEFEATED') {
+      Sound.confirm();
+      this.training.handleClothVolcanosPlayerDefeated();
+    } else {
+      Sound.select();
+      this.training.handleClothVolcanosReturned();
+    }
+    Effects.camX = Math.max(
+      0,
+      Math.min(
+        Const.WORLD_W - Const.PW,
+        Player.x * 0.55 + TrainingAutomaton.getFocusX(Player.x) * 0.45 - Const.PW / 2
+      )
+    );
+    this.emitUiSnapshot();
+  }
+
+  updateTrainingSandbox(patch: Partial<TrainingSandboxOptions>) {
+    if (patch.opponent === 'CLOTH_VOLCANOS') {
+      this.startBossMockBattle();
+      return;
+    }
+    if (patch.opponent === 'AUTOMATON' && this.boss.id !== 'automaton') {
+      Sound.select();
+      this.boss = TrainingAutomaton;
+      TrainingAutomaton.reset();
+      TrainingAutomaton.x = 520;
+      Player.x = 290;
+      Player.y = Const.GROUND_Y;
+      Player.facing = 1;
+      Player.vx = 0;
+      Player.vy = 0;
+      Player.state = 'IDLE';
+      Effects.clear();
+      Input.clearAll();
+      this.training.setSandboxOptions(patch);
+      Effects.camX = Math.max(
+        0,
+        Math.min(
+          Const.WORLD_W - Const.PW,
+          Player.x * 0.55 + TrainingAutomaton.getFocusX(Player.x) * 0.45 - Const.PW / 2
+        )
+      );
+      this.emitUiSnapshot();
+      return;
+    }
+    this.training.setSandboxOptions(patch);
+  }
+
+  dismissTrainingPrompt() {
+    this.training.dismissPrompt();
+  }
+
+  exitTrainingToOutpost() {
+    Sound.select();
+    this.goToSelect(false);
+  }
+
   // DEV_ONLY: Launch Dark Ashura Phase 2 directly without saving attempts/records
   launchDevAshuraP2(withTransition: boolean) {
     if (!DEV_ASHURA_P2_ENABLED) return;
     if (this.state === 'SELECT' && (this.mapWalker.isMoving || this.unlockAnim !== null)) return;
+    this.training.stop();
     const idx = this.bossList.findIndex((b) => b.id === 'ashura');
     if (idx < 0) return;
     this.selectedIndex = idx;
@@ -428,6 +626,7 @@ export class GameEngine {
   }
 
   startBossBattle(playMovie: boolean) {
+    this.training.stop();
     this.devBattleConfig = null;
     const b = this.bossList[this.selectedIndex];
     this.boss = b;
@@ -462,6 +661,14 @@ export class GameEngine {
 
   onPlayerDied() {
     if (this.state !== 'BATTLE') return;
+    // Never let the player die during Automaton training (fallback safety if big hit drops HP to 0 in one frame)
+    if (this.training.active && this.boss.id === 'automaton') {
+      Player.hp = Player.maxHp;
+      Sound.confirm();
+      Effects.spawnParticles(Player.x, Player.y - 12, '#55ff99', 14, 2.5, 2);
+      Effects.spawnFloatingText(Player.x, Player.y - 28, '教官の応急処置！ HP全快', '#55ff99', 18);
+      return;
+    }
     this.state = 'PLAYER_DYING';
     this.playerDeathTimer = 0;
     this.endOverlayTimer = 0;
@@ -646,7 +853,7 @@ export class GameEngine {
             S.confirm();
             this.startBossBattle(!this.skipIntro);
           } else {
-            this.walkToNode(1);
+            this.startTraining(this.training.persisted.completed ? 'SANDBOX' : 'GUIDED');
           }
         } else if (I.wasPressed('back')) {
           this.goToTitle();
@@ -658,6 +865,11 @@ export class GameEngine {
     }
 
     if (this.state === 'MOVIE') {
+      if (this.training.active && this.boss.id === 'cloth_volcanos' && !this.uiModalOpen && I.wasPressed('back')) {
+        this.returnFromClothVolcanosToAutomaton('ESC');
+        I.endFrame();
+        return;
+      }
       this.movieTimer++;
       E.updateAmbient();
       E.update(1.0);
@@ -812,10 +1024,21 @@ export class GameEngine {
       E.updateAmbient();
       E.update(dt);
 
+      if (this.training.active && this.boss.id === 'cloth_volcanos' && !this.uiModalOpen && I.wasPressed('back')) {
+        this.returnFromClothVolcanosToAutomaton('ESC');
+        I.endFrame();
+        return;
+      }
+
       if (this.playerDeathTimer >= 88) {
         E.timeScale = 1.0;
         E.slowMoTimer = 0;
         I.clearAll();
+        if (this.training.active && this.boss.id === 'cloth_volcanos') {
+          this.returnFromClothVolcanosToAutomaton('DEFEATED');
+          I.endFrame();
+          return;
+        }
         this.endOverlayTimer = 0;
         this.state = 'GAMEOVER';
         S.playTone(130, 52, 0.75, 'triangle', 0.22);
@@ -866,9 +1089,22 @@ export class GameEngine {
     const now = performance.now();
     I.recordDirection(Player.facing, now);
 
+    if (this.training.active && !this.uiModalOpen && I.wasPressed('back')) {
+      if (this.boss.id === 'cloth_volcanos') {
+        this.returnFromClothVolcanosToAutomaton('ESC');
+      } else {
+        this.exitTrainingToOutpost();
+      }
+      I.endFrame();
+      return;
+    }
+
     Player.update(dt, now, this.boss);
     this.boss.update(dt, Player);
     BossUtil.updateGenericPosture(this.boss, dt);
+    if (this.training.active) {
+      this.training.update(dt);
+    }
     this.updateCamera(dt);
     E.updateAmbient();
     E.update(dt);
@@ -976,6 +1212,7 @@ export class GameEngine {
     const isDesert = theme === 'scorching_desert';
     const isGrove = theme === 'sacred_grove';
     const isAshura = theme === 'ashura_peak';
+    const isOutpost = theme === 'vanguard_outpost';
 
     const skyImg = isUrban
       ? PixelArt.urbanSkyCache
@@ -985,7 +1222,9 @@ export class GameEngine {
           ? PixelArt.groveSkyCache
           : isAshura
             ? PixelArt.ashuraSkyCache
-            : PixelArt.skyCache;
+            : isOutpost
+              ? PixelArt.outpostSkyCache
+              : PixelArt.skyCache;
     const midImg = isUrban
       ? PixelArt.urbanMidCache
       : isDesert
@@ -994,7 +1233,9 @@ export class GameEngine {
           ? PixelArt.groveMidCache
           : isAshura
             ? PixelArt.ashuraMidCache
-            : PixelArt.midCache;
+            : isOutpost
+              ? PixelArt.outpostMidCache
+              : PixelArt.midCache;
     const floorImg = isUrban
       ? PixelArt.urbanFloorCache
       : isDesert
@@ -1003,11 +1244,13 @@ export class GameEngine {
           ? PixelArt.groveFloorCache
           : isAshura
             ? PixelArt.ashuraFloorCache
-            : PixelArt.floorCache;
+            : isOutpost
+              ? PixelArt.outpostFloorCache
+              : PixelArt.floorCache;
 
     ctx.drawImage(skyImg, Math.round(-cx * 0.18), 0);
     ctx.drawImage(midImg, Math.round(-cx * 0.48), 0);
-    if (!isUrban && this.boss && this.boss.phase === 2) {
+    if (!isUrban && !isOutpost && this.boss && this.boss.phase === 2) {
       ctx.fillStyle = isDesert
         ? 'rgba(165, 28, 10, 0.24)'
         : isGrove
@@ -1042,7 +1285,9 @@ export class GameEngine {
             ? this.boss?.phase === 2
               ? '#ff3388'
               : '#c044ff'
-            : '#4488ff';
+            : isOutpost
+              ? '#e8b84b'
+              : '#4488ff';
     ctx.fillRect(0, 0, 3, C.GROUND_Y);
     ctx.fillRect(C.WORLD_W - 3, 0, 3, C.GROUND_Y);
 
@@ -1051,6 +1296,7 @@ export class GameEngine {
       else if (isDesert) this.drawDesertObelisk(ctx, bx, C.GROUND_Y);
       else if (isGrove) this.drawGroveLantern(ctx, bx, C.GROUND_Y);
       else if (isAshura) this.drawAshuraLantern(ctx, bx, C.GROUND_Y);
+      else if (isOutpost) this.drawOutpostTorch(ctx, bx, C.GROUND_Y);
       else this.drawBrazier(ctx, bx, C.GROUND_Y);
     }
     for (const e of E.embers) {
@@ -1091,6 +1337,12 @@ export class GameEngine {
               ? `rgba(220, 80, 255, ${e.alpha * 0.9})`
               : `rgba(175, 110, 255, ${e.alpha * 0.75})`;
         ctx.fillRect(Math.round(e.x), Math.round(e.y), isCrimson ? 2 : 1, 1);
+      } else if (isOutpost) {
+        const isGold = Math.floor(e.x) % 2 === 0;
+        ctx.fillStyle = isGold
+          ? `rgba(255, 206, 102, ${e.alpha * 0.85})`
+          : `rgba(132, 205, 255, ${e.alpha * 0.6})`;
+        ctx.fillRect(Math.round(e.x), Math.round(e.y), isGold ? 2 : 1, 1);
       } else {
         ctx.fillStyle =
           this.boss && this.boss.phase === 2
@@ -1108,6 +1360,9 @@ export class GameEngine {
       this.state === 'PLAYER_DYING'
     ) {
       this.drawAnchors(ctx);
+      if (this.training.active) {
+        TrainingAutomaton.drawInstructor(ctx, this.training.tipAlert);
+      }
       this.boss.draw(ctx, this.state, this.movieTimer);
       if (this.state === 'BATTLE' && BossUtil.isFatalReady(this.boss)) {
         const fp = BossUtil.getFatalPos(this.boss, Player);
@@ -1237,6 +1492,18 @@ export class GameEngine {
     ctx.fillRect(bx - 1, by - 25 - (f % 2), 2, 3);
   }
 
+  private drawOutpostTorch(ctx: CanvasRenderingContext2D, bx: number, by: number) {
+    ctx.fillStyle = '#1b1815';
+    ctx.fillRect(bx - 4, by - 14, 8, 14);
+    ctx.fillStyle = '#4a3c2c';
+    ctx.fillRect(bx - 6, by - 16, 12, 3);
+    const f = Math.floor(performance.now() / 95 + bx) % 3;
+    ctx.fillStyle = '#ff6622';
+    ctx.fillRect(bx - 3, by - 20 - f, 6, 4 + f);
+    ctx.fillStyle = '#ffdd66';
+    ctx.fillRect(bx - 1, by - 18 - (f % 2), 2, 3);
+  }
+
   private drawAnchors(ctx: CanvasRenderingContext2D) {
     const best = this.state === 'BATTLE' || this.state === 'PHASE_MOVIE' ? Player.getBestWireTarget(this.boss) : null;
     const theme = this.boss && this.boss.stageTheme ? this.boss.stageTheme : 'ruins';
@@ -1244,6 +1511,7 @@ export class GameEngine {
     const isDesert = theme === 'scorching_desert';
     const isGrove = theme === 'sacred_grove';
     const isAshura = theme === 'ashura_peak';
+    const isOutpost = theme === 'vanguard_outpost';
     for (const a of Const.ANCHORS) {
       const isBest = best && best.type === 'ANCHOR' && best.x === a.x && best.y === a.y;
       const ax = Math.round(a.x);
@@ -1278,6 +1546,15 @@ export class GameEngine {
         ctx.fillRect(ax - 4, ay - 4, 8, 8);
         ctx.fillStyle = isBest ? '#ffffff' : '#f5d061';
         ctx.fillRect(ax - 2, ay - 2, 4, 4);
+      } else if (isOutpost) {
+        ctx.fillStyle = '#3d2a18';
+        ctx.fillRect(ax - 1, 0, 2, ay);
+        ctx.fillStyle = '#1c1510';
+        ctx.fillRect(ax - 6, ay - 5, 12, 10);
+        ctx.fillStyle = isBest ? '#66ffff' : '#d69929';
+        ctx.fillRect(ax - 4, ay - 3, 8, 6);
+        ctx.fillStyle = isBest ? '#ffffff' : '#ffe885';
+        ctx.fillRect(ax - 2, ay - 1, 4, 2);
       } else {
         ctx.fillStyle = '#090b12';
         ctx.fillRect(ax - 5, ay - 5, 10, 10);
@@ -1424,8 +1701,11 @@ export class GameEngine {
     }
 
     // ボスHPバー＋体幹（ブレイク）ゲージ
-    const bw = 720;
-    const bx = (W - bw) / 2;
+    const hideSidePanelForMock =
+      this.training.active && this.boss.id === 'cloth_volcanos' && !this.training.clothVolcanosDefeated;
+    const isTrainingHud = this.training.active && !hideSidePanelForMock;
+    const bw = isTrainingHud ? 470 : 720;
+    const bx = isTrainingHud ? 326 : (W - bw) / 2;
     const by = 32;
     dCtx.fillStyle = 'rgba(0, 0, 0, 0.75)';
     dCtx.fillRect(bx - 4, by - 4, bw + 8, 30);
@@ -1454,7 +1734,14 @@ export class GameEngine {
     dCtx.font = 'bold 16px sans-serif';
     dCtx.textAlign = 'center';
     dCtx.fillStyle = '#eee';
-    dCtx.fillText(`${info.name}  ${info.p2Title}`, W / 2, by - 10);
+    dCtx.fillText(info.p2Title ? `${info.name}  ${info.p2Title}` : info.name, bx + bw / 2, by - 10);
+
+    if (hideSidePanelForMock && this.state === 'BATTLE') {
+      dCtx.fillStyle = 'rgba(220, 232, 255, 0.72)';
+      dCtx.font = 'bold 12px monospace';
+      dCtx.textAlign = 'right';
+      dCtx.fillText('[ESC] カラクリ稽古へ戻る', W - 16, 26);
+    }
 
     // 致命の一撃 / 呑み込み脱出プロンプト
     if (this.state === 'BATTLE' && P.state === 'ENGULFED') {

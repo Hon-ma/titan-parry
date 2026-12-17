@@ -62,6 +62,9 @@ export const PixelArt = {
   ashuraSkyCache: null as unknown as HTMLCanvasElement,
   ashuraMidCache: null as unknown as HTMLCanvasElement,
   ashuraFloorCache: null as unknown as HTMLCanvasElement,
+  outpostSkyCache: null as unknown as HTMLCanvasElement,
+  outpostMidCache: null as unknown as HTMLCanvasElement,
+  outpostFloorCache: null as unknown as HTMLCanvasElement,
   initialized: false,
 
   createSprite(rows: string[], palette: Record<string, string>): HTMLCanvasElement {
@@ -1179,5 +1182,170 @@ export const PixelArt = {
       }
     }
     this.ashuraFloorCache = aFl;
+
+    // 討伐団の前線砦・訓練場ステージ（vanguard_outpost）
+    const oSky = document.createElement('canvas');
+    oSky.width = 640;
+    oSky.height = GY;
+    const osg = oSky.getContext('2d')!;
+    const oSkyCols = ['#050814', '#081024', '#0e1b38', '#15274a', '#1d345e'];
+    for (let y = 0; y < GY; y++) {
+      const fy = (y / GY) * (oSkyCols.length - 1);
+      const i0 = Math.floor(fy);
+      const frac = fy - i0;
+      for (let x = 0; x < oSky.width; x++) {
+        const thresh = this.BAYER4[y & 3][x & 3] / 16;
+        const ci = Math.min(oSkyCols.length - 1, i0 + (frac > thresh ? 1 : 0));
+        osg.fillStyle = oSkyCols[ci];
+        osg.fillRect(x, y, 1, 1);
+      }
+    }
+    // 星空＆金色の三日月
+    for (let i = 0; i < 48; i++) {
+      const sx = (i * 83 + 19) % oSky.width;
+      const sy = 10 + ((i * 41 + 7) % 108);
+      osg.fillStyle = i % 5 === 0 ? '#ffe89e' : '#89a7d4';
+      osg.fillRect(sx, sy, 1, 1);
+    }
+    const omx = 512;
+    const omy = 52;
+    for (let y = omy - 18; y <= omy + 18; y++) {
+      for (let x = omx - 18; x <= omx + 18; x++) {
+        const d1 = Math.hypot(x - omx, y - omy);
+        const d2 = Math.hypot(x - (omx - 7), y - (omy - 2));
+        if (d1 <= 15 && d2 > 13) {
+          osg.fillStyle = d1 > 12 ? '#d9b55b' : '#fff0b8';
+          osg.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+    // 遠景の荒海と水平線＋西岸の灯台シルエット
+    osg.fillStyle = '#091b30';
+    osg.fillRect(0, GY - 64, oSky.width, 64);
+    osg.fillStyle = '#153659';
+    osg.fillRect(0, GY - 64, oSky.width, 3);
+    for (let i = 0; i < 42; i++) {
+      const wx = (i * 37 + 11) % (oSky.width - 14);
+      const wy = GY - 58 + (i % 9) * 5;
+      osg.fillStyle = i % 3 === 0 ? '#4e91bd' : '#25567a';
+      osg.fillRect(wx, wy, 7 + (i % 5), 1);
+    }
+    // 左端の断崖灯台と淡い光条
+    osg.fillStyle = '#101829';
+    osg.fillRect(54, GY - 114, 16, 62);
+    osg.fillStyle = '#22304d';
+    osg.fillRect(56, GY - 112, 5, 58);
+    osg.fillStyle = '#ffe585';
+    osg.fillRect(57, GY - 122, 10, 8);
+    osg.fillStyle = 'rgba(255, 232, 138, 0.14)';
+    osg.beginPath();
+    osg.moveTo(67, GY - 118);
+    osg.lineTo(195, GY - 145);
+    osg.lineTo(195, GY - 92);
+    osg.closePath();
+    osg.fill();
+    this.outpostSkyCache = oSky;
+
+    // 中景：前線砦の石造城壁・見張り塔・黄金軍旗・木製訓練梁・武器架
+    const oMid = document.createElement('canvas');
+    oMid.width = 760;
+    oMid.height = GY;
+    const omg = oMid.getContext('2d')!;
+    // 低石壁＋銃眼（全幅）
+    omg.fillStyle = '#131926';
+    omg.fillRect(0, GY - 52, oMid.width, 52);
+    omg.fillStyle = '#222b3d';
+    omg.fillRect(0, GY - 50, oMid.width, 46);
+    omg.fillStyle = '#334059';
+    omg.fillRect(0, GY - 52, oMid.width, 3);
+    for (let x = 8; x < oMid.width; x += 28) {
+      omg.fillStyle = '#141a26';
+      omg.fillRect(x, GY - 62, 16, 10);
+      omg.fillStyle = '#2a354a';
+      omg.fillRect(x + 1, GY - 61, 14, 8);
+      omg.fillStyle = '#40506e';
+      omg.fillRect(x + 1, GY - 61, 14, 2);
+    }
+    // 砦の石塔・営舎シルエット（左・中央奥・右）
+    const towers = [
+      { x: 34, w: 68, h: 138, windowY: GY - 98 },
+      { x: 344, w: 86, h: 112, windowY: GY - 82 },
+      { x: 642, w: 72, h: 144, windowY: GY - 102 },
+    ];
+    for (const tw of towers) {
+      omg.fillStyle = '#0e131e';
+      omg.fillRect(tw.x, GY - tw.h, tw.w, tw.h);
+      omg.fillStyle = '#1c2436';
+      omg.fillRect(tw.x + 2, GY - tw.h + 2, tw.w - 4, tw.h - 2);
+      omg.fillStyle = '#2d3952';
+      omg.fillRect(tw.x + 2, GY - tw.h + 2, 6, tw.h - 2);
+      // 胸壁と旗竿
+      omg.fillStyle = '#2a354a';
+      omg.fillRect(tw.x - 4, GY - tw.h - 8, tw.w + 8, 10);
+      omg.fillStyle = '#d4a23c';
+      omg.fillRect(tw.x + Math.floor(tw.w / 2) - 1, GY - tw.h - 32, 2, 24);
+      omg.fillStyle = '#c88928';
+      omg.fillRect(tw.x + Math.floor(tw.w / 2) + 1, GY - tw.h - 31, 18, 10);
+      omg.fillStyle = '#ffe57f';
+      omg.fillRect(tw.x + Math.floor(tw.w / 2) + 1, GY - tw.h - 29, 15, 3);
+      // 暖かい松明の灯る窓
+      omg.fillStyle = '#090d14';
+      omg.fillRect(tw.x + 18, tw.windowY, 10, 16);
+      omg.fillRect(tw.x + tw.w - 28, tw.windowY, 10, 16);
+      omg.fillStyle = '#ffaa33';
+      omg.fillRect(tw.x + 20, tw.windowY + 2, 6, 12);
+      omg.fillRect(tw.x + tw.w - 26, tw.windowY + 2, 6, 12);
+      omg.fillStyle = '#fff5b8';
+      omg.fillRect(tw.x + 22, tw.windowY + 4, 2, 7);
+      omg.fillRect(tw.x + tw.w - 24, tw.windowY + 4, 2, 7);
+    }
+    // 演習場らしい木製武器架と盾・模擬槍
+    for (const rx of [164, 520]) {
+      omg.fillStyle = '#24160d';
+      omg.fillRect(rx, GY - 30, 34, 30);
+      omg.fillStyle = '#5c3c22';
+      omg.fillRect(rx + 2, GY - 28, 3, 28);
+      omg.fillRect(rx + 29, GY - 28, 3, 28);
+      omg.fillRect(rx, GY - 22, 34, 3);
+      // 立て掛けられた木刀・模擬剣
+      for (let s = 0; s < 3; s++) {
+        omg.fillStyle = '#7b8aa6';
+        omg.fillRect(rx + 8 + s * 8, GY - 36, 2, 34);
+        omg.fillStyle = '#d4a23c';
+        omg.fillRect(rx + 6 + s * 8, GY - 12, 6, 2);
+      }
+    }
+    this.outpostMidCache = oMid;
+
+    // 地面：鍛錬場の石畳＋中央の木製稽古デッキ＆白線マーキング
+    const oFl = document.createElement('canvas');
+    oFl.width = WW;
+    oFl.height = PH - GY;
+    const ofg = oFl.getContext('2d')!;
+    ofg.fillStyle = '#141a26';
+    ofg.fillRect(0, 0, WW, oFl.height);
+    for (let y = 0; y < oFl.height; y += 8) {
+      ofg.fillStyle = '#090c14';
+      ofg.fillRect(0, y, WW, 1);
+      const off = y % 16 === 0 ? 0 : 14;
+      for (let x = off; x < WW; x += 28) ofg.fillRect(x, y, 1, 8);
+      ofg.fillStyle = y === 0 ? '#495a78' : '#232c3d';
+      ofg.fillRect(0, y + 1, WW, 1);
+    }
+    // 中央訓練エリア（x: 160..800）に木製稽古デッキと黄金の演習境界線
+    ofg.fillStyle = '#362316';
+    ofg.fillRect(160, 0, 640, 12);
+    ofg.fillStyle = '#5c3c24';
+    ofg.fillRect(160, 1, 640, 3);
+    for (let px = 160; px <= 800; px += 24) {
+      ofg.fillStyle = '#1f130c';
+      ofg.fillRect(px, 0, 1, 12);
+      ofg.fillStyle = '#87603c';
+      ofg.fillRect(px + 2, 2, 2, 1);
+    }
+    ofg.fillStyle = '#e8b84b';
+    ofg.fillRect(160, 0, 6, 3);
+    ofg.fillRect(794, 0, 6, 3);
+    this.outpostFloorCache = oFl;
   },
 };

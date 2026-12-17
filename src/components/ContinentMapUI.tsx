@@ -10,9 +10,12 @@ import {
   Lock,
   Map as MapIcon,
   Move,
+  Shield,
+  Sliders,
   Swords,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { MAP_NODE_DOSSIERS } from '../game/bossDossierData';
@@ -32,6 +35,8 @@ interface ContinentMapUIProps {
   skipIntro: boolean;
   onWalkToNode: (nodeIndex: number) => void;
   onLaunchBoss: () => void;
+  onStartTraining: (mode: 'GUIDED' | 'SANDBOX') => void;
+  onDismissTrainingPrompt: () => void;
   onLaunchDevAshuraP2?: (withTransition: boolean) => void;
   onGoTitle: () => void;
   onOpenGuide: () => void;
@@ -53,6 +58,8 @@ export function ContinentMapUI({
   skipIntro,
   onWalkToNode,
   onLaunchBoss,
+  onStartTraining,
+  onDismissTrainingPrompt,
   onLaunchDevAshuraP2,
   onGoTitle,
   onOpenGuide,
@@ -503,6 +510,56 @@ export function ContinentMapUI({
         </div>
       </header>
 
+      {/* First-time non-blocking inline training prompt at Frontline Fortress */}
+      {!snapshot.trainingCompleted && !snapshot.trainingPromptDismissed && !hideDossier && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          className="animate-panel-reveal pixel-panel absolute left-3.5 top-14 z-10 max-w-[356px] overflow-hidden pointer-events-auto"
+        >
+          <div className="h-[3px] w-full bg-[#e8b84b]" />
+          <div className="p-2.5 space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Shield className="w-3.5 h-3.5 text-[#ffe066] shrink-0" />
+                <span className="text-xs font-bold tracking-wide text-[#ffe066] pixel-shadow-text">
+                  討伐団教官からの案内
+                </span>
+              </div>
+              <button
+                type="button"
+                aria-label="案内を閉じる"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={onDismissTrainingPrompt}
+                className="text-slate-400 hover:text-white cursor-pointer p-0.5"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <p className="text-[11px] leading-relaxed text-slate-200">
+              巨像へ挑む前に、模擬訓練場でジャストパリィ・三色予兆の見極め・立体機動を教官と稽古できます。
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => onStartTraining('GUIDED')}
+                className="pixel-btn-gold flex-1 py-1.5 px-2.5 text-[11px] font-bold tracking-wide whitespace-nowrap cursor-pointer"
+              >
+                ▶ 模擬訓練場へ進む
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={onDismissTrainingPrompt}
+                className="pixel-btn py-1.5 px-2.5 text-[11px] text-slate-300 hover:text-white whitespace-nowrap cursor-pointer"
+              >
+                今はスキップ
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Bottom-left Interactive Minimap + Quick-Select Waypoint Strip + Camera Recenter */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
@@ -699,18 +756,51 @@ export function ContinentMapUI({
                   <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
                 </button>
 
-                <div
-                  aria-disabled="true"
-                  className="pixel-inset w-full flex items-center justify-between px-3 py-2 text-xs text-slate-500"
-                >
-                  <span className="flex items-center gap-2">
-                    <Swords className="w-3.5 h-3.5 text-slate-500" />
-                    <span>模擬訓練場（チュートリアル）</span>
-                  </span>
-                  <span className="font-mono-tech text-[10px] text-slate-500">
-                    今後実装予定
-                  </span>
-                </div>
+                {snapshot.trainingCompleted ? (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[10px] text-emerald-300 px-0.5">
+                      <span className="flex items-center gap-1 font-bold">
+                        <Check className="w-3 h-3 shrink-0" />
+                        <span>模擬訓練 修了済み · 自由練習開放</span>
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => onStartTraining('GUIDED')}
+                        className="pixel-btn flex items-center justify-center gap-1.5 px-2 py-2 text-[11px] font-bold text-slate-200 hover:text-white whitespace-nowrap cursor-pointer"
+                      >
+                        <Swords className="w-3.5 h-3.5 text-[#ffe066] shrink-0" />
+                        <span>段階訓練 (7課題)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => onStartTraining('SANDBOX')}
+                        className="pixel-btn flex items-center justify-center gap-1.5 px-2 py-2 text-[11px] font-bold text-[#66ccff] border-[#4b8ec2] hover:text-white whitespace-nowrap cursor-pointer"
+                      >
+                        <Sliders className="w-3.5 h-3.5 text-[#66ccff] shrink-0" />
+                        <span>▶ 自由練習モード</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => onStartTraining('GUIDED')}
+                    className="pixel-btn w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-[#ffe066] border-[#a88232] hover:border-[#ffe066] hover:text-white cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Swords className="w-3.5 h-3.5 text-[#ffe066]" />
+                      <span>▶ 模擬訓練場に入る（全7課題）</span>
+                    </span>
+                    <span className="font-mono-tech text-[10px] text-slate-300">
+                      基礎〜奥義
+                    </span>
+                  </button>
+                )}
               </div>
 
               <div className="mt-auto pt-3">

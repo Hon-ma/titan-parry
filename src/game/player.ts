@@ -4,7 +4,7 @@ import { Effects } from './effects';
 import { Input } from './input';
 import { PixelArt } from './pixelArt';
 import { Sound } from './sound';
-import { BossEntity, PlayerInterface, WireTarget } from './types';
+import { BossEntity, PlayerInterface, PlayerTrainingEvent, WireTarget } from './types';
 
 interface Afterimage {
   x: number;
@@ -72,7 +72,9 @@ export const Player: PlayerInterface & {
   engulfMode: 'ACID' | 'VINE_DRAIN' | 'ASHURA_BIND';
   _isBattleActive: () => boolean;
   _onDied: () => void;
+  _onTrainingEvent: ((ev: PlayerTrainingEvent) => void) | null;
   setCallbacks(cbs: { isBattleActive: () => boolean; onDied: () => void }): void;
+  setTrainingCallback(cb: ((ev: PlayerTrainingEvent) => void) | null): void;
   reset(): void;
   startEngulfed(
     boss: BossEntity,
@@ -150,10 +152,15 @@ export const Player: PlayerInterface & {
   engulfMode: 'ACID',
   _isBattleActive: () => true,
   _onDied: () => {},
+  _onTrainingEvent: null,
 
   setCallbacks(cbs) {
     this._isBattleActive = cbs.isBattleActive;
     this._onDied = cbs.onDied;
+  },
+
+  setTrainingCallback(cb) {
+    this._onTrainingEvent = cb;
   },
 
   reset() {
@@ -283,6 +290,7 @@ export const Player: PlayerInterface & {
     if (this.stamina <= 0) {
       this.staminaExhausted = true;
       this.staminaRegenDelay = 45;
+      this._onTrainingEvent?.({ type: 'STAMINA_EXHAUSTED' });
     } else {
       this.staminaRegenDelay = Math.max(this.staminaRegenDelay, 24);
     }
@@ -757,6 +765,9 @@ export const Player: PlayerInterface & {
       this.parryWindow = this.staminaExhausted ? 0 : baseWin;
       this.parryPenaltyCount = Math.min(3, this.parryPenaltyCount + 1);
       this.parryPenaltyTimer = 44;
+      if (this.parryPenaltyCount >= 2) {
+        this._onTrainingEvent?.({ type: 'PARRY_PENALTY' });
+      }
       this.vx *= 0.25;
       if (moveDir !== 0) this.facing = moveDir;
     }
@@ -779,6 +790,7 @@ export const Player: PlayerInterface & {
       this.vy = Math.min(0, this.vy);
       Sound.dash();
       Effects.spawnParticles(this.x, this.y - 6, '#aaccff', 8, 2.2, 1.5);
+      this._onTrainingEvent?.({ type: 'DASH' });
     }
 
     if (
@@ -802,6 +814,7 @@ export const Player: PlayerInterface & {
         this.facing = target.x >= this.x ? 1 : -1;
         Sound.wire();
         Effects.spawnParticles(this.x, this.y - 12, '#55eeff', 8, 2.5, 1.5);
+        this._onTrainingEvent?.({ type: 'WIRE' });
       }
     }
 
@@ -850,12 +863,16 @@ export const Player: PlayerInterface & {
     }
 
     if (Input.wasBuffered('jump') && (canAct || canExitParry || this.state === 'WIRE') && this.jumpsLeft > 0) {
+      const wasAirborne = !this.grounded;
       Input.consumeBuffer('jump');
       this.vy = -5.4;
       this.grounded = false;
       this.jumpsLeft--;
       this.state = 'JUMP';
       Effects.spawnParticles(this.x, this.y, '#aaddff', 6, 1.8, 1.5);
+      if (wasAirborne) {
+        this._onTrainingEvent?.({ type: 'DOUBLE_JUMP' });
+      }
     }
 
     this.stateTimer += dt;
@@ -867,6 +884,7 @@ export const Player: PlayerInterface & {
       if (moveDir !== 0) {
         this.facing = moveDir;
         this.vx = Math.max(-maxSpd, Math.min(maxSpd, this.vx + moveDir * accel * dt));
+        if (this.grounded) this._onTrainingEvent?.({ type: 'MOVE' });
       } else {
         this.vx *= Math.pow(this.grounded ? 0.72 : 0.9, dt);
       }
@@ -929,6 +947,7 @@ export const Player: PlayerInterface & {
         Effects.spawnParticles(this.x, this.y - 10, '#55ff99', 18, 2.8, 2, -0.05);
         Effects.addShockwave(this.x, this.y - 10, '#55ff99', 36, 2);
         Effects.spawnFloatingText(this.x, this.y - 26, `HEAL +${healAmt} & STAMINA MAX`, '#55ff99', 20);
+        this._onTrainingEvent?.({ type: 'HEAL' });
       }
       if (this.stateTimer >= 32) {
         this.state = this.grounded ? 'IDLE' : 'JUMP';
@@ -992,6 +1011,7 @@ export const Player: PlayerInterface & {
             this.registerHit(260, true);
             boss.onHit(260, fp.x, fp.y - 8, true, '致命 260!!');
             BossUtil.onFatalStrike(boss, 380);
+            this._onTrainingEvent?.({ type: 'ATTACK_HIT', attackType: 'FATAL', isCrit: true });
           }
         }
         this.vx *= Math.pow(0.85, dt);
@@ -1022,6 +1042,7 @@ export const Player: PlayerInterface & {
                 this.registerHit(waveDmg, t.crit);
                 boss.onHit(waveDmg, t.x, t.y, t.crit, `衝撃波 ${waveDmg}`, t.targetRef);
                 BossUtil.applyPosture(boss, 14, this);
+                this._onTrainingEvent?.({ type: 'ATTACK_HIT', attackType: 'PLUNGE', isCrit: t.crit });
                 break;
               }
             }
@@ -1226,6 +1247,7 @@ export const Player: PlayerInterface & {
       const dmg = Math.round(baseDmg * t.mult);
       this.registerHit(dmg, t.crit);
       boss.onHit(dmg, (hx + t.x) * 0.5, (hy + t.y) * 0.5, t.crit, null, t.targetRef, t.id);
+      this._onTrainingEvent?.({ type: 'ATTACK_HIT', attackType: this.attackType, isCrit: t.crit });
       if ((this.state as string) === 'GUARD_BREAK') return;
       const pMult = t.postureMult !== undefined ? t.postureMult : t.crit ? 1.15 : 1.0;
       BossUtil.applyPosture(boss, postureDmg * pMult, this);
@@ -1333,6 +1355,7 @@ export const Player: PlayerInterface & {
         Effects.addShockwave(this.x, this.y - 10, '#66eeff', 38, 2);
         Effects.spawnParticles(this.x, this.y - 10, '#88ffff', 16, 3.8, 2);
         Effects.spawnFloatingText(this.x, this.y - 26, 'JUST DODGE! (高速溜め)', '#66eeff', 22);
+        this._onTrainingEvent?.({ type: 'JUST_DODGE' });
       }
       return;
     }
@@ -1355,6 +1378,7 @@ export const Player: PlayerInterface & {
       Effects.addShockwave(this.x, this.y - 10, '#d966ff', 54, 2);
       Effects.spawnParticles(this.x, this.y - 10, '#d966ff', 20, 4.0, 2);
       Effects.spawnFloatingText(this.x, this.y - 26, `GUARD CRUSH!! -${rawDmg}`, '#e888ff', 25);
+      this._onTrainingEvent?.({ type: 'GUARD_CRUSH' });
       if (this.hp <= 0) this._onDied();
       return;
     }
@@ -1386,6 +1410,7 @@ export const Player: PlayerInterface & {
       Effects.spawnParticles(px, py, '#ffee77', 30, 5.2, 2, 0.08);
       for (let i = 0; i < 6; i++) Effects.addSparkLine(px, py, Math.random() * Math.PI * 2, 22, '#ffe877');
       Effects.spawnFloatingText(this.x, this.y - 26, 'JUST PARRY!', '#ffe055', 26);
+      this._onTrainingEvent?.({ type: 'JUST_PARRY' });
 
       if (onParryCallback) {
         onParryCallback();
@@ -1397,6 +1422,7 @@ export const Player: PlayerInterface & {
 
     if (canParry && this.state === 'PARRY') {
       this.guardedThisParry = true;
+      this._onTrainingEvent?.({ type: 'GUARD_EARLY' });
       const chip = Math.max(1, Math.round(rawDmg * 0.25));
       this.hp = Math.max(0, this.hp - chip);
       if (options?.noKnockback) {
@@ -1459,6 +1485,9 @@ export const Player: PlayerInterface & {
         Effects.triggerFlash(0.24, '#ffe055');
         Effects.spawnParticles(this.x, this.y - 10, '#ffe055', 16, 4.2, 2);
         Effects.spawnFloatingText(this.x, this.y - 24, '吹飛!!', '#ffe055', 22);
+      }
+      if (!canParry) {
+        this._onTrainingEvent?.({ type: 'HIT_UNPARRYABLE' });
       }
     }
 
