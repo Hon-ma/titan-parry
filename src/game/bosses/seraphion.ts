@@ -722,6 +722,8 @@ export const SeraphionBoss: BossEntity & {
   colorShiftFlash: number;
   hasBladeR: boolean;
   hasBladeL: boolean;
+  hasLowerCrystal: boolean;
+  lowerDropOffset: number;
 
   currentPattern: SeraphionPattern | '';
   lastPattern: SeraphionPattern | '';
@@ -751,6 +753,7 @@ export const SeraphionBoss: BossEntity & {
   dragArm: BladeSide;
   dragFollowArm: BladeSide;
   dragActive: boolean;
+  dashPlungeX: number;
 
   detachedArm: BladeSide;
   detachedWasHeld: boolean;
@@ -861,6 +864,8 @@ export const SeraphionBoss: BossEntity & {
   colorShiftFlash: 0,
   hasBladeR: true,
   hasBladeL: true,
+  hasLowerCrystal: true,
+  lowerDropOffset: 0,
 
   currentPattern: '',
   lastPattern: '',
@@ -900,6 +905,7 @@ export const SeraphionBoss: BossEntity & {
   dragArm: 'R',
   dragFollowArm: 'L',
   dragActive: false,
+  dashPlungeX: 680,
 
   detachedArm: 'R',
   detachedWasHeld: false,
@@ -1118,6 +1124,8 @@ export const SeraphionBoss: BossEntity & {
     this.colorShiftFlash = 0;
     this.hasBladeR = true;
     this.hasBladeL = true;
+    this.hasLowerCrystal = true;
+    this.lowerDropOffset = 0;
 
     this.currentPattern = '';
     this.lastPattern = '';
@@ -1142,6 +1150,7 @@ export const SeraphionBoss: BossEntity & {
     this.retrieveGrabbed = false;
 
     this.dragActive = false;
+    this.dashPlungeX = 680;
     this.detachedActive = false;
     this.detachedWasHeld = false;
     this.crystalSlamDone = false;
@@ -1316,6 +1325,8 @@ export const SeraphionBoss: BossEntity & {
     }
     this.hasBladeR = true;
     this.hasBladeL = true;
+    this.hasLowerCrystal = true;
+    this.lowerDropOffset = 0;
   },
 
   shiftBladeAuras() {
@@ -1379,7 +1390,14 @@ export const SeraphionBoss: BossEntity & {
     if (wasSwordAttack) {
       this.swordAttackCount++;
     }
-    if (this.swordAttackCount >= 3 && this.wallState === 'NONE' && this.hasBladeR && this.hasBladeL) {
+    if (
+      this.swordAttackCount >= 3 &&
+      this.wallState !== 'DROPPING' &&
+      this.wallState !== 'REBOUND' &&
+      this.hasBladeR &&
+      this.hasBladeL &&
+      this.boomerangs.length === 0
+    ) {
       this.state = 'COLOR_SHIFT';
       this.stateTimer = 0;
       this.shiftDone = false;
@@ -1393,20 +1411,24 @@ export const SeraphionBoss: BossEntity & {
   updateParts() {
     const gy = GY();
     const floatBob = Math.sin(this.hoverPhase * 0.65) * 1.1;
-    const baseCenterY = gy - 150 - this.hoverY + floatBob;
+    const baseCenterY = gy - 150 + this.lowerDropOffset - this.hoverY + floatBob;
+    const dropT = clamp(this.lowerDropOffset / 34, 0, 1);
 
     if (this.state === 'IDLE' || this.state === 'MOVE') {
       const breath = Math.sin(this.breathPhase * 0.5) * 0.008;
+      const restArm = lerp(0.54, 0.68, dropT);
       if (this.state === 'MOVE') {
-        this.armAngleR = lerp(this.armAngleR, 0.54 + breath, 0.16);
-        this.armAngleL = lerp(this.armAngleL, -0.54 - breath, 0.16);
-        this.bladeRotR = lerp(this.bladeRotR, 0.88, 0.18);
-        this.bladeRotL = lerp(this.bladeRotL, -0.88, 0.18);
+        const restBladeMove = lerp(0.88, 1.18, dropT);
+        this.armAngleR = lerp(this.armAngleR, restArm + breath, 0.16);
+        this.armAngleL = lerp(this.armAngleL, -restArm - breath, 0.16);
+        this.bladeRotR = lerp(this.bladeRotR, restBladeMove, 0.18);
+        this.bladeRotL = lerp(this.bladeRotL, -restBladeMove, 0.18);
       } else {
-        this.armAngleR = lerp(this.armAngleR, 0.54 + breath, 0.14);
-        this.armAngleL = lerp(this.armAngleL, -0.54 - breath, 0.14);
-        this.bladeRotR = lerp(this.bladeRotR, 0.72, 0.16);
-        this.bladeRotL = lerp(this.bladeRotL, -0.72, 0.16);
+        const restBladeIdle = lerp(0.72, 1.12, dropT);
+        this.armAngleR = lerp(this.armAngleR, restArm + breath, 0.14);
+        this.armAngleL = lerp(this.armAngleL, -restArm - breath, 0.14);
+        this.bladeRotR = lerp(this.bladeRotR, restBladeIdle, 0.16);
+        this.bladeRotL = lerp(this.bladeRotL, -restBladeIdle, 0.16);
       }
     }
 
@@ -1510,7 +1532,7 @@ export const SeraphionBoss: BossEntity & {
     const waistY = this.corePos!.y + 38 * Math.cos(tiltRad);
     const lowerX = waistX - 44 * Math.sin(lowerRad);
     const lowerY = Math.min(GY() - 26, waistY + 44 * Math.cos(lowerRad));
-    return [
+    const targets: HitTarget[] = [
       {
         id: 'CROWN',
         x: this.headPos!.x,
@@ -1535,15 +1557,18 @@ export const SeraphionBoss: BossEntity & {
         mult: 0.9,
         crit: false,
       },
-      {
+    ];
+    if (this.hasLowerCrystal) {
+      targets.push({
         id: 'LOWER',
         x: lowerX,
         y: lowerY,
         r: 34,
         mult: 0.8,
         crit: false,
-      },
-    ];
+      });
+    }
+    return targets;
   },
 
   isFatalReady() {
@@ -1695,34 +1720,35 @@ export const SeraphionBoss: BossEntity & {
     };
 
     // Strict effective-hit-envelope selection (never whiff short-range moves out of reach!)
+    const canWallDrop = this.hasLowerCrystal && this.wallState === 'NONE';
     if (absDx <= 95) {
-      add('CLOSE_CRYSTAL_PUNISH', 36);
+      if (this.hasLowerCrystal) add('CLOSE_CRYSTAL_PUNISH', 36);
       add('ALTERNATING_DUO', hasAnyBlade ? 34 : 0);
-      add('SWORD_WALL_DROP', hasBothBlades && this.wallState === 'NONE' ? 14 : 0);
-      if (this.combatTicks > 180) add('SANCTUARY_DISCHARGE', 10);
+      add('SWORD_WALL_DROP', canWallDrop ? 16 : 0);
+      if (this.combatTicks > 180 && this.hasLowerCrystal) add('SANCTUARY_DISCHARGE', 10);
       if (p2 && hasBothBlades) add('P2_SERAPH_JUDGMENT', 16);
     } else if (absDx <= 165) {
       add('ALTERNATING_DUO', hasAnyBlade ? 34 : 0);
       add('DETACHED_MID_CLEAVE', hasAnyBlade ? 28 : 0);
-      add('SWORD_WALL_DROP', hasBothBlades && this.wallState === 'NONE' ? 18 : 0);
-      if (this.combatTicks > 180) add('SANCTUARY_DISCHARGE', 10);
+      add('SWORD_WALL_DROP', canWallDrop ? 20 : 0);
+      if (this.combatTicks > 180 && this.hasLowerCrystal) add('SANCTUARY_DISCHARGE', 10);
       if (p2 && hasBothBlades) add('P2_SERAPH_JUDGMENT', 20);
     } else if (absDx <= 235) {
-      if (absDx <= 205) {
+      if (absDx <= 215) {
         add('DETACHED_MID_CLEAVE', hasAnyBlade ? 26 : 0);
       }
       add('DASH_DRAG_SLASH', hasAnyBlade ? 30 : 0);
       add('TWIN_BOOMERANG', hasBothBlades ? 22 : 0);
-      add('SWORD_WALL_DROP', hasBothBlades && this.wallState === 'NONE' ? 18 : 0);
+      add('SWORD_WALL_DROP', canWallDrop ? 20 : 0);
       add('EYE_FUNNEL_BEAMS', 18);
-      if (this.combatTicks > 180) add('SANCTUARY_DISCHARGE', 12);
+      if (this.combatTicks > 180 && this.hasLowerCrystal) add('SANCTUARY_DISCHARGE', 12);
       if (p2 && hasBothBlades) add('P2_SERAPH_JUDGMENT', 22);
     } else {
       add('DASH_DRAG_SLASH', hasAnyBlade ? 34 : 0);
       add('EYE_FUNNEL_BEAMS', 28);
       add('TWIN_BOOMERANG', hasBothBlades ? 26 : 0);
-      add('SWORD_WALL_DROP', hasBothBlades && this.wallState === 'NONE' ? 18 : 0);
-      if (this.combatTicks > 180) add('SANCTUARY_DISCHARGE', 14);
+      add('SWORD_WALL_DROP', canWallDrop ? 20 : 0);
+      if (this.combatTicks > 180 && this.hasLowerCrystal) add('SANCTUARY_DISCHARGE', 14);
       if (p2 && hasBothBlades && absDx <= 410) add('P2_SERAPH_JUDGMENT', 22);
     }
 
@@ -1804,13 +1830,8 @@ export const SeraphionBoss: BossEntity & {
         break;
       }
       case 'SWORD_WALL_DROP': {
-        this.wallSide =
-          this.auraR === 'YELLOW' && this.auraL !== 'YELLOW' && Math.random() < 0.65
-            ? 'R'
-            : this.auraL === 'YELLOW' && this.auraR !== 'YELLOW' && Math.random() < 0.65
-              ? 'L'
-              : firstArm();
-        this.wallAura = this.wallSide === 'R' ? this.auraR : this.auraL;
+        this.wallSide = 'R';
+        this.wallAura = Math.random() < 0.65 ? 'YELLOW' : rollToneWeighted();
         this.wallTargetX = computeWallCutoffX(player.x);
         this.wallX = this.wallTargetX;
         this.wallY = GY();
@@ -1831,6 +1852,7 @@ export const SeraphionBoss: BossEntity & {
       case 'DASH_DRAG_SLASH': {
         this.dragArm = firstArm();
         this.dragFollowArm = this.dragArm === 'R' ? 'L' : 'R';
+        this.dashPlungeX = player.x;
         this.windupDur = p2 ? 26 : 32;
         this.recoverDur = 36;
         cds.DASH_DRAG_SLASH = 200;
@@ -1847,7 +1869,7 @@ export const SeraphionBoss: BossEntity & {
       }
       case 'DETACHED_MID_CLEAVE': {
         this.detachedArm = firstArm();
-        this.windupDur = p2 ? 28 : 34;
+        this.windupDur = p2 ? 30 : 36;
         this.recoverDur = 32;
         cds.DETACHED_MID_CLEAVE = 190;
         const hand = this.detachedArm === 'R' ? this.handRPos : this.handLPos;
@@ -1914,6 +1936,7 @@ export const SeraphionBoss: BossEntity & {
     if (this.colorShiftFlash > 0) this.colorShiftFlash = Math.max(0, this.colorShiftFlash - dt);
     if (this.delayedHp > this.hp) this.delayedHp = Math.max(this.hp, this.delayedHp - 5.5 * dt);
 
+    this.lowerDropOffset = lerp(this.lowerDropOffset, this.hasLowerCrystal ? 0 : 34, Math.min(1, 0.14 * dt));
     this.updateVisualEffects(dt);
 
     const applySwordHit = (
@@ -2011,16 +2034,16 @@ export const SeraphionBoss: BossEntity & {
       this.wallTimer -= dt;
     } else if (this.wallState === 'REBOUND') {
       this.wallTimer -= dt;
-      const hand = this.wallSide === 'R' ? this.handRPos : this.handLPos;
+      const waistX = this.x;
+      const waistY = this.corePos!.y + 38;
       const prog = clamp(1 - this.wallTimer / 14, 0, 1);
-      this.wallX = lerp(this.wallStartX, hand.x, prog);
-      this.wallY = lerp(this.wallStartY, hand.y, prog);
+      this.wallX = lerp(this.wallStartX, waistX, prog);
+      this.wallY = lerp(this.wallStartY, waistY, prog);
       if (this.wallTimer <= 0) {
         this.wallState = 'NONE';
-        if (this.wallSide === 'R') this.hasBladeR = true;
-        else this.hasBladeL = true;
+        this.hasLowerCrystal = true;
         Sound.slash(2);
-        Effects.spawnParticles(hand.x, hand.y, auraHex(this.wallAura), 10, 2.8, 2);
+        Effects.spawnParticles(waistX, waistY + 24, auraHex(this.wallAura), 14, 3.2, 2);
       }
     }
 
@@ -2254,18 +2277,20 @@ export const SeraphionBoss: BossEntity & {
 
     if (this.state === 'RETRIEVE_SWORD') {
       const distWall = this.wallX - this.x;
-      this.facing = distWall < 0 ? -1 : 1;
-      const stopX = clamp(this.wallX - this.facing * 46, 80, WW() - 80);
+      if (Math.abs(distWall) > 8) this.facing = distWall < 0 ? -1 : 1;
+      const stopX = clamp(this.wallX, 90, WW() - 90);
       if (this.subPhase === 0) {
         const diff = stopX - this.x;
-        if (Math.abs(diff) > 10) {
-          const spd = Math.sign(diff) * Math.min(Math.abs(diff), 6.4);
+        if (Math.abs(diff) > 8) {
+          const spd = Math.sign(diff) * Math.min(Math.abs(diff), 6.6);
           this.vx = lerp(this.vx, spd, 0.24 * dt);
           this.x = clamp(this.x + this.vx * dt, 80, WW() - 80);
-          this.torsoTilt = lerp(this.torsoTilt, 0.16, 0.16 * dt);
-          this.lowerTilt = lerp(this.lowerTilt, 0.24, 0.16 * dt);
-          if (this.wallSide === 'R') this.armAngleR = lerp(this.armAngleR, 0.85, 0.18 * dt);
-          else this.armAngleL = lerp(this.armAngleL, 0.85, 0.18 * dt);
+          this.torsoTilt = lerp(this.torsoTilt, 0.14, 0.16 * dt);
+          this.lowerTilt = lerp(this.lowerTilt, 0.08, 0.16 * dt);
+          this.armAngleR = lerp(this.armAngleR, 0.92, 0.16 * dt);
+          this.armAngleL = lerp(this.armAngleL, -0.92, 0.16 * dt);
+          this.bladeRotR = lerp(this.bladeRotR, 1.32, 0.16 * dt);
+          this.bladeRotL = lerp(this.bladeRotL, -1.32, 0.16 * dt);
         } else {
           this.vx = 0;
           this.subPhase = 1;
@@ -2275,40 +2300,33 @@ export const SeraphionBoss: BossEntity & {
         }
       } else {
         const grabT = this.stateTimer;
-        if (grabT < 11) {
-          const e = easeOutCubic(grabT / 11);
-          this.hoverY = lerp(this.startHoverY, -22, e);
-          this.torsoTilt = lerp(this.startTilt, 0.34, e);
-          this.lowerTilt = lerp(this.startLowerTilt, 0.54, e);
-          if (this.wallSide === 'R') this.armAngleR = lerp(this.startArmR, 0.72, e);
-          else this.armAngleL = lerp(this.startArmL, 0.72, e);
+        if (grabT < 10) {
+          const e = easeOutCubic(grabT / 10);
+          this.hoverY = lerp(this.startHoverY, -10, e);
+          this.torsoTilt = lerp(this.startTilt, 0.0, e);
+          this.lowerTilt = lerp(this.startLowerTilt, 0.0, e);
+          this.armAngleR = lerp(this.startArmR, 1.18, e);
+          this.armAngleL = lerp(this.startArmL, -1.18, e);
+          this.bladeRotR = lerp(this.startBladeR, 1.52, e);
+          this.bladeRotL = lerp(this.startBladeL, -1.52, e);
         } else {
           if (!this.retrieveGrabbed) {
             this.retrieveGrabbed = true;
             this.wallState = 'NONE';
-            if (this.wallSide === 'R') {
-              this.hasBladeR = true;
-              this.bladeRotR = 0.08;
-            } else {
-              this.hasBladeL = true;
-              this.bladeRotL = 0.08;
-            }
+            this.hasLowerCrystal = true;
             Sound.slash(2);
-            Effects.addShockwave(this.wallX, gy - 12, auraHex(this.wallAura), 78, 2.8);
-            Effects.spawnParticles(this.wallX, gy - 14, auraHex(this.wallAura), 22, 4.2, 2.4);
+            Effects.addShockwave(this.wallX, gy - 14, auraHex(this.wallAura), 92, 3.0);
+            Effects.spawnParticles(this.wallX, gy - 18, auraHex(this.wallAura), 24, 4.4, 2.4);
           }
-          const e = easeOutCubic((grabT - 11) / 16);
-          this.hoverY = lerp(-22, 6, Math.sin(e * Math.PI * 0.75));
-          this.torsoTilt = lerp(0.34, 0.0, e);
-          this.lowerTilt = lerp(0.54, 0.0, e);
-          if (this.wallSide === 'R') {
-            this.armAngleR = lerp(0.72, 0.54, e);
-            this.bladeRotR = lerp(0.08, 0.72, e);
-          } else {
-            this.armAngleL = lerp(0.72, -0.54, e);
-            this.bladeRotL = lerp(0.08, -0.72, e);
-          }
-          if (grabT >= 27) {
+          const e = easeOutCubic((grabT - 10) / 16);
+          this.hoverY = lerp(-10, 6, Math.sin(e * Math.PI * 0.75));
+          this.torsoTilt = 0.0;
+          this.lowerTilt = 0.0;
+          this.armAngleR = lerp(1.18, 0.54, e);
+          this.armAngleL = lerp(-1.18, -0.54, e);
+          this.bladeRotR = lerp(1.52, 0.72, e);
+          this.bladeRotL = lerp(-1.52, -0.72, e);
+          if (grabT >= 26) {
             this.hoverY = 0;
             this.torsoTilt = 0.0;
             this.lowerTilt = 0.0;
@@ -2380,19 +2398,14 @@ export const SeraphionBoss: BossEntity & {
         }
       } else if (pat === 'SWORD_WALL_DROP') {
         const e = easeOutCubic(prog);
-        this.hoverY = lerp(this.startHoverY, 22, e);
-        this.torsoTilt = lerp(this.startTilt, -0.08, e);
-        this.lowerTilt = lerp(this.startLowerTilt, -0.04, e);
-        this.headPitchOffset = lerp(0, -0.04, e);
-        if (this.wallSide === 'R') {
-          this.armAngleR = lerp(this.startArmR, -2.75, e);
-          this.bladeRotR = lerp(this.startBladeR, -3.05, e);
-          this.armAngleL = lerp(this.startArmL, -0.65, e);
-        } else {
-          this.armAngleL = lerp(this.startArmL, -2.75, e);
-          this.bladeRotL = lerp(this.startBladeL, -3.05, e);
-          this.armAngleR = lerp(this.startArmR, 0.55, e);
-        }
+        this.hoverY = lerp(this.startHoverY, 36, e);
+        this.torsoTilt = lerp(this.startTilt, -0.1, e);
+        this.lowerTilt = lerp(this.startLowerTilt, -0.06, e);
+        this.headPitchOffset = lerp(0, -0.06, e);
+        this.armAngleR = lerp(this.startArmR, 1.48, e);
+        this.bladeRotR = lerp(this.startBladeR, 1.82, e);
+        this.armAngleL = lerp(this.startArmL, -1.48, e);
+        this.bladeRotL = lerp(this.startBladeL, -1.82, e);
         if (t < wd * 0.45) {
           const awayDir = player.x >= this.x ? 1 : -1;
           let trackX = player.x + awayDir * 98;
@@ -2405,27 +2418,23 @@ export const SeraphionBoss: BossEntity & {
           this.wallTargetX = lerp(this.wallTargetX, trackX, 0.2 * dt);
         }
         this.wallX = this.wallTargetX;
-        if (Math.random() < 0.6 * dt) {
+        if (Math.random() < 0.75 * dt) {
+          Effects.spawnParticles(this.x + (Math.random() - 0.5) * 28, this.corePos!.y + 68, auraHex(this.wallAura), 1, 2.8, 2.0, -0.04);
           Effects.spawnParticles(this.wallTargetX + (Math.random() - 0.5) * 24, gy - 4, auraHex(this.wallAura), 1, 2.6, 1.8, -0.06);
         }
         if (t >= wd) {
           this.state = 'ATTACK';
           this.stateTimer = 0;
           this.captureStartPose();
+          this.hasLowerCrystal = false;
           this.wallState = 'DROPPING';
           this.wallDidHit = false;
-          if (this.wallSide === 'R') {
-            this.hasBladeR = false;
-            this.wallStartX = this.handRPos.x;
-            this.wallStartY = this.handRPos.y;
-          } else {
-            this.hasBladeL = false;
-            this.wallStartX = this.handLPos.x;
-            this.wallStartY = this.handLPos.y;
-          }
+          this.wallStartX = this.x;
+          this.wallStartY = this.corePos!.y + 72;
           this.wallX = this.wallStartX;
           this.wallY = this.wallStartY;
           Sound.slash(2);
+          Effects.addShockwave(this.x, this.corePos!.y + 52, auraHex(this.wallAura), 76, 2.4);
         }
       } else if (pat === 'CLOSE_CRYSTAL_PUNISH') {
         const e = easeOutCubic(prog);
@@ -2450,19 +2459,19 @@ export const SeraphionBoss: BossEntity & {
         }
       } else if (pat === 'DASH_DRAG_SLASH') {
         const e = easeOutCubic(prog);
-        this.hoverY = lerp(this.startHoverY, -28, e);
+        this.hoverY = lerp(this.startHoverY, -26, e);
         this.torsoTilt = lerp(this.startTilt, 0.36, e);
-        this.lowerTilt = lerp(this.startLowerTilt, 0.58, e);
+        this.lowerTilt = lerp(this.startLowerTilt, 0.56, e);
         this.headPitchOffset = lerp(0, 0.08, e);
         this.dragActive = true;
         if (this.dragArm === 'R') {
-          this.armAngleR = lerp(this.startArmR, -0.55, e);
+          this.armAngleR = lerp(this.startArmR, -0.62, e);
           this.armAngleL = lerp(this.startArmL, 0.65, e);
-          this.bladeRotL = lerp(this.startBladeL, 0.9, e);
+          this.bladeRotL = lerp(this.startBladeL, 0.92, e);
         } else {
-          this.armAngleL = lerp(this.startArmL, -0.55, e);
+          this.armAngleL = lerp(this.startArmL, -0.62, e);
           this.armAngleR = lerp(this.startArmR, 0.65, e);
-          this.bladeRotR = lerp(this.startBladeR, 0.9, e);
+          this.bladeRotR = lerp(this.startBladeR, 0.92, e);
         }
         const tip = this.dragArm === 'R' ? this.tipRPos : this.tipLPos;
         const aura = this.dragArm === 'R' ? this.auraR : this.auraL;
@@ -2502,18 +2511,20 @@ export const SeraphionBoss: BossEntity & {
       } else if (pat === 'DETACHED_MID_CLEAVE') {
         const e = easeOutCubic(prog);
         const dir = this.facing;
-        this.torsoTilt = lerp(this.startTilt, 0.18, e);
-        this.lowerTilt = lerp(this.startLowerTilt, 0.32, e);
+        this.hoverY = lerp(this.startHoverY, 14, e);
+        this.torsoTilt = lerp(this.startTilt, -0.1, e);
+        this.lowerTilt = lerp(this.startLowerTilt, -0.04, e);
         if (this.detachedArm === 'R') {
-          this.armAngleR = lerp(this.startArmR, 1.45, e);
+          this.armAngleR = lerp(this.startArmR, -2.15, e);
         } else {
-          this.armAngleL = lerp(this.startArmL, 1.45, e);
+          this.armAngleL = lerp(this.startArmL, -2.15, e);
         }
+        const targetWindRot = this.detachedArm === 'R' ? -dir * 3.85 : dir * 2.433;
         this.detachedActive = true;
-        this.detachedX = lerp(this.detachedStartX, this.x + dir * 70, e);
-        this.detachedY = lerp(this.detachedStartY, gy - 118, e);
-        this.detachedRot = lerp(this.detachedStartRot, -dir * 2.18, e);
-        if (Math.random() < 0.75 * dt) {
+        this.detachedX = lerp(this.detachedStartX, this.x + dir * 20, e);
+        this.detachedY = lerp(this.detachedStartY, gy - 122, e);
+        this.detachedRot = lerp(this.detachedStartRot, targetWindRot, e);
+        if (Math.random() < 0.85 * dt) {
           const aura = this.detachedArm === 'R' ? this.auraR : this.auraL;
           Effects.spawnParticles(this.detachedX, this.detachedY, auraHex(aura), 1, 2.8, 2.0, -0.02);
         }
@@ -2522,6 +2533,7 @@ export const SeraphionBoss: BossEntity & {
           this.stateTimer = 0;
           this.attackDidHit = false;
           this.slashVfxFired = false;
+          this.detachedRot = -dir * 3.85;
           this.captureStartPose();
           Sound.swordSwing();
         }
@@ -2742,19 +2754,18 @@ export const SeraphionBoss: BossEntity & {
         const dropDur = 12;
         const prog = clamp(t / dropDur, 0, 1);
         const throwE = easeOutCubic(Math.min(1, t / 7));
-        this.hoverY = lerp(this.startHoverY, 2, throwE);
-        this.torsoTilt = lerp(this.startTilt, 0.18, throwE);
-        this.lowerTilt = lerp(this.startLowerTilt, 0.28, throwE);
-        if (this.wallSide === 'R') {
-          this.armAngleR = lerp(-2.75, -5.2, throwE);
-        } else {
-          this.armAngleL = lerp(-2.75, -5.2, throwE);
-        }
+        this.hoverY = lerp(this.startHoverY, 6, throwE);
+        this.torsoTilt = lerp(this.startTilt, 0.16, throwE);
+        this.lowerTilt = lerp(this.startLowerTilt, 0.2, throwE);
+        this.armAngleR = lerp(1.48, 0.86, throwE);
+        this.bladeRotR = lerp(1.82, 1.18, throwE);
+        this.armAngleL = lerp(-1.48, -0.86, throwE);
+        this.bladeRotL = lerp(-1.82, -1.18, throwE);
         this.wallX = lerp(this.wallStartX, this.wallTargetX, easeOutCubic(prog));
-        this.wallY = lerp(this.wallStartY + 40, gy, prog * prog);
+        this.wallY = lerp(this.wallStartY + 34, gy, prog * prog);
 
         if (!this.wallDidHit && prog >= 0.48) {
-          const dWall = BossUtil.pointToSeg(player.x, player.y - 12, this.wallX, this.wallY - 120, this.wallX, this.wallY);
+          const dWall = BossUtil.pointToSeg(player.x, player.y - 12, this.wallX, this.wallY - 96, this.wallX, this.wallY);
           if (dWall < 24) {
             this.wallDidHit = true;
             const kDir = player.x < this.wallX ? -1 : 1;
@@ -2859,10 +2870,10 @@ export const SeraphionBoss: BossEntity & {
         const col = auraHex(aura);
         if (this.subPhase === 0) {
           this.dragActive = true;
-          this.hoverY = -28;
+          this.hoverY = -26;
           this.torsoTilt = 0.36;
-          this.lowerTilt = 0.58;
-          const dashSpd = p2 ? 11.4 : 9.6;
+          this.lowerTilt = 0.56;
+          const dashSpd = p2 ? 10.6 : 9.0;
           this.vx = dir * dashSpd;
           this.x = clamp(this.x + this.vx * dt, 80, WW() - 80);
           const tip = this.dragArm === 'R' ? this.tipRPos : this.tipLPos;
@@ -2873,7 +2884,7 @@ export const SeraphionBoss: BossEntity & {
             Effects.spawnParticles(tip.x, gy - 1, col, 3, 3.6, 2.4, 0.07);
           }
           const distAhead = (player.x - this.x) * dir;
-          if ((t >= 6 && distAhead <= 78) || t >= 24) {
+          if ((t >= 3 && distAhead <= 132) || t >= 24) {
             this.subPhase = 1;
             this.stateTimer = 0;
             this.dragActive = false;
@@ -2883,41 +2894,42 @@ export const SeraphionBoss: BossEntity & {
             Sound.swordSwing();
           }
         } else if (this.subPhase === 1) {
+          // Stay low and brake sharply so Hit 1 cleanly sweeps through stationary close/mid players!
           const e = easeOutCubic(clamp(t / 9, 0, 1));
-          this.vx *= Math.pow(0.8, dt);
+          this.vx *= Math.pow(0.68, dt);
           this.x = clamp(this.x + this.vx * dt, 80, WW() - 80);
-          this.hoverY = lerp(this.startHoverY, 22, e);
-          this.torsoTilt = lerp(this.startTilt, -0.1, e);
-          this.lowerTilt = lerp(this.startLowerTilt, -0.05, e);
-          this.headPitchOffset = lerp(0.08, -0.06, e);
+          this.hoverY = lerp(this.startHoverY, -8, e);
+          this.torsoTilt = lerp(this.startTilt, 0.14, e);
+          this.lowerTilt = lerp(this.startLowerTilt, 0.22, e);
+          this.headPitchOffset = lerp(0.08, 0.0, e);
           if (this.dragArm === 'R') {
-            this.armAngleR = lerp(this.startArmR, 2.35, e);
-            this.bladeRotR = lerp(this.startBladeR, 2.68, e);
+            this.armAngleR = lerp(this.startArmR, 1.65, e);
+            this.bladeRotR = lerp(this.startBladeR, 1.82, e);
           } else {
-            this.armAngleL = lerp(this.startArmL, 2.35, e);
-            this.bladeRotL = lerp(this.startBladeL, 2.68, e);
+            this.armAngleL = lerp(this.startArmL, 1.65, e);
+            this.bladeRotL = lerp(this.startBladeL, 1.82, e);
           }
           this.updateParts();
           if (t < 11) {
             this.pushRibbon(this.dragArm, col);
           }
-          if (!this.slashVfxFired && t >= 2.5) {
+          if (!this.slashVfxFired && t >= 2.2) {
             this.slashVfxFired = true;
-            const ang = dir > 0 ? -0.35 : Math.PI + 0.35;
-            Effects.addSlash(this.x + dir * 26, gy - 72, ang, 168, 2.35, col, true, 'CRESCENT', 24);
-            Effects.addShockwave(this.x + dir * 48, gy - 8, col, 86, 2.8);
+            const ang = dir > 0 ? -0.18 : Math.PI + 0.18;
+            Effects.addSlash(this.x + dir * 32, gy - 46, ang, 166, 2.35, col, true, 'CRESCENT', 24);
+            Effects.addShockwave(this.x + dir * 68, gy - 10, col, 86, 2.8);
             Effects.shakeMag = Math.max(Effects.shakeMag, 6.5);
-            Effects.spawnHeavyImpact(this.x + dir * 56, gy - 12, dir, col);
+            Effects.spawnHeavyImpact(this.x + dir * 74, gy - 12, dir, col);
           }
-          if (t >= 2 && t <= 9 && !this.attackDidHit) {
+          if (t >= 1 && t <= 9 && !this.attackDidHit) {
             const shoulder = this.dragArm === 'R' ? this.shoulderRPos : this.shoulderLPos;
             const hand = this.dragArm === 'R' ? this.handRPos : this.handLPos;
             const tip = this.dragArm === 'R' ? this.tipRPos : this.tipLPos;
             const dBlade = BossUtil.pointToSeg(player.x, player.y - 12, hand.x, hand.y, tip.x, tip.y);
             const dArm = BossUtil.pointToSeg(player.x, player.y - 12, shoulder.x, shoulder.y, tip.x, tip.y);
-            if (dBlade < 30 || dArm < 25) {
+            if (dBlade < 34 || dArm < 28) {
               this.attackDidHit = true;
-              applySwordHit(28, dir, tip.x, tip.y, aura);
+              applySwordHit(28, dir, tip.x, Math.min(gy - 12, tip.y), aura);
               Effects.triggerHitStop(5, 6);
             }
           }
@@ -2927,6 +2939,7 @@ export const SeraphionBoss: BossEntity & {
               this.subPhase = 2;
               this.stateTimer = 0;
               this.facing = player.x < this.x ? -1 : 1;
+              this.dashPlungeX = clamp(player.x, 76, WW() - 76);
               this.captureStartPose();
               const fAura = this.dragFollowArm === 'R' ? this.auraR : this.auraL;
               Sound.bossWarn(fAura !== 'YELLOW');
@@ -2938,25 +2951,37 @@ export const SeraphionBoss: BossEntity & {
           }
           return;
         } else if (this.subPhase === 2) {
-          // Raise the OTHER sword high overhead in mid-air before slamming down toward player
-          const windDur = p2 ? 16 : 19;
+          // Rise and aim the OTHER greatsword DEAD VERTICAL pointing straight down over the player!
+          const windDur = p2 ? 17 : 20;
           const e = easeOutCubic(clamp(t / windDur, 0, 1));
-          this.facing = player.x < this.x ? -1 : 1;
-          this.hoverY = lerp(this.startHoverY, 52, e);
-          this.torsoTilt = lerp(this.startTilt, -0.08, e);
-          this.lowerTilt = lerp(this.startLowerTilt, -0.04, e);
-          this.headPitchOffset = lerp(-0.06, -0.04, e);
-          if (this.dragFollowArm === 'R') {
-            this.armAngleR = lerp(this.startArmR, -2.72, e);
-            this.bladeRotR = lerp(this.startBladeR, -3.02, e);
-            this.armAngleL = lerp(this.startArmL, -0.68, e);
-          } else {
-            this.armAngleL = lerp(this.startArmL, -2.72, e);
-            this.bladeRotL = lerp(this.startBladeL, -3.02, e);
-            this.armAngleR = lerp(this.startArmR, 0.68, e);
+          const aimArmAngle = this.dragFollowArm === 'R' ? 1.75 : 1.65;
+          if (t < 10) {
+            this.facing = player.x < this.x ? -1 : 1;
+            this.dashPlungeX = lerp(this.dashPlungeX, clamp(player.x, 76, WW() - 76), 0.28 * dt);
           }
+          this.hoverY = lerp(this.startHoverY, 28 + this.lowerDropOffset, e);
+          this.torsoTilt = lerp(this.startTilt, 0.0, e);
+          this.lowerTilt = lerp(this.startLowerTilt, 0.0, e);
+          this.headPitchOffset = lerp(0, 0.06, e);
+          if (this.dragFollowArm === 'R') {
+            this.armAngleR = lerp(this.startArmR, aimArmAngle, e);
+            this.bladeRotR = lerp(this.startBladeR, 0.0, e);
+            this.armAngleL = lerp(this.startArmL, -0.88, e);
+            this.bladeRotL = lerp(this.startBladeL, -1.25, e);
+          } else {
+            this.armAngleL = lerp(this.startArmL, aimArmAngle, e);
+            this.bladeRotL = lerp(this.startBladeL, 0.0, e);
+            this.armAngleR = lerp(this.startArmR, 0.88, e);
+            this.bladeRotR = lerp(this.startBladeR, 1.25, e);
+          }
+          const curArmAng = this.dragFollowArm === 'R' ? this.armAngleR : this.armAngleL;
+          const followOffX =
+            this.dragFollowArm === 'R'
+              ? this.facing * (42 + Math.sin(curArmAng) * 64)
+              : this.facing * (-42 + Math.sin(curArmAng) * 64);
+          this.x = lerp(this.x, clamp(this.dashPlungeX - followOffX, 76, WW() - 76), 0.26 * dt);
           const fAura = this.dragFollowArm === 'R' ? this.auraR : this.auraL;
-          if (Math.random() < 0.8 * dt) {
+          if (Math.random() < 0.85 * dt) {
             const tip = this.dragFollowArm === 'R' ? this.tipRPos : this.tipLPos;
             Effects.spawnParticles(tip.x, tip.y, auraHex(fAura), 2, 3.0, 2.0);
           }
@@ -2965,52 +2990,72 @@ export const SeraphionBoss: BossEntity & {
             this.stateTimer = 0;
             this.attackDidHit = false;
             this.slashVfxFired = false;
-            this.vx = this.facing * 5.2;
             this.captureStartPose();
             Sound.swordSwing();
           }
         } else {
-          // 2nd sword overhead crushing slam with waist bend parallel to floor!
+          // 2nd Hit: High-speed Vertical Diving Sword Plunge straight into the stone floor!
           const followAura = this.dragFollowArm === 'R' ? this.auraR : this.auraL;
           const followCol = auraHex(followAura);
-          const slamE = easeOutCubic(clamp(t / 8, 0, 1));
-          this.vx *= Math.pow(0.82, dt);
-          this.x = clamp(this.x + this.vx * dt, 80, WW() - 80);
-          this.hoverY = lerp(this.startHoverY, -36, slamE);
-          this.torsoTilt = lerp(this.startTilt, 0.4, slamE);
-          this.lowerTilt = lerp(this.startLowerTilt, 0.64, slamE);
-          this.headPitchOffset = lerp(-0.06, 0.12, slamE);
+          const plungeE = easeOutCubic(clamp(t / 5.5, 0, 1));
+          const plungeArmEnd = this.dragFollowArm === 'R' ? 0.26 : 0.85;
+          this.hoverY = lerp(this.startHoverY, -36 + this.lowerDropOffset, plungeE);
+          this.torsoTilt = lerp(this.startTilt, 0.14, plungeE);
+          this.lowerTilt = lerp(this.startLowerTilt, 0.08, plungeE);
+          this.headPitchOffset = lerp(0.06, 0.12, plungeE);
           if (this.dragFollowArm === 'R') {
-            this.armAngleR = lerp(this.startArmR, -5.25, slamE);
-            this.bladeRotR = lerp(this.startBladeR, -4.92, slamE);
+            this.armAngleR = lerp(this.startArmR, plungeArmEnd, plungeE);
+            this.bladeRotR = 0.0;
+            this.armAngleL = lerp(this.startArmL, -1.15, plungeE);
           } else {
-            this.armAngleL = lerp(this.startArmL, -5.25, slamE);
-            this.bladeRotL = lerp(this.startBladeL, -4.92, slamE);
+            this.armAngleL = lerp(this.startArmL, plungeArmEnd, plungeE);
+            this.bladeRotL = 0.0;
+            this.armAngleR = lerp(this.startArmR, 1.15, plungeE);
           }
+          const curArmAng = this.dragFollowArm === 'R' ? this.armAngleR : this.armAngleL;
+          const followOffX =
+            this.dragFollowArm === 'R'
+              ? dir * (42 + Math.sin(curArmAng) * 64)
+              : dir * (-42 + Math.sin(curArmAng) * 64);
+          this.x = clamp(this.dashPlungeX - followOffX, 76, WW() - 76);
           this.updateParts();
-          if (t < 10) {
+          if (t < 8) {
             this.pushRibbon(this.dragFollowArm, followCol);
           }
-          if (!this.slashVfxFired && t >= 4) {
+          if (!this.slashVfxFired && t >= 5.0) {
             this.slashVfxFired = true;
-            const ang = dir > 0 ? 0.28 : Math.PI - 0.28;
-            Effects.addSlash(this.x + dir * 24, gy - 54, ang, 174, 2.35, followCol, true, 'CRESCENT', 24);
             Sound.bossSlam();
-            Effects.shakeMag = Math.max(Effects.shakeMag, 8.5);
-            const impX = clamp(this.x + dir * 96, 36, WW() - 36);
+            Effects.shakeMag = Math.max(Effects.shakeMag, 9.5);
+            Effects.triggerHitStop(5, 7);
+            Effects.triggerZoom(1.06, 14);
+            const impX = clamp(this.dashPlungeX, 36, WW() - 36);
             this.spawnGroundDestruction(impX, followCol);
-            Effects.addShockwave(impX, gy - 4, followCol, 124, 3.2);
+            Effects.addShockwave(impX, gy - 4, followCol, 138, 3.4);
+            Effects.addShockwave(impX, gy - 4, '#ffffff', 74, 2.2);
             Effects.spawnHeavyImpact(impX, gy - 8, dir, followCol);
+            Effects.addSparkLine(impX, gy - 6, -Math.PI / 2, 74, '#ffffff');
+            for (const off of [-44, -22, 22, 44]) {
+              const mh = 64 - Math.abs(off) * 0.45 + Math.random() * 14;
+              this.crystalPillars.push({
+                x: impX + off,
+                w: 15,
+                h: mh,
+                maxH: mh,
+                color: followCol,
+                life: 0,
+                maxLife: 20,
+              });
+            }
           }
-          if (t >= 2 && t <= 9 && !this.attackDidHit) {
-            const shoulder = this.dragFollowArm === 'R' ? this.shoulderRPos : this.shoulderLPos;
+          if (t >= 1.5 && t <= 9 && !this.attackDidHit) {
             const hand = this.dragFollowArm === 'R' ? this.handRPos : this.handLPos;
             const tip = this.dragFollowArm === 'R' ? this.tipRPos : this.tipLPos;
-            const dBlade = BossUtil.pointToSeg(player.x, player.y - 12, hand.x, hand.y, tip.x, tip.y);
-            const dArm = BossUtil.pointToSeg(player.x, player.y - 12, shoulder.x, shoulder.y, tip.x, tip.y);
-            if (dBlade < 30 || dArm < 24) {
+            const dBlade = BossUtil.pointToSeg(player.x, player.y - 12, hand.x, hand.y, tip.x, Math.min(gy, tip.y));
+            const groundShockHit = t >= 4.5 && Math.abs(player.x - this.dashPlungeX) <= 72 && player.y >= gy - 68;
+            if (dBlade < 32 || groundShockHit) {
               this.attackDidHit = true;
-              applySwordHit(34, dir, tip.x, Math.min(gy - 10, tip.y), followAura);
+              const kDir = player.x < this.dashPlungeX ? -1 : 1;
+              applySwordHit(34, kDir, this.dashPlungeX, gy - 14, followAura);
               Effects.triggerHitStop(6, 7);
             }
           }
@@ -3094,40 +3139,60 @@ export const SeraphionBoss: BossEntity & {
       } else if (pat === 'DETACHED_MID_CLEAVE') {
         const aura = this.detachedArm === 'R' ? this.auraR : this.auraL;
         const col = auraHex(aura);
-        const spinP = easeOutCubic(clamp(t / 10, 0, 1));
-        this.torsoTilt = lerp(this.startTilt, 0.28, spinP);
-        this.lowerTilt = lerp(this.startLowerTilt, 0.48, spinP);
-        if (this.detachedArm === 'R') this.armAngleR = lerp(1.45, 0.45, spinP);
-        else this.armAngleL = lerp(1.45, 0.45, spinP);
+        const dropP = easeOutCubic(clamp(t / 7.5, 0, 1));
+        const rotP = Math.pow(clamp(t / 8.5, 0, 1), 1.35);
+        this.hoverY = lerp(this.startHoverY, -18, dropP);
+        this.torsoTilt = lerp(this.startTilt, 0.34, dropP);
+        this.lowerTilt = lerp(this.startLowerTilt, 0.52, dropP);
+        if (this.detachedArm === 'R') this.armAngleR = lerp(-2.15, 1.15, dropP);
+        else this.armAngleL = lerp(-2.15, 1.15, dropP);
 
-        // Clean forward-downward arc spanning [70..215px], keeping <66px chest pocket safe
-        this.detachedX = this.x + dir * (70 + spinP * 8);
-        this.detachedY = gy - 118 + spinP * 48;
-        this.detachedRot = -dir * (2.18 - spinP * 1.15);
+        // Bold overhead smash crashing flat & parallel onto the stone floor (-dir * PI/2)!
+        this.detachedX = this.x + dir * (20 + dropP * 48);
+        this.detachedY = lerp(gy - 122, gy - 18, dropP);
+        this.detachedRot = -dir * (3.85 - rotP * (3.85 - Math.PI / 2));
 
         const tipX = this.detachedX - Math.sin(this.detachedRot) * 142;
         const tipY = this.detachedY + Math.cos(this.detachedRot) * 142;
 
-        if (t < 11) {
+        if (t < 10) {
           this.pushRibbon('DETACHED', col);
         }
-        if (!this.slashVfxFired && t >= 3) {
+        if (!this.slashVfxFired && t >= 7.0) {
           this.slashVfxFired = true;
-          const ang = dir > 0 ? 0.08 : Math.PI - 0.08;
-          Effects.addSlash(this.x + dir * 74, gy - 90, ang, 142, 1.95, col, true, 'CRESCENT', 22);
-          Effects.addShockwave(this.x + dir * 142, gy - 44, col, 86, 2.8);
-          Effects.shakeMag = Math.max(Effects.shakeMag, 5);
-        }
-
-        if (t >= 2 && t <= 9 && !this.attackDidHit) {
-          const dSeg = BossUtil.pointToSeg(player.x, player.y - 12, this.detachedX, this.detachedY, tipX, tipY);
-          if (dSeg < 28) {
-            this.attackDidHit = true;
-            applySwordHit(30, dir, (this.detachedX + tipX) * 0.5, (this.detachedY + tipY) * 0.5, aura);
-            Effects.triggerHitStop(4, 5);
+          Sound.bossSlam();
+          Effects.shakeMag = Math.max(Effects.shakeMag, 9.5);
+          Effects.triggerHitStop(5, 6);
+          Effects.triggerZoom(1.06, 12);
+          const midImpX = clamp(this.x + dir * 138, 36, WW() - 36);
+          this.spawnGroundDestruction(midImpX, col);
+          Effects.addSlash(this.x + dir * 68, gy - 48, dir > 0 ? 0.14 : Math.PI - 0.14, 162, 2.25, col, true, 'CRESCENT', 22);
+          Effects.addShockwave(this.x + dir * 92, gy - 4, col, 96, 2.8);
+          Effects.addShockwave(this.x + dir * 184, gy - 4, col, 96, 2.8);
+          Effects.spawnHeavyImpact(midImpX, gy - 6, dir, col);
+          for (const off of [84, 122, 160, 198]) {
+            const px = clamp(this.x + dir * off, 24, WW() - 24);
+            this.crystalPillars.push({
+              x: px,
+              w: 14,
+              h: 52,
+              maxH: 52,
+              color: col,
+              life: 0,
+              maxLife: 18,
+            });
           }
         }
-        if (t >= 14) {
+
+        if (t >= 3 && t <= 11 && !this.attackDidHit) {
+          const dSeg = BossUtil.pointToSeg(player.x, player.y - 12, this.detachedX, this.detachedY, tipX, tipY);
+          if (dSeg < 32) {
+            this.attackDidHit = true;
+            applySwordHit(32, dir, (this.detachedX + tipX) * 0.5, Math.min(gy - 12, (this.detachedY + tipY) * 0.5), aura);
+            Effects.triggerHitStop(5, 6);
+          }
+        }
+        if (t >= 16) {
           if (this.detachedWasHeld) {
             if (this.detachedArm === 'R') this.hasBladeR = true;
             else this.hasBladeL = true;
@@ -3254,16 +3319,16 @@ export const SeraphionBoss: BossEntity & {
       } else if (pat === 'P2_SERAPH_JUDGMENT') {
         if (this.subPhase === 0) {
           this.dragActive = true;
-          this.hoverY = -28;
+          this.hoverY = -26;
           this.torsoTilt = 0.36;
-          this.lowerTilt = 0.58;
-          this.vx = dir * 11.4;
+          this.lowerTilt = 0.56;
+          this.vx = dir * 10.6;
           this.x = clamp(this.x + this.vx * dt, 80, WW() - 80);
           if (Math.random() < 1.2 * dt) {
             Effects.addSparkLine(this.tipRPos.x, gy - 2, dir < 0 ? -0.35 : Math.PI + 0.35, 22, auraHex(this.auraR));
             Effects.spawnParticles(this.tipRPos.x, gy - 2, '#ffffff', 3, 4.0, 2.2);
           }
-          if ((t >= 5 && (player.x - this.x) * dir <= 80) || t >= 22) {
+          if ((t >= 3 && (player.x - this.x) * dir <= 128) || t >= 22) {
             this.subPhase = 1;
             this.stateTimer = 0;
             this.dragActive = false;
@@ -3275,27 +3340,27 @@ export const SeraphionBoss: BossEntity & {
         } else if (this.subPhase === 1) {
           const e = easeOutCubic(clamp(t / 9, 0, 1));
           const col = auraHex(this.auraR);
-          this.vx *= Math.pow(0.8, dt);
+          this.vx *= Math.pow(0.68, dt);
           this.x = clamp(this.x + this.vx * dt, 80, WW() - 80);
-          this.hoverY = lerp(this.startHoverY, 18, e);
-          this.torsoTilt = lerp(this.startTilt, -0.08, e);
-          this.lowerTilt = lerp(this.startLowerTilt, -0.04, e);
-          this.armAngleR = lerp(this.startArmR, 2.35, e);
-          this.bladeRotR = lerp(this.startBladeR, 2.68, e);
+          this.hoverY = lerp(this.startHoverY, -8, e);
+          this.torsoTilt = lerp(this.startTilt, 0.14, e);
+          this.lowerTilt = lerp(this.startLowerTilt, 0.22, e);
+          this.armAngleR = lerp(this.startArmR, 1.65, e);
+          this.bladeRotR = lerp(this.startBladeR, 1.82, e);
           this.updateParts();
           if (t < 10) this.pushRibbon('R', col);
-          if (!this.slashVfxFired && t >= 2.5) {
+          if (!this.slashVfxFired && t >= 2.2) {
             this.slashVfxFired = true;
-            Effects.addSlash(this.x + dir * 24, gy - 70, dir > 0 ? -0.35 : Math.PI + 0.35, 162, 2.3, col, true, 'CRESCENT', 22);
-            Effects.spawnHeavyImpact(this.x + dir * 50, gy - 10, dir, col);
+            Effects.addSlash(this.x + dir * 32, gy - 46, dir > 0 ? -0.18 : Math.PI + 0.18, 162, 2.3, col, true, 'CRESCENT', 22);
+            Effects.spawnHeavyImpact(this.x + dir * 68, gy - 10, dir, col);
           }
 
-          if (t >= 2 && t <= 9 && !this.attackDidHit) {
+          if (t >= 1 && t <= 9 && !this.attackDidHit) {
             const dBlade = BossUtil.pointToSeg(player.x, player.y - 12, this.handRPos.x, this.handRPos.y, this.tipRPos.x, this.tipRPos.y);
             const dArm = BossUtil.pointToSeg(player.x, player.y - 12, this.shoulderRPos.x, this.shoulderRPos.y, this.tipRPos.x, this.tipRPos.y);
-            if (dBlade < 28 || dArm < 24) {
+            if (dBlade < 32 || dArm < 26) {
               this.attackDidHit = true;
-              applySwordHit(26, dir, this.tipRPos.x, this.tipRPos.y, this.auraR);
+              applySwordHit(26, dir, this.tipRPos.x, Math.min(gy - 12, this.tipRPos.y), this.auraR);
             }
           }
           if (t >= 12) {
@@ -3317,45 +3382,55 @@ export const SeraphionBoss: BossEntity & {
           }
           return;
         } else if (this.subPhase === 2) {
-          const e = easeOutCubic(clamp(t / 18, 0, 1));
-          this.torsoTilt = lerp(this.startTilt, 0.14, e);
-          this.lowerTilt = lerp(this.startLowerTilt, 0.2, e);
-          this.armAngleL = lerp(this.startArmL, 1.45, e);
-          this.detachedX = lerp(this.detachedStartX, this.x + dir * 70, e);
-          this.detachedY = lerp(this.detachedStartY, gy - 118, e);
-          this.detachedRot = lerp(this.detachedStartRot, -dir * 2.18, e);
-          if (t >= 18) {
+          const e = easeOutCubic(clamp(t / 20, 0, 1));
+          this.hoverY = lerp(this.startHoverY, 14, e);
+          this.torsoTilt = lerp(this.startTilt, -0.1, e);
+          this.lowerTilt = lerp(this.startLowerTilt, -0.04, e);
+          this.armAngleL = lerp(this.startArmL, -2.15, e);
+          this.detachedX = lerp(this.detachedStartX, this.x + dir * 20, e);
+          this.detachedY = lerp(this.detachedStartY, gy - 122, e);
+          this.detachedRot = lerp(this.detachedStartRot, dir * 2.433, e);
+          if (t >= 20) {
             this.subPhase = 3;
             this.stateTimer = 0;
             this.attackDidHit = false;
             this.slashVfxFired = false;
+            this.detachedRot = -dir * 3.85;
             this.captureStartPose();
             Sound.swordSwing();
           }
         } else if (this.subPhase === 3) {
-          const spinP = easeOutCubic(clamp(t / 10, 0, 1));
+          const dropP = easeOutCubic(clamp(t / 7.5, 0, 1));
+          const rotP = Math.pow(clamp(t / 8.5, 0, 1), 1.35);
           const col = auraHex(this.auraL);
-          this.torsoTilt = lerp(this.startTilt, 0.22, spinP);
-          this.lowerTilt = lerp(this.startLowerTilt, 0.34, spinP);
-          this.armAngleL = lerp(1.45, 0.45, spinP);
-          this.detachedX = this.x + dir * (70 + spinP * 8);
-          this.detachedY = gy - 118 + spinP * 48;
-          this.detachedRot = -dir * (2.18 - spinP * 1.15);
+          this.hoverY = lerp(this.startHoverY, -18, dropP);
+          this.torsoTilt = lerp(this.startTilt, 0.34, dropP);
+          this.lowerTilt = lerp(this.startLowerTilt, 0.52, dropP);
+          this.armAngleL = lerp(-2.15, 1.15, dropP);
+          this.detachedX = this.x + dir * (20 + dropP * 48);
+          this.detachedY = lerp(gy - 122, gy - 18, dropP);
+          this.detachedRot = -dir * (3.85 - rotP * (3.85 - Math.PI / 2));
           const tipX = this.detachedX - Math.sin(this.detachedRot) * 142;
           const tipY = this.detachedY + Math.cos(this.detachedRot) * 142;
           if (t < 10) this.pushRibbon('DETACHED', col);
-          if (!this.slashVfxFired && t >= 3) {
+          if (!this.slashVfxFired && t >= 7.0) {
             this.slashVfxFired = true;
-            Effects.addSlash(this.x + dir * 74, gy - 90, dir > 0 ? 0.08 : Math.PI - 0.08, 142, 1.95, col, true, 'CRESCENT', 20);
-            Effects.addShockwave(this.x + dir * 142, gy - 44, col, 78, 2.6);
+            Sound.bossSlam();
+            Effects.shakeMag = Math.max(Effects.shakeMag, 8.5);
+            const midImpX = clamp(this.x + dir * 138, 36, WW() - 36);
+            this.spawnGroundDestruction(midImpX, col);
+            Effects.addSlash(this.x + dir * 68, gy - 48, dir > 0 ? 0.14 : Math.PI - 0.14, 158, 2.2, col, true, 'CRESCENT', 20);
+            Effects.addShockwave(this.x + dir * 92, gy - 4, col, 86, 2.6);
+            Effects.addShockwave(this.x + dir * 184, gy - 4, col, 86, 2.6);
+            Effects.spawnHeavyImpact(midImpX, gy - 6, dir, col);
           }
-          if (t >= 2 && t <= 9 && !this.attackDidHit) {
-            if (BossUtil.pointToSeg(player.x, player.y - 12, this.detachedX, this.detachedY, tipX, tipY) < 28) {
+          if (t >= 3 && t <= 11 && !this.attackDidHit) {
+            if (BossUtil.pointToSeg(player.x, player.y - 12, this.detachedX, this.detachedY, tipX, tipY) < 32) {
               this.attackDidHit = true;
-              applySwordHit(26, dir, (this.detachedX + tipX) * 0.5, (this.detachedY + tipY) * 0.5, this.auraL);
+              applySwordHit(28, dir, (this.detachedX + tipX) * 0.5, Math.min(gy - 12, (this.detachedY + tipY) * 0.5), this.auraL);
             }
           }
-          if (t >= 12) {
+          if (t >= 14) {
             this.detachedActive = false;
             this.hasBladeL = true;
             this.detachedWasHeld = false;
@@ -3463,16 +3538,19 @@ export const SeraphionBoss: BossEntity & {
 
     if (this.state === 'RECOVER') {
       const e = easeInOutCubic(clamp(t / Math.max(1, this.recoverDur), 0, 1));
+      const dropT = clamp(this.lowerDropOffset / 34, 0, 1);
+      const restArm = lerp(0.54, 0.68, dropT);
+      const restBlade = lerp(0.72, 1.12, dropT);
       this.vx *= Math.pow(0.82, dt);
       this.x = clamp(this.x + this.vx * dt, 80, WW() - 80);
       this.hoverY = lerp(this.startHoverY, 0, e);
       this.torsoTilt = lerp(this.startTilt, 0.0, e);
       this.lowerTilt = lerp(this.startLowerTilt, 0.0, e);
       this.headPitchOffset = lerp(this.headPitchOffset, 0, 0.18 * dt);
-      this.armAngleR = lerp(this.startArmR, 0.54, e);
-      this.armAngleL = lerp(this.startArmL, -0.54, e);
-      this.bladeRotR = lerp(this.startBladeR, 0.72, e);
-      this.bladeRotL = lerp(this.startBladeL, -0.72, e);
+      this.armAngleR = lerp(this.startArmR, restArm, e);
+      this.armAngleL = lerp(this.startArmL, -restArm, e);
+      this.bladeRotR = lerp(this.startBladeR, restBlade, e);
+      this.bladeRotL = lerp(this.startBladeL, -restBlade, e);
       if (t >= this.recoverDur) {
         const swordPat =
           this.currentPattern === 'ALTERNATING_DUO' ||
@@ -3596,7 +3674,7 @@ export const SeraphionBoss: BossEntity & {
       }
     };
 
-    const drawBladeWithAura = (bladeSpr: HTMLCanvasElement, aura: TelegraphTone) => {
+    const drawBladeWithAura = (bladeSpr: HTMLCanvasElement, aura: TelegraphTone, tipLen = 142) => {
       const col = isShiftPreBurst ? '#ffffff' : auraHex(aura);
       const rgb = isShiftPreBurst ? '255, 255, 255' : auraRgb(aura);
       const auraPulse = 0.34 + Math.sin(this.hoverPhase * 2.8) * 0.1 + shiftBoost * 0.36;
@@ -3610,7 +3688,7 @@ export const SeraphionBoss: BossEntity & {
       ctx.moveTo(-10 * wScale, -25);
       ctx.lineTo(-42 * wScale, -11);
       ctx.lineTo(-21 * wScale, 18);
-      ctx.lineTo(0, 152 + shiftBoost * 16);
+      ctx.lineTo(0, tipLen + 10 + shiftBoost * 16);
       ctx.lineTo(21 * wScale, 18);
       ctx.lineTo(42 * wScale, -11);
       ctx.lineTo(10 * wScale, -25);
@@ -3635,7 +3713,7 @@ export const SeraphionBoss: BossEntity & {
       ctx.beginPath();
       ctx.moveTo(0, 12);
       ctx.lineTo(-6 - shiftBoost * 3, 22);
-      ctx.lineTo(0, 145);
+      ctx.lineTo(0, tipLen + 3);
       ctx.lineTo(6 + shiftBoost * 3, 22);
       ctx.closePath();
       ctx.fill();
@@ -3645,7 +3723,7 @@ export const SeraphionBoss: BossEntity & {
       ctx.lineWidth = 1.8 + shiftBoost * 1.4;
       ctx.beginPath();
       ctx.moveTo(0, 16);
-      ctx.lineTo(0, 138);
+      ctx.lineTo(0, tipLen - 4);
       ctx.stroke();
       ctx.restore();
     };
@@ -3731,7 +3809,7 @@ export const SeraphionBoss: BossEntity & {
         BossUtil.drawTelegraphRing(ctx, this.x, gy - 44, prog, 'RED');
       } else if (pat === 'DETACHED_MID_CLEAVE') {
         const aura = this.detachedArm === 'R' ? this.auraR : this.auraL;
-        BossUtil.drawDangerZone(ctx, this.x + dir * 144, gy, 152, 12, prog, aura);
+        BossUtil.drawDangerZone(ctx, this.x + dir * 139, gy, 152, 12, prog, aura);
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.strokeStyle = `rgba(${auraRgb(aura)}, ${(0.42 + prog * 0.5).toFixed(2)})`;
@@ -3739,10 +3817,12 @@ export const SeraphionBoss: BossEntity & {
         ctx.setLineDash([7, 5]);
         ctx.beginPath();
         for (let i = 0; i <= 14; i++) {
-          const spP = easeOutCubic(i / 14);
-          const bx = this.x + dir * (70 + spP * 8);
-          const by = gy - 118 + spP * 48;
-          const bRot = -dir * (2.18 - spP * 1.15);
+          const r = i / 14;
+          const dropP = easeOutCubic(clamp(r / 0.88, 0, 1));
+          const rotP = Math.pow(r, 1.35);
+          const bx = this.x + dir * (20 + dropP * 48);
+          const by = lerp(gy - 122, gy - 18, dropP);
+          const bRot = -dir * (3.85 - rotP * (3.85 - Math.PI / 2));
           const tx = bx - Math.sin(bRot) * 142;
           const ty = by + Math.cos(bRot) * 142;
           if (i === 0) ctx.moveTo(tx, ty);
@@ -3841,8 +3921,16 @@ export const SeraphionBoss: BossEntity & {
       if (pat === 'DASH_DRAG_SLASH' && this.subPhase === 2) {
         const fArm = this.dragFollowArm;
         const fAura = fArm === 'R' ? this.auraR : this.auraL;
-        const prog = clamp(st / (p2 ? 16 : 19), 0, 1);
-        BossUtil.drawDangerZone(ctx, clamp(this.x + dir * 96, 60, WW() - 60), gy, 152, 12, prog, fAura);
+        const prog = clamp(st / (p2 ? 17 : 20), 0, 1);
+        const px = clamp(this.dashPlungeX, 60, WW() - 60);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = `rgba(${auraRgb(fAura)}, ${(0.14 + prog * 0.22).toFixed(2)})`;
+        ctx.fillRect(Math.round(px - 10), 0, 20, gy);
+        ctx.fillStyle = `rgba(255, 255, 255, ${(0.08 + prog * 0.16).toFixed(2)})`;
+        ctx.fillRect(Math.round(px - 2), 0, 4, gy);
+        ctx.restore();
+        BossUtil.drawDangerZone(ctx, px, gy, 144, 14, prog, fAura);
       } else if (pat === 'SANCTUARY_DISCHARGE') {
         const pulse = clamp(1 - st / 18, 0, 1);
         ctx.save();
@@ -3854,8 +3942,8 @@ export const SeraphionBoss: BossEntity & {
         ctx.restore();
       } else if (pat === 'P2_SERAPH_JUDGMENT') {
         if (this.subPhase === 2) {
-          const prog = clamp(st / 18, 0, 1);
-          BossUtil.drawDangerZone(ctx, this.x + dir * 144, gy, 148, 12, prog, this.auraL);
+          const prog = clamp(st / 20, 0, 1);
+          BossUtil.drawDangerZone(ctx, this.x + dir * 139, gy, 152, 12, prog, this.auraL);
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
           ctx.strokeStyle = `rgba(${auraRgb(this.auraL)}, ${(0.42 + prog * 0.5).toFixed(2)})`;
@@ -3863,10 +3951,12 @@ export const SeraphionBoss: BossEntity & {
           ctx.setLineDash([7, 5]);
           ctx.beginPath();
           for (let i = 0; i <= 14; i++) {
-            const spP = easeOutCubic(i / 14);
-            const bx = this.x + dir * (70 + spP * 8);
-            const by = gy - 118 + spP * 48;
-            const bRot = -dir * (2.18 - spP * 1.15);
+            const r = i / 14;
+            const dropP = easeOutCubic(clamp(r / 0.88, 0, 1));
+            const rotP = Math.pow(r, 1.35);
+            const bx = this.x + dir * (20 + dropP * 48);
+            const by = lerp(gy - 122, gy - 18, dropP);
+            const bRot = -dir * (3.85 - rotP * (3.85 - Math.PI / 2));
             const tx = bx - Math.sin(bRot) * 142;
             const ty = by + Math.cos(bRot) * 142;
             if (i === 0) ctx.moveTo(tx, ty);
@@ -4016,8 +4106,18 @@ export const SeraphionBoss: BossEntity & {
       isLeftOnScreen: boolean
     ) => {
       if (hasBlade) {
+        const isPlungeBlade =
+          this.currentPattern === 'DASH_DRAG_SLASH' &&
+          this.state === 'ATTACK' &&
+          this.subPhase === 3 &&
+          ((isRightArm && this.dragFollowArm === 'R') || (!isRightArm && this.dragFollowArm === 'L'));
         const bAng = Math.atan2(tip.y - hand.y, tip.x - hand.x) - Math.PI / 2;
         ctx.save();
+        if (isPlungeBlade && tip.y > gy + 1) {
+          ctx.beginPath();
+          ctx.rect(0, 0, WW(), gy + 1);
+          ctx.clip();
+        }
         ctx.translate(Math.round(hand.x + shakeX), Math.round(hand.y));
         ctx.rotate(bAng);
         drawBladeWithAura(bladeSpr, aura);
@@ -4062,60 +4162,8 @@ export const SeraphionBoss: BossEntity & {
       ctx.restore();
     };
 
-    // 3. Far (player-side) Shoulder/Arm/Blade behind torso
-    drawArmAndBlade(
-      this.shoulderRPos,
-      this.handRPos,
-      this.tipRPos,
-      this.hasBladeR,
-      this.auraR,
-      sp.twinBlade,
-      this.armAngleR,
-      0.54,
-      true,
-      dir < 0
-    );
-
-    // 4. Articulated Waist Joint + Massive Lower Crystal Greatsword Keel
-    const waistWorldX = this.x + shakeX - 38 * Math.sin(tiltRad);
-    const waistWorldY = coreY + 38 * Math.cos(tiltRad);
-    const lowerRot = this.lowerTilt * dir;
-    const isCrimsonLegs =
-      (this.currentPattern === 'CLOSE_CRYSTAL_PUNISH' && (this.state === 'WINDUP' || this.state === 'ATTACK')) ||
-      (this.currentPattern === 'SANCTUARY_DISCHARGE' && this.dischargeStabbed);
-    const isStabbedIntoFloor =
-      (this.currentPattern === 'CLOSE_CRYSTAL_PUNISH' && this.state === 'ATTACK' && st >= 4) ||
-      (this.currentPattern === 'SANCTUARY_DISCHARGE' && this.dischargeStabbed);
-
-    ctx.save();
-    if (this.hoverY < -8 || isStabbedIntoFloor) {
-      ctx.beginPath();
-      ctx.rect(0, 0, WW(), gy + 1);
-      ctx.clip();
-    }
-    ctx.translate(Math.round(waistWorldX), Math.round(waistWorldY));
-    ctx.rotate(lowerRot);
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
-    ctx.drawImage(sp.lowerChassis, Math.round(-sp.lowerChassis.width / 2), -34);
-    if (isCrimsonLegs) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(255, 55, 75, 0.72)';
-      ctx.beginPath();
-      ctx.moveTo(-17, 18);
-      ctx.lineTo(0, 102);
-      ctx.lineTo(17, 18);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.restore();
-
-    // 4b. Foreground Floor Crater Lip & Shattered Slabs overlapping buried leg tips!
-    if (isStabbedIntoFloor) {
-      const stabX = Math.round(waistWorldX - 38 * Math.sin(lowerRot));
-      const craterCol = isCrimsonLegs ? '#ff3344' : '#66eeff';
-      const craterRgb = isCrimsonLegs ? '255, 51, 68' : '102, 238, 255';
+    const drawGroundCraterOverlay = (stabX: number, craterCol: string, craterRgb: string) => {
       ctx.save();
-      // Foreground shattered stone slabs & floor lip ON TOP of buried leg tips
       const slabs = [
         { ox: -34, oy: -4, w: 18, h: 10, ang: -0.26 },
         { ox: -15, oy: -6, w: 17, h: 12, ang: -0.14 },
@@ -4132,12 +4180,10 @@ export const SeraphionBoss: BossEntity & {
         ctx.fillRect(-s.w / 2 + 1, -s.h / 2 + 1, s.w - 2, 3);
         ctx.restore();
       }
-      // Solid floor cover skirt masking the very edge where blades enter ground
       ctx.fillStyle = '#090c16';
       ctx.fillRect(stabX - 36, gy + 1, 72, 10);
       ctx.fillStyle = '#1d2740';
       ctx.fillRect(stabX - 36, gy + 1, 72, 2);
-      // Glowing fissure collar & upward energy seam
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = `rgba(${craterRgb}, 0.72)`;
       ctx.beginPath();
@@ -4157,6 +4203,68 @@ export const SeraphionBoss: BossEntity & {
       ctx.lineTo(stabX + 10, gy - 11);
       ctx.stroke();
       ctx.restore();
+    };
+
+    // 3. Far (player-side) Shoulder/Arm/Blade behind torso
+    drawArmAndBlade(
+      this.shoulderRPos,
+      this.handRPos,
+      this.tipRPos,
+      this.hasBladeR,
+      this.auraR,
+      sp.twinBlade,
+      this.armAngleR,
+      0.54,
+      true,
+      dir < 0
+    );
+
+    // 4. Articulated Waist Joint + Massive Lower Crystal Greatsword Keel (detached when wall-planted)
+    const waistWorldX = this.x + shakeX - 38 * Math.sin(tiltRad);
+    const waistWorldY = coreY + 38 * Math.cos(tiltRad);
+    const lowerRot = this.lowerTilt * dir;
+    const isCrimsonLegs =
+      (this.currentPattern === 'CLOSE_CRYSTAL_PUNISH' && (this.state === 'WINDUP' || this.state === 'ATTACK')) ||
+      (this.currentPattern === 'SANCTUARY_DISCHARGE' && this.dischargeStabbed);
+    const isStabbedIntoFloor =
+      this.hasLowerCrystal &&
+      ((this.currentPattern === 'CLOSE_CRYSTAL_PUNISH' && this.state === 'ATTACK' && st >= 4) ||
+        (this.currentPattern === 'SANCTUARY_DISCHARGE' && this.dischargeStabbed));
+
+    if (this.hasLowerCrystal) {
+      ctx.save();
+      if (this.hoverY < -8 || isStabbedIntoFloor) {
+        ctx.beginPath();
+        ctx.rect(0, 0, WW(), gy + 1);
+        ctx.clip();
+      }
+      ctx.translate(Math.round(waistWorldX), Math.round(waistWorldY));
+      ctx.rotate(lowerRot);
+      if (this.currentPattern === 'SWORD_WALL_DROP' && this.state === 'WINDUP') {
+        drawBladeWithAura(sp.lowerChassis, this.wallAura, 102);
+      } else {
+        if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
+        ctx.drawImage(sp.lowerChassis, Math.round(-sp.lowerChassis.width / 2), -34);
+      }
+      if (isCrimsonLegs) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(255, 55, 75, 0.72)';
+        ctx.beginPath();
+        ctx.moveTo(-17, 18);
+        ctx.lineTo(0, 102);
+        ctx.lineTo(17, 18);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 4b. Foreground Floor Crater Lip & Shattered Slabs overlapping buried lower blade tip!
+      if (isStabbedIntoFloor) {
+        const stabX = Math.round(waistWorldX - 38 * Math.sin(lowerRot));
+        const craterCol = isCrimsonLegs ? '#ff3344' : '#66eeff';
+        const craterRgb = isCrimsonLegs ? '255, 51, 68' : '102, 238, 255';
+        drawGroundCraterOverlay(stabX, craterCol, craterRgb);
+      }
     }
 
     // 5. Sculpted Torso & Chest Core
@@ -4212,6 +4320,11 @@ export const SeraphionBoss: BossEntity & {
       false,
       dir > 0
     );
+
+    if (this.currentPattern === 'DASH_DRAG_SLASH' && this.state === 'ATTACK' && this.subPhase === 3 && st >= 5) {
+      const fAura = this.dragFollowArm === 'R' ? this.auraR : this.auraL;
+      drawGroundCraterOverlay(Math.round(this.dashPlungeX), auraHex(fAura), auraRgb(fAura));
+    }
 
     // 7b. Dramatic COLOR_SHIFT / colorShiftFlash Twin-Blade Aura Flare
     if (this.state === 'COLOR_SHIFT' || this.colorShiftFlash > 0) {
@@ -4322,7 +4435,7 @@ export const SeraphionBoss: BossEntity & {
         }
       }
     } else if (this.state === 'ATTACK' && this.currentPattern === 'DASH_DRAG_SLASH' && this.subPhase === 2) {
-      const prog = clamp(st / (p2 ? 16 : 19), 0, 1);
+      const prog = clamp(st / (p2 ? 17 : 20), 0, 1);
       const fArm = this.dragFollowArm;
       const fAura = fArm === 'R' ? this.auraR : this.auraL;
       const fPos = fArm === 'R' ? this.handRPos : this.handLPos;
@@ -4356,33 +4469,33 @@ export const SeraphionBoss: BossEntity & {
       ctx.restore();
     }
 
-    // 10. Planted Physical Wall Sword (or Dropping / Rebounding Sword)
+    // 10. Planted Lower-Body Crystal Greatsword Wall (or Dropping / Rebounding Crystal)
     if (this.wallState !== 'NONE') {
       if (this.wallState === 'PLANTED') {
         const fadeWarn = this.wallTimer < 90 && Math.floor(this.wallTimer / 6) % 2 === 0;
         const rgb = auraRgb(this.wallAura);
         ctx.save();
-        ctx.translate(Math.round(this.wallX), Math.round(gy - 104));
+        ctx.translate(Math.round(this.wallX), Math.round(gy - 96));
         if (fadeWarn) ctx.globalAlpha = 0.55;
         // Ground fracture base
         ctx.fillStyle = 'rgba(10, 16, 28, 0.92)';
-        ctx.fillRect(-20, 98, 40, 7);
+        ctx.fillRect(-22, 92, 44, 8);
         // Radiant crystal barrier curtain
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.fillStyle = `rgba(${rgb}, 0.42)`;
         ctx.beginPath();
-        ctx.moveTo(-26, -12);
-        ctx.lineTo(26, -12);
-        ctx.lineTo(15, 104);
-        ctx.lineTo(-15, 104);
+        ctx.moveTo(-26, -24);
+        ctx.lineTo(26, -24);
+        ctx.lineTo(15, 98);
+        ctx.lineTo(-15, 98);
         ctx.closePath();
         ctx.fill();
         ctx.strokeStyle = `rgba(255, 255, 255, 0.48)`;
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(-18, -8, 36, 110);
+        ctx.strokeRect(-18, -20, 36, 114);
         ctx.restore();
-        ctx.drawImage(sp.twinBlade, Math.round(-sp.twinBlade.width / 2), -24);
+        drawBladeWithAura(sp.lowerChassis, this.wallAura, 102);
         ctx.restore();
       } else {
         ctx.save();
@@ -4391,18 +4504,18 @@ export const SeraphionBoss: BossEntity & {
           ctx.rect(0, 0, WW(), gy + 3);
           ctx.clip();
           const dropAng = clamp(
-            Math.atan2(gy - (this.wallStartY + 40), this.wallTargetX - this.wallStartX) - Math.PI / 2,
+            Math.atan2(gy - (this.wallStartY + 34), this.wallTargetX - this.wallStartX) - Math.PI / 2,
             -0.45,
             0.45
           );
           ctx.translate(Math.round(this.wallX), Math.round(this.wallY));
           ctx.rotate(dropAng * 0.65);
-          ctx.translate(0, -138);
-          drawBladeWithAura(sp.twinBlade, this.wallAura);
+          ctx.translate(0, -102);
+          drawBladeWithAura(sp.lowerChassis, this.wallAura, 102);
         } else {
-          ctx.translate(Math.round(this.wallX), Math.round(this.wallY - 40));
-          ctx.rotate(this.wallTimer * 0.6);
-          drawBladeWithAura(sp.twinBlade, this.wallAura);
+          ctx.translate(Math.round(this.wallX), Math.round(this.wallY - 34));
+          ctx.rotate(this.wallTimer * 0.55);
+          drawBladeWithAura(sp.lowerChassis, this.wallAura, 102);
         }
         ctx.restore();
       }
