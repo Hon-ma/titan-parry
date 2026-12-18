@@ -1176,7 +1176,7 @@ export function ContinentMapUI({
                               setManualPan(false);
                               onEnterDepthBranch(branch.nodeIndex);
                             }}
-                            className="mt-1 w-full pixel-btn flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-bold border-[#66eeff] text-[#071018] bg-[#66eeff] hover:brightness-110 cursor-pointer"
+                            className="mt-1.5 w-full flex items-center justify-center gap-1.5 py-2 px-3 bg-[#4be2ff] hover:bg-[#73ecff] text-[#06101b] font-bold text-xs tracking-[0.1em] border-2 border-[#d9fbff] shadow-[inset_-2px_-2px_0_#1c82a3,inset_2px_2px_0_#aef6ff,2px_2px_0_#04060c] active:translate-x-[1px] active:translate-y-[1px] cursor-pointer"
                           >
                             <span>▶ 深みに立ち入る</span>
                           </button>
