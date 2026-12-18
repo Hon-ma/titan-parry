@@ -223,10 +223,10 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
       )
     );
 
-  // 2. Broad, Stocky Inverted-Triangle Steel Torso with Upward-Sloping Chest Shoulders (118x116, drawn at y=-36 => y=36 is coreY)
+  // 2. Broad Inverted-Triangle Steel Torso flowing into a Slender Elongated Double-V Golden Waist Spear (118x122, drawn at y=-36 => y=36 is coreY)
   const torso = PixelArt.buildPart(
     118,
-    116,
+    122,
     (x, y, w) => {
       const cx = x - w / 2;
       const ax = Math.abs(cx);
@@ -237,7 +237,7 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
           ax >= 24
             ? 14 - (46 - ax) * 0.24
             : 8.7 - (24 - ax) * 0.11;
-        const halfW = 46 - (Math.max(0, y - 14) / 41) * 31.5;
+        const halfW = 46 - (Math.max(0, y - 14) / 41) * 32.2;
         if (y >= topSlope && ax <= halfW) {
           const coreD = Math.hypot(cx, y - 36);
           // Multi-layered Chest Core Reactor
@@ -282,47 +282,44 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
         }
       }
 
-      // Stocky armored waist & hip spike with layered abdominal ribs + double-V gold bands + faceted cyan trim
-      if (y >= 52 && y <= 104) {
+      // Slender armored waist tapering into an elongated sharp double-V golden hip spear hanging inside the crystal ring
+      if (y >= 52 && y <= 113) {
         const halfW =
-          y < 66
-            ? 14.5 + ((y - 52) / 14) * 9.5
-            : Math.max(1.2, 24.0 * (1 - (y - 66) / 38));
+          y < 65
+            ? 13.8 + ((y - 52) / 13) * 4.2
+            : Math.max(1.0, 18.0 * Math.pow(Math.max(0, 1 - (y - 65) / 48), 1.15));
         if (ax <= halfW) {
-          if (y >= 64 && y <= 92 && ax >= halfW - 2.8) {
-            return { type: 'GLOW', bright: ax >= halfW - 1.4 && y < 78 };
-          }
-          const v1 = 68 - ax * 0.72;
-          const v2 = 81 - ax * 0.8;
-          const vValley = 74.5 - ax * 0.76;
-          const inUpperV = Math.abs(y - v1) <= 3.5 && ax <= 22.5;
-          const inLowerV = Math.abs(y - v2) <= 3.7 && ax <= 21.0;
+          const v1 = 69 - ax * 0.78;
+          const v2 = 82 - ax * 0.85;
+          const vValley = 75.5 - ax * 0.81;
+          const inUpperV = Math.abs(y - v1) <= 2.9 && ax <= 17.6;
+          const inLowerV = Math.abs(y - v2) <= 3.1 && ax <= 16.0;
 
-          const beltGemD = ax / 2.8 + Math.abs(y - 70) / 3.6;
+          const beltGemD = ax / 2.6 + Math.abs(y - 71) / 3.4;
           if (beltGemD <= 1.0) {
             return { type: 'GLOW', bright: beltGemD < 0.45 };
           }
-          if (beltGemD <= 1.55) {
+          if (beltGemD <= 1.5) {
             return { type: 'GOLD', shade: 0.96 };
           }
 
-          if (Math.abs(y - vValley) <= 1.1 && ax <= 21.0) {
+          if (Math.abs(y - vValley) <= 1.0 && ax <= 16.0) {
             return { shade: 0.08 };
           }
-          if (inUpperV || inLowerV || (y >= 82 && ax >= halfW - 5.2) || y >= 96) {
-            const topBevel = (inUpperV && y < v1 - 1.4) || (inLowerV && y < v2 - 1.4);
+          if (inUpperV || inLowerV || (y >= 83 && ax >= halfW - 3.6) || y >= 97) {
+            const topBevel = (inUpperV && y < v1 - 1.1) || (inLowerV && y < v2 - 1.1);
             return {
               type: 'GOLD',
-              shade: clamp((topBevel ? 0.96 : 0.78) - cx / 36 - (y - 56) / 96, 0.22, 0.98),
+              shade: clamp((topBevel ? 0.96 : 0.78) - cx / 32 - (y - 56) / 102, 0.22, 0.98),
             };
           }
           if (y <= 64 && y % 4 === 0) {
             return { shade: 0.12 };
           }
-          if (ax <= 1.3 && y >= 82 && y <= 95) {
+          if (ax <= 1.2 && y >= 82 && y <= 97) {
             return { shade: 0.98 };
           }
-          return { shade: clamp(0.84 - cx / 38 - (y - 52) / 76, 0.22, 0.98) };
+          return { shade: clamp(0.84 - cx / 34 - (y - 52) / 76, 0.22, 0.98) };
         }
       }
       return null;
@@ -333,60 +330,60 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
     ])
   );
 
-  // 3. Separated Left/Right Lower Crystal Crescent Ring Halves & Split Twin Blade-Legs (96x128, drawn at y=+14)
+  // 3. Open-Windowed Left/Right Lower Crystal Crescent Ring Halves & Sleek Split Twin Blade-Legs (104x138, drawn at -34 around waist pivot)
   const lowerChassis = PixelArt.buildPart(
-    96,
-    128,
+    104,
+    138,
     (x, y, w) => {
       const cx = x - w / 2;
       const ax = Math.abs(cx);
-      // Clean centerline gap separating both the lower crystal ring halves and the twin blade-legs
-      const centerSplitGap = 3.2;
-
-      // Twin separated curved crystal ring halves cradling the waist tip (hole centered at y=40, r=12.0)
-      const ringDy = (y - 40) * 0.92;
-      const ringD = Math.hypot(cx, ringDy);
-      const topNotch = y < 34 && ax < 13.5;
+      const centerSplitGap = 3.0;
       const centerSplit = ax < centerSplitGap;
-      if (!topNotch && !centerSplit && ringD >= 12.0 && ringD <= 29.0 && y <= 62) {
-        if (ringD <= 13.8 && y >= 34) {
-          return { type: 'GOLD', shade: cx < 0 ? 0.94 : 0.65 };
+
+      // Upper crystal crescent arches hugging the waist flanks, flaring out around an open window around the golden spear, then curving inward below it
+      if (y >= 24 && y <= 76 && !centerSplit) {
+        const ringDy = (y - 50) * 0.86;
+        const ringD = Math.hypot(cx, ringDy);
+        const topInner = y < 38 ? 13.4 + ((y - 24) / 14) * 5.2 : 18.6;
+        const outerLimit = y < 34 ? 26.8 + ((y - 24) / 10) * 2.4 : 29.2;
+        const aboveRimAngle = y < 29 && ax < 18.0;
+        if (!aboveRimAngle && ax >= topInner && ringD >= 18.6 && ringD <= outerLimit) {
+          const ringMid = 23.8;
+          if (ringD <= 20.1) {
+            return { type: 'GLOW', bright: false, alpha: 242 };
+          }
+          if (Math.abs(ringD - ringMid) <= 1.35) {
+            return { shade: 0.98, alpha: 244 };
+          }
+          if (Math.abs(y - 50) <= 0.9 && ringD >= 20.2) {
+            return { shade: 0.16, alpha: 236 };
+          }
+          if (ringD >= outerLimit - 2.4) {
+            return { shade: cx < 0 ? 0.98 : 0.62, alpha: 244 };
+          }
+          const outerFacet = ringD > ringMid ? -0.14 : 0.14;
+          return { shade: clamp(0.66 - cx / 54 + outerFacet, 0.16, 0.98), alpha: 226 };
         }
-        if (ringD <= 15.2) {
-          return { type: 'GLOW', bright: false, alpha: 244 };
-        }
-        const ringMid = 20.5;
-        if (Math.abs(ringD - ringMid) <= 1.35) {
-          return { shade: 0.98, alpha: 244 };
-        }
-        if (Math.abs(y - 40) <= 0.9 && ringD >= 14.5) {
-          return { shade: 0.14, alpha: 236 };
-        }
-        if (ringD >= 26.2 || (y >= 46 && ax <= centerSplitGap + 1.4)) {
-          return { shade: cx < 0 ? 0.98 : 0.62, alpha: 244 };
-        }
-        const outerFacet = ringD > ringMid ? -0.14 : 0.12;
-        return { shade: clamp(0.68 - cx / 52 + outerFacet, 0.14, 0.98), alpha: 226 };
       }
 
-      // Twin separated downward crystal blade-legs aligned cleanly to the split ring gap
-      if (y >= 48 && y <= 118) {
-        const innerGap = y < 53 ? Math.max(centerSplitGap, 12.0 - (y - 48) * 2.2) : centerSplitGap;
-        const t = Math.max(0, (y - 54) / 64);
-        const outerEdge = y < 54 ? 24.5 - (y - 48) * 0.5 : 21.5 - t * 17.5;
+      // Twin sleek downward crystal blade-legs flowing cleanly from the bottom curve of the crescent ring
+      if (y >= 62 && y <= 134 && !centerSplit) {
+        const innerGap = y < 72 ? Math.max(centerSplitGap, 18.6 - (y - 62) * 1.65) : centerSplitGap;
+        const t = Math.max(0, (y - 66) / 68);
+        const outerEdge = y < 66 ? 25.0 - (y - 62) * 0.95 : 21.2 - t * 17.8;
         if (ax >= innerGap && ax <= outerEdge) {
-          const legSpine = innerGap + (outerEdge - innerGap) * 0.44;
-          if (Math.abs(ax - legSpine) <= 1.35 && y >= 56 && y <= 108) {
-            return { type: 'GLOW', bright: y < 86, alpha: 248 };
+          const legSpine = innerGap + (outerEdge - innerGap) * 0.45;
+          if (Math.abs(ax - legSpine) <= 1.35 && y >= 68 && y <= 122) {
+            return { type: 'GLOW', bright: y < 100, alpha: 248 };
           }
-          if (Math.abs(y - (58 + (ax - innerGap) * 0.45)) <= 0.9) {
+          if (Math.abs(y - (70 + (ax - innerGap) * 0.42)) <= 0.9) {
             return { shade: 0.18, alpha: 236 };
           }
-          if (ax >= outerEdge - 2.1 || ax <= innerGap + 1.4) {
+          if (ax >= outerEdge - 2.0 || ax <= innerGap + 1.3) {
             return { shade: 0.98, alpha: 246 };
           }
           const sideFacet = ax < legSpine ? 0.16 : -0.16;
-          return { shade: clamp(0.64 - cx / 44 - t * 0.18 + sideFacet, 0.14, 0.98), alpha: 226 };
+          return { shade: clamp(0.64 - cx / 44 - t * 0.16 + sideFacet, 0.16, 0.98), alpha: 226 };
         }
       }
       return null;
@@ -1569,10 +1566,10 @@ export const SeraphionBoss: BossEntity & {
     const crownBroken = this.partBreaker?.isBroken('CROWN') ?? false;
     const tiltRad = this.torsoTilt * this.facing;
     const lowerRad = this.lowerTilt * this.facing;
-    const waistX = this.x - 42 * Math.sin(tiltRad);
-    const waistY = this.corePos!.y + 42 * Math.cos(tiltRad);
-    const lowerX = waistX - 38 * Math.sin(lowerRad);
-    const lowerY = Math.min(GY() - 26, waistY + 38 * Math.cos(lowerRad));
+    const waistX = this.x - 38 * Math.sin(tiltRad);
+    const waistY = this.corePos!.y + 38 * Math.cos(tiltRad);
+    const lowerX = waistX - 44 * Math.sin(lowerRad);
+    const lowerY = Math.min(GY() - 26, waistY + 44 * Math.cos(lowerRad));
     return [
       {
         id: 'CROWN',
@@ -4142,8 +4139,8 @@ export const SeraphionBoss: BossEntity & {
     );
 
     // 4. Articulated Waist Joint + Lower Crystal Cradle & Twin Blade-Legs
-    const waistWorldX = this.x + shakeX - 44 * Math.sin(tiltRad);
-    const waistWorldY = coreY + 44 * Math.cos(tiltRad);
+    const waistWorldX = this.x + shakeX - 38 * Math.sin(tiltRad);
+    const waistWorldY = coreY + 38 * Math.cos(tiltRad);
     const lowerRot = this.lowerTilt * dir + Math.sin(this.hoverPhase - 0.6) * 0.018;
     const isCrimsonLegs =
       (this.currentPattern === 'CLOSE_CRYSTAL_PUNISH' && (this.state === 'WINDUP' || this.state === 'ATTACK')) ||
@@ -4161,39 +4158,39 @@ export const SeraphionBoss: BossEntity & {
     ctx.translate(Math.round(waistWorldX), Math.round(waistWorldY));
     ctx.rotate(lowerRot);
     if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
-    ctx.drawImage(sp.lowerChassis, Math.round(-sp.lowerChassis.width / 2), -36);
+    ctx.drawImage(sp.lowerChassis, Math.round(-sp.lowerChassis.width / 2), -34);
     if (isCrimsonLegs) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = 'rgba(255, 55, 75, 0.72)';
       ctx.beginPath();
-      ctx.moveTo(-22, 14);
-      ctx.lineTo(-10, 82);
-      ctx.lineTo(-3, 18);
+      ctx.moveTo(-21, 30);
+      ctx.lineTo(-9, 100);
+      ctx.lineTo(-3, 34);
       ctx.closePath();
       ctx.fill();
       ctx.beginPath();
-      ctx.moveTo(22, 14);
-      ctx.lineTo(10, 82);
-      ctx.lineTo(3, 18);
+      ctx.moveTo(21, 30);
+      ctx.lineTo(9, 100);
+      ctx.lineTo(3, 34);
       ctx.closePath();
       ctx.fill();
     }
     ctx.restore();
 
-    // Mechanical Waist Ball-Joint Glow Bridge (visible when waist articulates cleanly)
-    if (Math.abs(this.torsoTilt - this.lowerTilt) > 0.08) {
+    // Mechanical Waist Ball-Joint Glow Bridge (only visible when waist bends noticeably)
+    if (Math.abs(this.torsoTilt - this.lowerTilt) > 0.16) {
       ctx.save();
       ctx.fillStyle = '#0e1628';
       ctx.beginPath();
-      ctx.arc(Math.round(waistWorldX), Math.round(waistWorldY), 9.5, 0, Math.PI * 2);
+      ctx.arc(Math.round(waistWorldX), Math.round(waistWorldY), 7.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#d4a644';
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 2;
       ctx.stroke();
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = isCrimsonLegs ? 'rgba(255, 70, 90, 0.88)' : 'rgba(102, 238, 255, 0.82)';
       ctx.beginPath();
-      ctx.arc(Math.round(waistWorldX), Math.round(waistWorldY), 5.2, 0, Math.PI * 2);
+      ctx.arc(Math.round(waistWorldX), Math.round(waistWorldY), 4.0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
