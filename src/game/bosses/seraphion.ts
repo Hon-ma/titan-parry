@@ -89,24 +89,24 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
     noDither: false,
   });
 
-  // 1. Larger Diamond Head + Shorter, Thicker 4-Prong Golden U-Crown (70x90, drawn at y=-114 so eye center y=62 => coreY-52)
+  // 1. Larger Diamond Head, Flared Golden V-Collar Gorget & Shortened 4-Prong Crown (70x96, drawn at y=-110 so eye center y=62 => coreY-48)
   const makeHead = (broken: boolean) =>
     PixelArt.buildPart(
       70,
-      90,
+      96,
       (x, y, w) => {
         const cx = x - w / 2;
         const ax = Math.abs(cx);
 
         // Shortened, sturdier outer golden crown prongs bending in L-elbows into diamond sides
-        const inOuterVertical = y >= 16 && y <= 64 && ax >= 14.2 && ax <= 18.8;
+        const inOuterVertical = y >= 14 && y <= 64 && ax >= 14.2 && ax <= 18.8;
         const inOuterElbow = y >= 59.5 && y <= 64.5 && ax >= 9.5 && ax <= 18.8;
         if (inOuterVertical || inOuterElbow) {
           if (!(broken && cx > 0 && y < 40)) {
-            if ((y >= 18 && y <= 20 && Math.abs(ax - 16.5) <= 0.8) || (y >= 61 && y <= 63 && Math.abs(ax - 16.5) <= 0.9)) {
+            if ((y >= 16 && y <= 18 && Math.abs(ax - 16.5) <= 0.8) || (y >= 61 && y <= 63 && Math.abs(ax - 16.5) <= 0.9)) {
               return { type: 'GLOW', bright: true };
             }
-            if (y === 25 || y === 41 || y === 53) {
+            if (y === 24 || y === 40 || y === 53) {
               return { type: 'GOLD', shade: 0.12 };
             }
             const bevel = ax < 15.6 ? 0.98 : ax > 17.6 ? 0.34 : 0.72;
@@ -115,18 +115,18 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
         }
 
         // Shortened, thicker inner golden crown prongs rising straight from upper diamond slopes
-        if (y >= 26 && y <= 55 && ax >= 6.4 && ax <= 10.2) {
-          if (y >= 28 && y <= 30 && Math.abs(ax - 8.3) <= 0.8) {
+        if (y >= 24 && y <= 55 && ax >= 6.4 && ax <= 10.2) {
+          if (y >= 26 && y <= 28 && Math.abs(ax - 8.3) <= 0.8) {
             return { type: 'GLOW', bright: phase2 };
           }
-          if (y === 34 || y === 46) {
+          if (y === 33 || y === 46) {
             return { type: 'GOLD', shade: 0.12 };
           }
           const bevel = ax < 7.6 ? 0.96 : 0.65;
           return { type: 'GOLD', shade: clamp(bevel + (cx < 0 ? 0.12 : -0.14), 0.2, 1.0) };
         }
 
-        // Broader beveled diamond head with recessed gold-rimmed cyan optic
+        // Broader beveled diamond head overlapping in front of the golden neck collar
         const ny = Math.abs(y - 62) / 18.5;
         const nx = ax / 14.0;
         if (nx + ny <= 1.0) {
@@ -143,6 +143,10 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
           if (Math.abs(y - 62) <= 0.8 && ax >= 7.0) {
             return { shade: 0.14 };
           }
+          // Crisp dark jawline seam separating the lower diamond face from the golden collar behind it
+          if (nx + ny >= 0.9 && y > 62) {
+            return { shade: 0.08 };
+          }
           if (ax <= 1.3) {
             return { shade: 0.98 };
           }
@@ -152,12 +156,34 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
           return { shade: clamp(0.86 - cx / 32 - (y - 44) / 60, 0.22, 0.98) };
         }
 
-        // Sturdy segmented golden neck gorget column into torso collar
-        if (y >= 77 && y <= 88 && ax <= 7.4) {
-          if (y === 80 || y === 84) {
-            return { type: 'GOLD', shade: 0.12 };
+        // Flared golden neck-gorget widening outward from behind the diamond into a V-collar on the chest
+        if (y >= 67 && y <= 91) {
+          const collarHalfW =
+            y <= 81
+              ? 9.2 + ((y - 67) / 14) * 9.2
+              : 18.4 * (1 - (y - 81) / 10.5);
+          if (ax <= collarHalfW) {
+            // Subtle cyan throat clasp gem just below the diamond bottom tip
+            const claspD = ax / 1.8 + Math.abs(y - 84.5) / 2.3;
+            if (claspD <= 1.0) {
+              return { type: 'GLOW', bright: claspD < 0.48 };
+            }
+            if (claspD <= 1.45) {
+              return { type: 'GOLD', shade: 0.96 };
+            }
+            // Recessed under-chin shadow directly beneath the diamond V-tip
+            if (nx + ny <= 1.15 && y > 62) {
+              return { type: 'GOLD', shade: 0.24 };
+            }
+            // Engraved collar plate seam & outer gold bevels
+            if (y === 77 || (y >= 82 && Math.abs(y - (87 - ax * 0.28)) <= 0.75)) {
+              return { type: 'GOLD', shade: 0.14 };
+            }
+            if (ax >= collarHalfW - 2.0 || y >= 89) {
+              return { type: 'GOLD', shade: cx < 0 ? 0.96 : 0.56 };
+            }
+            return { type: 'GOLD', shade: clamp(0.88 - cx / 28 - (y - 67) / 48, 0.24, 0.98) };
           }
-          return { type: 'GOLD', shade: clamp(0.84 - cx / 18, 0.25, 0.98) };
         }
         return null;
       },
@@ -171,7 +197,7 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
       )
     );
 
-  // 2. Broad, Stocky Inverted-Triangle Steel Torso, Larger Core Reactor & Solid Double-V Gold Waist (118x116, drawn at y=-36 => y=36 is coreY)
+  // 2. Broad, Stocky Inverted-Triangle Steel Torso with Upward-Sloping Chest Shoulders (118x116, drawn at y=-36 => y=36 is coreY)
   const torso = PixelArt.buildPart(
     118,
     116,
@@ -179,19 +205,13 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
       const cx = x - w / 2;
       const ax = Math.abs(cx);
 
-      // Thick layered golden collar framing the neck
-      if (y >= 4 && y <= 17 && ax <= 15.5 - (y - 4) * 0.45) {
-        if (y >= 5 + ax * 0.24) {
-          if (ax <= 1.6 && y >= 7 && y <= 12) return { type: 'GLOW', bright: true };
-          if (y === 11) return { type: 'GOLD', shade: 0.14 };
-          return { type: 'GOLD', shade: clamp(0.88 - cx / 30 - (y - 4) / 40, 0.24, 0.98) };
-        }
-      }
-
-      // Broad, heavy inverted-triangle steel chest (halfW 46 at shoulders -> sturdy waist 14.5)
-      if (y >= 12 && y <= 55) {
-        const topSlope = 12 + Math.max(0, 17 - ax) * 0.14;
-        const halfW = 46 - ((y - 12) / 43) * 31.5;
+      // Broad, heavy inverted-triangle steel chest whose top edge slopes UPWARD from shoulders toward the neck collar
+      if (y >= 6 && y <= 55) {
+        const topSlope =
+          ax >= 24
+            ? 14 - (46 - ax) * 0.24
+            : 8.7 - (24 - ax) * 0.11;
+        const halfW = 46 - (Math.max(0, y - 14) / 41) * 31.5;
         if (y >= topSlope && ax <= halfW) {
           const coreD = Math.hypot(cx, y - 36);
           // Multi-layered Chest Core Reactor
@@ -211,8 +231,13 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
             return { shade: 0.1 };
           }
 
-          // Glowing cyan clavicle energy slits flanking upper chest
-          if (y >= 19 && y <= 23 && ax >= 21 && ax <= 30 && Math.abs(y - (19 + (ax - 21) * 0.28)) <= 1.05) {
+          // Subtle shadow cradle right where the golden V-collar rests on the upper chest peak
+          if (y <= 18 && ax <= 19 - (y - 8) * 0.5) {
+            return { shade: clamp(0.42 - cx / 44, 0.14, 0.72) };
+          }
+
+          // Glowing cyan clavicle energy slits angled along the upward-sloping chest ridge
+          if (y >= 16 && y <= 21 && ax >= 22 && ax <= 31 && Math.abs(y - (16 + (ax - 22) * 0.26)) <= 1.0) {
             return { type: 'GLOW', bright: phase2 };
           }
 
@@ -225,9 +250,9 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
             return { shade: 0.12 };
           }
           if (y <= topSlope + 2.3 || ax >= halfW - 2.4) {
-            return { shade: cx < 0 ? 0.98 : 0.44 };
+            return { shade: cx < 0 ? 0.98 : 0.46 };
           }
-          return { shade: clamp(0.9 - cx / 84 - (y - 12) / 70, 0.2, 0.98) };
+          return { shade: clamp(0.9 - cx / 84 - (y - 8) / 74, 0.2, 0.98) };
         }
       }
 
@@ -956,7 +981,7 @@ export const SeraphionBoss: BossEntity & {
     this.corePos!.y = baseCenterY;
 
     this.headPos!.x = this.x + Math.sin(this.torsoTilt) * 52 * this.facing;
-    this.headPos!.y = baseCenterY - 52;
+    this.headPos!.y = baseCenterY - 48;
 
     const dir = this.facing;
     this.shoulderRPos = { x: this.x + dir * 44, y: baseCenterY - 21 };
@@ -2106,7 +2131,7 @@ export const SeraphionBoss: BossEntity & {
         ctx.scale(ai.facing < 0 ? 1 : -1, 1);
         ctx.drawImage(sp.lowerChassis, Math.round(-sp.lowerChassis.width / 2), 14);
         ctx.drawImage(sp.torso, Math.round(-sp.torso.width / 2), -36);
-        ctx.drawImage(sp.head, Math.round(-sp.head.width / 2), -114);
+        ctx.drawImage(sp.head, Math.round(-sp.head.width / 2), -110);
         ctx.restore();
       }
     }
@@ -2218,7 +2243,7 @@ export const SeraphionBoss: BossEntity & {
       ctx.restore();
 
       ctx.save();
-      ctx.translate(Math.round(shoulder.x), Math.round(shoulder.y - 4));
+      ctx.translate(Math.round(shoulder.x), Math.round(shoulder.y - 2));
       ctx.scale(shoulder.x < this.x ? 1 : -1, 1);
       if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
       ctx.drawImage(sp.pauldron, Math.round(-sp.pauldron.width / 2), -5);
@@ -2264,7 +2289,7 @@ export const SeraphionBoss: BossEntity & {
     ctx.drawImage(sp.torso, Math.round(-sp.torso.width / 2), -36);
     const crownBroken = this.partBreaker?.isBroken('CROWN') ?? false;
     const headSpr = crownBroken ? sp.headBroken : sp.head;
-    ctx.drawImage(headSpr, Math.round(-headSpr.width / 2), -114);
+    ctx.drawImage(headSpr, Math.round(-headSpr.width / 2), -110);
 
     // Subtle breathing glow inside chest reactor core & diamond eye
     ctx.globalCompositeOperation = 'lighter';
@@ -2273,7 +2298,7 @@ export const SeraphionBoss: BossEntity & {
     ctx.beginPath();
     ctx.arc(0, 0, 8.8, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillRect(-2, -56, 4, 8);
+    ctx.fillRect(-2, -52, 4, 8);
     ctx.restore();
 
     drawArmAndBlade(this.shoulderRPos, this.handRPos, this.tipRPos, rightBlade);
