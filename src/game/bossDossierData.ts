@@ -169,7 +169,7 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
       '古代遺跡の地下聖堂、ヴォルカノスの奥に封じられていた双晶大剣の守護機神。分離する往復回転刃や蒼晶鏡盾の見切り反撃に加え、周囲を舞う結晶ファンネルとの連動射撃で侵入者を切り伏せる孤高の決闘機神。',
     lockedTitle: '？？？·深層の守護機神',
     lockedDesc:
-      '濃霧の奥に静かな蒼光の気配が揺らいでいる。まだ道は繋がっていないが、深度Iでの圧倒的な戦果によって封印が解かれるようだ。',
+      '濃霧の奥に静かな蒼光の気配が揺らいでいる。まだ道は繋がっていないが、聖域の森「自然魔導生命体 エルダ・コア」を撃破することで封印が解かれるようだ。',
     postureValue: '195 / 240',
     strategyTip:
       '双晶交差連斬・穿孔突き・飛燕斬はいずれも [C] ジャストパリィで気持ちよく体幹を削れる。往復ブーメラン刃は弾くと体幹が溜まり、素手状態の本体もチャンス。正面の蒼晶鏡盾には軽攻撃で弾き反撃が飛ぶため、溜め斬りや背後攻撃で砕こう！ ファンネルの黄弾もパリィ逆反射が可能だ。',
@@ -178,9 +178,9 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     devLockPassword: '2100',
     unlockRule: {
       type: 'BOSS_CONDITION',
-      prereqBossId: 'volcanos',
-      conditionType: 'RANK_S',
-      label: '古代遺跡（深度I）ヴォルカノスを RANK S で撃破',
+      prereqBossId: 'nature',
+      conditionType: 'CLEARED',
+      label: '聖域の森「自然魔導生命体 エルダ・コア」を撃破',
     },
   },
 ];
@@ -215,6 +215,16 @@ export function getMainRouteAncestorNodeIndex(nodeIndex: number): number {
     guard++;
   }
   return cur.nodeIndex;
+}
+
+export const DEPTH_DISCOVERY_BOSS_ID = 'nature';
+
+export function isDepthBossDiscovered(
+  dossier: Pick<MapNodeDossier, 'isBranch'>,
+  records: Record<string, BossRecord>
+): boolean {
+  if (!dossier.isBranch) return true;
+  return Boolean(records[DEPTH_DISCOVERY_BOSS_ID]?.cleared);
 }
 
 export function evaluateDepthUnlock(

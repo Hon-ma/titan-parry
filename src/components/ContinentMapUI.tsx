@@ -24,6 +24,7 @@ import {
   getBossDossierByBossId,
   getChildBranchDossiers,
   getNodeDossier,
+  isDepthBossDiscovered,
   MAP_NODE_DOSSIERS,
 } from '../game/bossDossierData';
 import { Const, DEV_ASHURA_P2_ENABLED } from '../game/constants';
@@ -116,7 +117,9 @@ export function ContinentMapUI({
 
   const bossDossiers = MAP_NODE_DOSSIERS.filter((d) => d.kind === 'BOSS');
   const mainBossDossiers = bossDossiers.filter((d) => !d.isBranch);
-  const branchBossDossiers = bossDossiers.filter((d) => d.isBranch);
+  const branchBossDossiers = bossDossiers.filter(
+    (d) => d.isBranch && isDepthBossDiscovered(d, snapshot.records)
+  );
   const mainClearedCount = mainBossDossiers.filter(
     (d) => d.bossId && snapshot.records[d.bossId]?.cleared
   ).length;
@@ -125,7 +128,9 @@ export function ContinentMapUI({
   ).length;
 
   const displayedNodeIndex =
-    inspectedLockedNode !== null && !isNodeUnlocked(inspectedLockedNode)
+    inspectedLockedNode !== null &&
+    !isNodeUnlocked(inspectedLockedNode) &&
+    isDepthBossDiscovered(getNodeDossier(inspectedLockedNode), snapshot.records)
       ? inspectedLockedNode
       : snapshot.currentMapNode;
   const activeDossier = getNodeDossier(displayedNodeIndex);
@@ -187,8 +192,11 @@ export function ContinentMapUI({
     ctx.clearRect(0, 0, MINIMAP_W, MINIMAP_H);
     ctx.drawImage(base, 0, 0, MINIMAP_W, MINIMAP_H);
 
-    // Soft radial mist shroud over locked regions on minimap
+    // Soft radial mist shroud over locked regions on minimap (skip undiscovered branches)
     for (let i = 0; i < CONTINENT_NODES.length; i++) {
+      if (CONTINENT_NODES[i].isBranch && !isDepthBossDiscovered(getNodeDossier(i), snapshot.records)) {
+        continue;
+      }
       if (!isNodeUnlocked(i)) {
         const nx = Math.round((CONTINENT_NODES[i].x / MAP_W) * MINIMAP_W);
         const ny = Math.round((CONTINENT_NODES[i].y / MAP_H) * MINIMAP_H);
@@ -220,12 +228,14 @@ export function ContinentMapUI({
       ctx.stroke();
     }
 
-    // Draw branch route lines cleanly
+    // Draw discovered branch route lines cleanly
     for (const edge of BRANCH_ROUTES) {
+      const edgeDossier = getNodeDossier(edge.toNode);
+      if (!isDepthBossDiscovered(edgeDossier, snapshot.records)) continue;
       const unlockedBranch = isNodeUnlocked(edge.toNode);
       ctx.save();
       ctx.globalAlpha = unlockedBranch ? 0.85 : 0.32;
-      ctx.strokeStyle = edge.accentColor || getNodeDossier(edge.toNode).accentColor || '#66eeff';
+      ctx.strokeStyle = edge.accentColor || edgeDossier.accentColor || '#66eeff';
       ctx.setLineDash(unlockedBranch ? [] : [2, 2]);
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -243,6 +253,7 @@ export function ContinentMapUI({
     for (let i = 0; i < CONTINENT_NODES.length; i++) {
       const geo = CONTINENT_NODES[i];
       const dossier = getNodeDossier(geo.nodeIndex);
+      if (geo.isBranch && !isDepthBossDiscovered(dossier, snapshot.records)) continue;
       const isUnlocked = isNodeUnlocked(geo.nodeIndex);
       const isCurrent = displayedNodeIndex === geo.nodeIndex;
       const isCleared = Boolean(dossier.bossId && snapshot.records[dossier.bossId]?.cleared);
@@ -390,6 +401,9 @@ export function ContinentMapUI({
       >
         {CONTINENT_NODES.map((geo, idx) => {
           const dossier = getNodeDossier(geo.nodeIndex);
+          if (geo.isBranch && !isDepthBossDiscovered(dossier, snapshot.records)) {
+            return null;
+          }
           const isUnlockingHidden =
             snapshot.isUnlockAnimating && snapshot.unlockTargetNode === geo.nodeIndex;
           const isUnlocked = isNodeUnlocked(geo.nodeIndex) && !isUnlockingHidden;
@@ -774,9 +788,12 @@ export function ContinentMapUI({
                 );
               })}
 
-              {/* Depth branch quick chips */}
+              {/* Depth branch quick chips (hidden until Elder Core cleared) */}
               {CONTINENT_NODES.slice(MAIN_NODE_COUNT).map((geo) => {
                 const dossier = getNodeDossier(geo.nodeIndex);
+                if (!isDepthBossDiscovered(dossier, snapshot.records)) {
+                  return null;
+                }
                 const isUnlocked = isNodeUnlocked(geo.nodeIndex);
                 const parentUnlocked =
                   geo.parentNodeIndex !== undefined ? isNodeUnlocked(geo.parentNodeIndex) : true;
@@ -1186,8 +1203,10 @@ export function ContinentMapUI({
                   </div>
 
                   {/* Shortcut to child Depth branches / parent Depth node */}
-                  {getChildBranchDossiers(activeDossier.nodeIndex).map((branch) => {
-                    const branchUnlocked = isNodeUnlocked(branch.nodeIndex);
+                  {getChildBranchDossiers(activeDossier.nodeIndex)
+                    .filter((branch) => isDepthBossDiscovered(branch, snapshot.records))
+                    .map((branch) => {
+                      const branchUnlocked = isNodeUnlocked(branch.nodeIndex);
                     const branchDepthRoman = formatDepthRoman(branch.depth);
                     return (
                       <button

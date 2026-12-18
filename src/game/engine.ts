@@ -14,6 +14,7 @@ import {
   getBossDossierByBossIndex,
   getMainRouteAncestorNodeIndex,
   getNodeDossier,
+  isDepthBossDiscovered,
   MAP_NODE_DOSSIERS,
   MapNodeDossier,
 } from './bossDossierData';
@@ -166,7 +167,11 @@ export class GameEngine {
   getUnlockedBranchNodes(): number[] {
     const unlocked: number[] = [];
     for (const d of MAP_NODE_DOSSIERS) {
-      if (d.isBranch && evaluateDepthUnlock(d.unlockRule, this.records)) {
+      if (
+        d.isBranch &&
+        isDepthBossDiscovered(d, this.records) &&
+        evaluateDepthUnlock(d.unlockRule, this.records)
+      ) {
         unlocked.push(d.nodeIndex);
       }
     }
@@ -811,7 +816,12 @@ export class GameEngine {
     }
 
     for (const d of MAP_NODE_DOSSIERS) {
-      if (d.isBranch && !prevBranches.has(d.nodeIndex) && evaluateDepthUnlock(d.unlockRule, this.records)) {
+      if (
+        d.isBranch &&
+        !prevBranches.has(d.nodeIndex) &&
+        isDepthBossDiscovered(d, this.records) &&
+        evaluateDepthUnlock(d.unlockRule, this.records)
+      ) {
         this.pendingUnlockQueue.push({
           routeIndex: -1,
           fromNode: d.parentNodeIndex ?? 1,

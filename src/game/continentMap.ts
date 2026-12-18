@@ -1,5 +1,5 @@
 import { Const } from './constants';
-import { getNodeDossier, MAP_NODE_DOSSIERS } from './bossDossierData';
+import { getNodeDossier, isDepthBossDiscovered, MAP_NODE_DOSSIERS } from './bossDossierData';
 import { PixelArt } from './pixelArt';
 import { BossRecord } from './types';
 
@@ -985,14 +985,6 @@ function buildContinentTerrainCache(): HTMLCanvasElement {
     g.fillStyle = a % 2 === 0 ? '#4e6791' : '#26344f';
     g.fillRect(rx, ry, 2, 1);
   }
-  // Subtle Depth 2 Sanctum crystal dais mosaic on SW headland (252, 456)
-  for (let a = 0; a < 28; a++) {
-    const rad = (a / 28) * Math.PI * 2;
-    const rx = Math.round(252 + Math.cos(rad) * 18);
-    const ry = Math.round(456 + Math.sin(rad) * 10);
-    g.fillStyle = a % 2 === 0 ? '#3b7396' : '#1b314a';
-    g.fillRect(rx, ry, 2, 1);
-  }
   // Tall Ancient Stone Aqueduct spanning west of Ruins
   for (let ax = 248; ax <= 298; ax += 10) {
     g.fillStyle = '#1b2230';
@@ -1772,11 +1764,23 @@ export function drawContinentMap(
     }
   }
 
-  // 6b. Depth branch roads extending outward from Depth 1 / Depth 2 nodes
+  // 6b. Depth branch roads extending outward from Depth 1 / Depth 2 nodes (hidden until Elder Core cleared)
+  if (isDepthBossDiscovered(getNodeDossier(6), records)) {
+    for (let a = 0; a < 28; a++) {
+      const rad = (a / 28) * Math.PI * 2;
+      const rx = Math.round(252 + Math.cos(rad) * 18);
+      const ry = Math.round(456 + Math.sin(rad) * 10);
+      ctx.fillStyle = a % 2 === 0 ? '#3b7396' : '#1b314a';
+      ctx.fillRect(rx, ry, 2, 1);
+    }
+  }
+
   for (const edge of BRANCH_ROUTES) {
+    const edgeDossier = getNodeDossier(edge.toNode);
+    if (!isDepthBossDiscovered(edgeDossier, records)) continue;
     const isAnimatingThis = Boolean(unlockAnim && unlockAnim.targetNode === edge.toNode);
     const isUnlocked = isNodeUnlocked(edge.toNode) && !isAnimatingThis;
-    const edgeColor = edge.accentColor || getNodeDossier(edge.toNode).accentColor || '#66eeff';
+    const edgeColor = edge.accentColor || edgeDossier.accentColor || '#66eeff';
 
     if (!isUnlocked && !isAnimatingThis) {
       // Mist-veiled faint dotted trail leading into the sealed Depth sanctum
@@ -1818,9 +1822,10 @@ export function drawContinentMap(
     }
   }
 
-  // 7. Swirling multi-layered storm fog-of-war over locked regions (translucent mist on branch nodes)
+  // 7. Swirling multi-layered storm fog-of-war over locked regions (translucent mist on discovered branch nodes)
   for (let n = 0; n < CONTINENT_NODES.length; n++) {
     const node = CONTINENT_NODES[n];
+    if (node.isBranch && !isDepthBossDiscovered(getNodeDossier(n), records)) continue;
     const isUnlockingTarget = Boolean(
       unlockAnim && unlockAnim.targetNode === n && unlockAnim.progress < 0.95
     );
@@ -1854,10 +1859,11 @@ export function drawContinentMap(
     }
   }
 
-  // 8. Draw all landmarks (main + depth branches)
+  // 8. Draw all visible landmarks (main + discovered depth branches)
   for (let i = 0; i < CONTINENT_NODES.length; i++) {
     const node = CONTINENT_NODES[i];
     const dossier = getNodeDossier(i);
+    if (dossier.isBranch && !isDepthBossDiscovered(dossier, records)) continue;
     const rec = dossier.bossId ? records[dossier.bossId] : undefined;
     const isUnlocked =
       isNodeUnlocked(i) &&
