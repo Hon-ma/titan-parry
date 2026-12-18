@@ -670,16 +670,16 @@ export const SeraphionBoss: BossEntity & {
   corePos: { x: 680, y: 92, r: 24 },
   headPos: { x: 680, y: 44, r: 24 },
   torsoTilt: 0.05,
-  armAngleR: 0.24,
-  armAngleL: -0.34,
-  bladeRotR: 0.76,
-  bladeRotL: -0.76,
+  armAngleR: -0.18,
+  armAngleL: -0.38,
+  bladeRotR: -0.82,
+  bladeRotL: -0.78,
   shoulderRPos: { x: 638, y: 76 },
   shoulderLPos: { x: 722, y: 76 },
-  handRPos: { x: 622, y: 142 },
-  handLPos: { x: 744, y: 140 },
-  tipRPos: { x: 525, y: 238 },
-  tipLPos: { x: 840, y: 238 },
+  handRPos: { x: 650, y: 141 },
+  handLPos: { x: 747, y: 138 },
+  tipRPos: { x: 754, y: 238 },
+  tipLPos: { x: 847, y: 238 },
   hitFlash: 0,
   flinchTimer: 0,
   ringAngle: 0,
@@ -715,20 +715,20 @@ export const SeraphionBoss: BossEntity & {
     this.hoverPhase = 0;
     this.walkCycle = 0;
     this.torsoTilt = 0.05;
-    this.armAngleR = 0.24;
-    this.armAngleL = -0.34;
-    this.bladeRotR = 0.76;
-    this.bladeRotL = -0.76;
+    this.armAngleR = -0.18;
+    this.armAngleL = -0.38;
+    this.bladeRotR = -0.82;
+    this.bladeRotL = -0.78;
     this.hitFlash = 0;
     this.flinchTimer = 0;
     this.ringAngle = 0;
     const initFormOffsets = [
-      [-66, -46],
-      [66, -46],
-      [-98, -24],
-      [98, -24],
-      [-124, 4],
-      [124, 4],
+      [-54, -50],
+      [54, -50],
+      [-84, -36],
+      [84, -36],
+      [-106, -14],
+      [106, -14],
     ];
     this.funnels = initFormOffsets.map(([ox, oy], i) => ({
       x: 680 + ox,
@@ -771,8 +771,8 @@ export const SeraphionBoss: BossEntity & {
       }
     } else if (t < 155) {
       this.hoverY = lerp(this.hoverY, 0, 0.1);
-      this.armAngleR = lerp(this.armAngleR, 0.24, 0.1);
-      this.armAngleL = lerp(this.armAngleL, -0.34, 0.1);
+      this.armAngleR = lerp(this.armAngleR, -0.18, 0.1);
+      this.armAngleL = lerp(this.armAngleL, -0.38, 0.1);
       if (t >= 110 && !flags.eyeFlashed) {
         flags.eyeFlashed = true;
         Sound.eyeFlash();
@@ -838,14 +838,14 @@ export const SeraphionBoss: BossEntity & {
     const baseCenterY = gy - 146 - this.hoverY + floatBob;
 
     if (this.state === 'IDLE' || this.state === 'MOVE') {
-      const sway = Math.sin(this.breathPhase * 0.85) * 0.022;
+      const sway = Math.sin(this.breathPhase * 0.85) * 0.02;
       if (this.state === 'MOVE') {
         const strideSway = Math.sin(this.walkCycle) * 0.036;
-        this.armAngleR = 0.14 + sway + strideSway;
-        this.armAngleL = -0.44 - sway - strideSway;
+        this.armAngleR = -0.28 + sway + strideSway;
+        this.armAngleL = -0.46 - sway - strideSway;
       } else {
-        this.armAngleR = 0.24 + sway;
-        this.armAngleL = -0.34 - sway;
+        this.armAngleR = -0.18 + sway;
+        this.armAngleL = -0.38 - sway;
       }
     }
 
@@ -889,9 +889,9 @@ export const SeraphionBoss: BossEntity & {
 
     const bladeLen = 142;
 
-    // While body hovers above ground, rest & drag heavy greatsword tips solidly onto the ground line
+    // While body hovers above ground, drag BOTH heavy greatswords trailing backward (-dir) along the ground
     if (this.hoverY < 32 && (this.state === 'IDLE' || this.state === 'MOVE')) {
-      const targetRotR = Math.acos(clamp((gy - this.handRPos.y) / bladeLen, 0.2, 0.99));
+      const targetRotR = -Math.acos(clamp((gy - this.handRPos.y) / bladeLen, 0.2, 0.99));
       const targetRotL = -Math.acos(clamp((gy - this.handLPos.y) / bladeLen, 0.2, 0.99));
       this.bladeRotR = lerp(this.bladeRotR, targetRotR, 0.25);
       this.bladeRotL = lerp(this.bladeRotL, targetRotL, 0.25);
@@ -907,12 +907,12 @@ export const SeraphionBoss: BossEntity & {
     };
 
     const funnelSlots: Array<[number, number]> = [
-      [-66, -46],
-      [66, -46],
-      [-98, -24],
-      [98, -24],
-      [-124, 4],
-      [124, 4],
+      [-54, -50],
+      [54, -50],
+      [-84, -36],
+      [84, -36],
+      [-106, -14],
+      [106, -14],
     ];
     const funnelCount = this.phase === 2 ? 6 : 4;
     for (let i = 0; i < funnelCount; i++) {
@@ -1174,14 +1174,25 @@ export const SeraphionBoss: BossEntity & {
       this.torsoTilt = lerp(this.torsoTilt, 0.11 + Math.sin(this.walkCycle) * 0.022, Math.min(1, 0.1 * dt));
       this.hoverY = lerp(this.hoverY, Math.sin(this.walkCycle) * 2.2, Math.min(1, 0.12 * dt));
 
-      if (Math.abs(this.vx) > 0.35 && this.hoverY < 14 && Math.random() < 0.24 * dt) {
+      if (Math.abs(this.vx) > 0.22 && this.hoverY < 14) {
         const gy = GY();
-        if (this.tipLPos.y >= gy - 6) {
-          Effects.spawnParticles(this.tipLPos.x, gy - 2, '#99f2ff', 1, 1.4, 0.8);
-        }
-        if (this.tipRPos.y >= gy - 6) {
-          Effects.spawnParticles(this.tipRPos.x, gy - 2, '#99f2ff', 1, 1.4, 0.8);
-        }
+        const emitDragFx = (tip: { x: number; y: number }) => {
+          if (tip.y < gy - 6) return;
+          if (Math.random() < 0.78 * dt) {
+            const sparkAng =
+              moveDir < 0
+                ? -0.14 - Math.random() * 0.62
+                : Math.PI + 0.14 + Math.random() * 0.62;
+            const sparkCol = Math.random() < 0.45 ? '#ffe88a' : Math.random() < 0.6 ? '#8cf4ff' : '#ffffff';
+            Effects.addSparkLine(tip.x, gy - 2, sparkAng, 11 + Math.random() * 15, sparkCol);
+          }
+          if (Math.random() < 0.65 * dt) {
+            Effects.spawnParticles(tip.x, gy - 2, '#99f6ff', 2, 2.9, 2, 0.08);
+            Effects.spawnParticles(tip.x, gy - 1, '#98a6bd', 1, 2.2, 2.2, 0.06);
+          }
+        };
+        emitDragFx(this.tipLPos);
+        emitDragFx(this.tipRPos);
       }
 
       if (absDx <= 116) {
@@ -1212,18 +1223,28 @@ export const SeraphionBoss: BossEntity & {
     const dir = this.facing;
     const coreY = this.corePos!.y;
 
-    // 1. Ground shadow under hovering body + heavy blade-tip ground contact shadows
+    // 1. Ground shadow under hovering body + blade-tip contact shadows + drag-friction ground glow
     const shadowScale = clamp(1 - this.hoverY / 240, 0.38, 1);
     ctx.fillStyle = `rgba(6, 12, 24, ${(0.48 * shadowScale).toFixed(2)})`;
     ctx.fillRect(Math.round(this.x - 48 * shadowScale), gy - 2, Math.round(96 * shadowScale), 4);
-    if (this.tipLPos.y >= gy - 5) {
-      ctx.fillStyle = 'rgba(6, 12, 24, 0.52)';
-      ctx.fillRect(Math.round(this.tipLPos.x - 9), gy - 1, 18, 3);
-    }
-    if (this.tipRPos.y >= gy - 5) {
-      ctx.fillStyle = 'rgba(6, 12, 24, 0.52)';
-      ctx.fillRect(Math.round(this.tipRPos.x - 9), gy - 1, 18, 3);
-    }
+    const drawTipContact = (tip: { x: number; y: number }) => {
+      if (tip.y < gy - 5) return;
+      ctx.fillStyle = 'rgba(6, 12, 24, 0.54)';
+      ctx.fillRect(Math.round(tip.x - 9), gy - 1, 18, 3);
+      if (this.state === 'MOVE' && Math.abs(this.vx) > 0.2) {
+        const trailDir = -Math.sign(this.vx || dir);
+        const sx = Math.round(tip.x);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(130, 242, 255, 0.62)';
+        ctx.fillRect(trailDir > 0 ? sx - 2 : sx - 16, gy - 2, 18, 2);
+        ctx.fillStyle = 'rgba(255, 236, 145, 0.82)';
+        ctx.fillRect(sx - 3, gy - 3, 6, 3);
+        ctx.restore();
+      }
+    };
+    drawTipContact(this.tipRPos);
+    drawTipContact(this.tipLPos);
 
     // 2. Phase 2 Modest Crystal Wings behind shoulders (Phase 1 has no back ornaments)
     if (p2) {
@@ -1291,7 +1312,8 @@ export const SeraphionBoss: BossEntity & {
       ctx.restore();
     };
 
-    drawArmAndBlade(this.shoulderLPos, this.handLPos, this.tipLPos, sp.twinBlade, this.armAngleL, -0.34, false, dir > 0);
+    // Player-side shoulder/arm/sword is the far side in 3/4 view -> drawn BEHIND torso
+    drawArmAndBlade(this.shoulderRPos, this.handRPos, this.tipRPos, sp.twinBlade, this.armAngleR, -0.18, true, dir < 0);
 
     // 4. Lower Crystal Cradle & Twin Blade-Legs locked to the tilted torso waist joint
     const ringWorldX = this.x - 54 * Math.sin(tiltRad);
@@ -1341,7 +1363,8 @@ export const SeraphionBoss: BossEntity & {
     ctx.fillRect(-7, -24, 4, 8);
     ctx.restore();
 
-    drawArmAndBlade(this.shoulderRPos, this.handRPos, this.tipRPos, sp.twinBlade, this.armAngleR, 0.24, true, dir < 0);
+    // Camera-side (non-player-side) shoulder/arm/sword is the near side in 3/4 view -> drawn IN FRONT OF torso
+    drawArmAndBlade(this.shoulderLPos, this.handLPos, this.tipLPos, sp.twinBlade, this.armAngleL, -0.38, false, dir > 0);
 
     // 7. Flanking Feather-Bit Funnels drawn clearly in front/beside silhouette within viewport
     const funnelCount = p2 ? 6 : 4;
