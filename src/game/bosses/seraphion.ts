@@ -22,13 +22,11 @@ interface SeraphionSprites {
   head: HTMLCanvasElement;
   headBroken: HTMLCanvasElement;
   torso: HTMLCanvasElement;
+  lowerChassis: HTMLCanvasElement;
   pauldron: HTMLCanvasElement;
   armSeg: HTMLCanvasElement;
-  bladeLong: HTMLCanvasElement;
-  bladeShort: HTMLCanvasElement;
+  twinBlade: HTMLCanvasElement;
   fusedCleaver: HTMLCanvasElement;
-  haloRing: HTMLCanvasElement;
-  anchorProng: HTMLCanvasElement;
   crystalShard: HTMLCanvasElement;
 }
 
@@ -38,97 +36,178 @@ let spritesP2: SeraphionSprites | null = null;
 function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
   const silverShades = phase2
     ? [
-        [44, 48, 66],
-        [92, 98, 126],
-        [168, 178, 208],
-        [235, 240, 255],
+        [44, 52, 74],
+        [96, 108, 140],
+        [176, 188, 220],
+        [240, 246, 255],
       ]
     : [
-        [36, 44, 62],
-        [78, 90, 114],
-        [144, 160, 186],
-        [216, 226, 240],
+        [38, 46, 68],
+        [82, 96, 124],
+        [152, 168, 198],
+        [226, 236, 250],
       ];
 
-  const goldTrim = [
-    [118, 86, 24],
-    [174, 132, 42],
-    [232, 186, 74],
-    [255, 236, 148],
-  ];
+  const goldTrim = phase2
+    ? [
+        [136, 98, 24],
+        [194, 146, 44],
+        [246, 202, 86],
+        [255, 246, 178],
+      ]
+    : [
+        [118, 84, 22],
+        [176, 132, 42],
+        [232, 184, 72],
+        [255, 236, 148],
+      ];
 
   const crystalShades = phase2
     ? [
-        [48, 146, 194],
-        [96, 212, 244],
-        [176, 246, 255],
-        [244, 255, 255],
+        [42, 148, 202],
+        [94, 218, 248],
+        [182, 248, 255],
+        [248, 255, 255],
       ]
     : [
-        [38, 128, 176],
-        [82, 196, 236],
-        [156, 238, 255],
-        [232, 254, 255],
+        [34, 130, 182],
+        [78, 198, 240],
+        [158, 238, 255],
+        [236, 254, 255],
       ];
 
-  const glowCol = phase2 ? [255, 232, 132] : [112, 244, 255];
-  const brightCol = [242, 255, 255];
+  const glowCol = phase2 ? [255, 226, 118] : [110, 242, 255];
+  const brightCol = [245, 255, 255];
 
   const makeHead = (broken: boolean) =>
     PixelArt.buildPart(
-      52,
-      62,
+      74,
+      94,
       (x, y, w) => {
         const cx = x - w / 2;
-        if (y >= 3 && y <= 34 && Math.abs(cx) >= 4 && Math.abs(cx) <= 13) {
-          if (broken && cx > 3 && y < 18) return null;
-          const inner = Math.abs(cx) < 8;
-          if (y < 24 && Math.abs(cx) > 10 && Math.abs(cx) <= 13) return { shade: 0.72 - y / 70 };
-          return { type: 'GOLD', shade: inner ? 0.94 - y / 60 : 0.78 - y / 65 };
+
+        // Tall twin golden horns (outer vertical spires matching concept art)
+        if (y >= 4 && y <= 46 && Math.abs(cx) >= 7.5 && Math.abs(cx) <= 16.5) {
+          if (broken && cx > 4 && y < 24) return null;
+          const taper = y < 16 ? (16 - y) * 0.24 : 0;
+          const inHorn = Math.abs(cx) >= 8 + taper * 0.45 && Math.abs(cx) <= 15.8 - taper * 0.7;
+          if (inHorn) {
+            if (phase2 && Math.abs(Math.abs(cx) - 11.8) < 1.1 && y > 18 && y < 40) {
+              return { type: 'GLOW', bright: y % 4 < 2 };
+            }
+            const bevel = 0.94 - (Math.abs(cx) - 8) / 14 - y / 95;
+            return { type: 'GOLD', shade: bevel };
+          }
         }
-        if (y >= 16 && y <= 36 && Math.abs(cx) <= 5) {
-          return { type: 'GOLD', shade: 0.88 - y / 80 };
+
+        // Inner silver crown spires flanking the center bridge
+        if (y >= 13 && y <= 46 && Math.abs(cx) >= 2.2 && Math.abs(cx) <= 6.8) {
+          if (broken && cx > 2 && y < 20) return null;
+          if (y < 20 && Math.abs(cx) > 2.2 + (20 - y) * 0.45) return null;
+          return { shade: 0.94 - Math.abs(cx) / 12 - y / 110 };
         }
-        if (y >= 30 && y <= 57) {
-          const halfW = y < 43 ? 4 + (y - 30) * 0.75 : Math.max(1, 13.8 - (y - 43) * 0.88);
+
+        // Center golden crest bridge
+        if (y >= 24 && y <= 46 && Math.abs(cx) <= 2.6) {
+          if (phase2 && y >= 28 && y <= 36) return { type: 'GLOW', bright: true };
+          return { type: 'GOLD', shade: 0.92 - y / 90 };
+        }
+
+        // Cheek / temple flare crests
+        if (y >= 34 && y <= 57 && Math.abs(cx) >= 12 && Math.abs(cx) <= 19.5) {
+          const flareT = (y - 34) / 23;
+          const maxOut = 19.5 - flareT * 6;
+          if (Math.abs(cx) <= maxOut) {
+            if (y < 42) return { type: 'GOLD', shade: 0.88 };
+            return { shade: 0.82 - flareT * 0.25 };
+          }
+        }
+
+        // Sharp angular silver face & golden jawline + diamond cyan eye core
+        if (y >= 42 && y <= 78) {
+          const halfW = y < 58 ? 6 + (y - 42) * 0.65 : Math.max(1.8, 16.4 - (y - 58) * 0.72);
           if (Math.abs(cx) <= halfW) {
-            const eyeD = Math.abs(cx) / 4.2 + Math.abs(y - 43) / 5.4;
-            if (eyeD <= 1.0) return { type: 'GLOW', bright: eyeD < 0.52 };
-            if (Math.abs(cx) > halfW - 2.3) return { type: 'GOLD', shade: 0.86 };
-            return { shade: 0.9 - Math.abs(cx) / 22 };
+            const eyeD = Math.abs(cx) / 5.4 + Math.abs(y - 58) / 7.2;
+            if (eyeD <= 1.0) return { type: 'GLOW', bright: eyeD < 0.48 };
+            if (eyeD <= 1.28) return { type: 'GOLD', shade: 0.9 };
+            if (Math.abs(cx) > halfW - 2.6 || y >= 74) {
+              return { type: 'GOLD', shade: 0.88 - Math.abs(cx) / 24 };
+            }
+            if (phase2 && Math.abs(Math.abs(cx) - 8) < 1.2 && y > 50 && y < 67) {
+              return { type: 'GLOW', bright: false };
+            }
+            return { shade: 0.94 - Math.abs(cx) / 24 - (y - 42) / 90 };
           }
         }
         return null;
       },
-      { shades: silverShades, altShades: goldTrim, glowCol, brightCol }
+      {
+        shades: silverShades,
+        altShades: goldTrim,
+        glowCol,
+        brightCol,
+        cracks: broken
+          ? [
+              { x: 46, y: 24, dx: -0.35, dy: 0.9, len: 16, glow: true },
+              { x: 42, y: 48, dx: -0.5, dy: 0.85, len: 12, glow: phase2 },
+            ]
+          : undefined,
+      }
     );
 
   const torso = PixelArt.buildPart(
-    86,
-    98,
+    112,
+    114,
     (x, y, w) => {
       const cx = x - w / 2;
-      if (y >= 6 && y <= 56) {
-        const t = (y - 6) / 50;
-        const halfW = t < 0.28 ? 16 + t * 88 : 40 - (t - 0.28) * 34;
-        if (Math.abs(cx) <= halfW) {
-          const coreD = Math.hypot(cx, y - 28);
-          if (coreD <= 9.5) return { type: 'GLOW', bright: coreD < 5.2 };
-          if (coreD <= 13.5) return { type: 'GOLD', shade: 0.92 - Math.abs(cx) / 28 };
-          if (y <= 12 && Math.abs(cx) < 16) return { type: 'GOLD', shade: 0.88 };
-          if (Math.abs(Math.abs(cx) - (halfW - 2.5)) < 2 && y > 24) {
-            return { type: 'GOLD', shade: 0.82 };
-          }
-          return { shade: 0.94 - Math.abs(cx) / 56 - t * 0.24 };
+
+      // Golden collarbone yoke
+      if (y >= 4 && y <= 15) {
+        const yokeW = 14 + (y - 4) * 1.6;
+        if (Math.abs(cx) <= yokeW) {
+          if (Math.abs(cx) <= 2.4 && y >= 7) return { type: 'GLOW', bright: true };
+          return { type: 'GOLD', shade: 0.92 - Math.abs(cx) / 34 };
         }
       }
-      if (y > 54 && y <= 92) {
-        const t = (y - 54) / 38;
-        const halfW = Math.max(2, 16 * (1 - t * 0.84));
+
+      // Slender inverted-triangle upper chest + circular cyan-gold core
+      if (y >= 10 && y <= 62) {
+        const t = (y - 10) / 52;
+        const halfW = t < 0.16 ? 24 + t * 130 : 45 - (t - 0.16) * 38;
         if (Math.abs(cx) <= halfW) {
-          if (Math.abs(cx) <= 2.4 && y < 82) return { type: 'GLOW', bright: false };
-          if (y < 68 || Math.abs(cx) > halfW - 4.5) return { type: 'GOLD', shade: 0.9 - t * 0.3 };
-          return { shade: 0.72 - t * 0.25 };
+          const coreD = Math.hypot(cx, y - 32);
+          if (coreD <= 10.2) return { type: 'GLOW', bright: coreD < 5.4 };
+          if (coreD <= 14.8) return { type: 'GOLD', shade: 0.95 - Math.abs(cx) / 26 };
+
+          // Shoulder-to-waist silver rib facets + P2 glowing circuit veins
+          if (Math.abs(Math.abs(cx) - (halfW - 4.5)) < 1.8 && y > 22) {
+            if (phase2) return { type: 'GLOW', bright: false };
+            return { shade: 0.56 };
+          }
+          if (Math.abs(Math.abs(cx) - (halfW - 2.2)) <= 2.2 && y > 18) {
+            return { type: 'GOLD', shade: 0.84 };
+          }
+          return { shade: 0.95 - Math.abs(cx) / 58 - t * 0.28 };
+        }
+      }
+
+      // Double V-shaped golden waist armor plates narrowing cleanly into lower chassis
+      if (y > 48 && y <= 102) {
+        const t = (y - 48) / 54;
+        const halfW = Math.max(2, 16.5 * (1 - t * 0.86));
+        const v1 = 60 + (16.5 - Math.abs(cx)) * 1.15;
+        const v2 = 76 + (14.5 - Math.abs(cx)) * 1.25;
+        const inUpperChevron = Math.abs(y - v1) <= 4.4 && Math.abs(cx) <= 16.5;
+        const inLowerChevron = Math.abs(y - v2) <= 4.6 && Math.abs(cx) <= 14.5;
+
+        if (Math.abs(cx) <= halfW || inUpperChevron || inLowerChevron) {
+          if (Math.abs(cx) <= 1.8 && y >= 54 && y <= 88) {
+            return { type: 'GLOW', bright: y < 72 };
+          }
+          if (inUpperChevron || inLowerChevron || y > 86) {
+            return { type: 'GOLD', shade: 0.94 - Math.abs(cx) / 24 - t * 0.22 };
+          }
+          return { shade: 0.74 - Math.abs(cx) / 24 - t * 0.24 };
         }
       }
       return null;
@@ -136,20 +215,102 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
     { shades: silverShades, altShades: goldTrim, glowCol, brightCol }
   );
 
-  const pauldron = PixelArt.buildPart(
-    54,
-    38,
+  // Integrated Hollow-Center Crystal Ring + Twin Parallel Crystal Spears
+  const lowerChassis = PixelArt.buildPart(
+    90,
+    122,
     (x, y, w) => {
       const cx = x - w / 2;
-      if (y >= 4 && y <= 32) {
-        const topSlope = Math.max(4, 6 + (22 - Math.abs(cx)) * 0.08);
-        const botY = 21 + Math.max(0, 22 - Math.abs(cx)) * 0.45;
-        if (y >= topSlope && y <= botY && Math.abs(cx) <= 24) {
-          const gemD = Math.abs(cx + 3) / 4.2 + Math.abs(y - 13) / 3.4;
-          if (gemD <= 1.0) return { type: 'GLOW', bright: gemD < 0.45 };
-          if (y >= botY - 6) return { type: 'GOLD', shade: 0.88 - Math.abs(cx) / 40 };
-          return { shade: 0.94 - Math.abs(cx) / 42 - (y - 4) / 55 };
+      const ringCenterY = 42;
+
+      // Upper flanking crystal horns embracing the golden V-waist
+      if (y >= 8 && y <= 38) {
+        const t = (y - 8) / 30;
+        const innerGap = 11 + Math.sin(t * Math.PI * 0.5) * 4;
+        const outerEdge = 17 + t * 18;
+        if (Math.abs(cx) >= innerGap && Math.abs(cx) <= outerEdge) {
+          if (Math.abs(cx) >= outerEdge - 2.4) return { shade: 0.98, alpha: 242 };
+          if (phase2 && Math.abs(Math.abs(cx) - (innerGap + 3.2)) < 1.3) {
+            return { type: 'GLOW', bright: false, alpha: 240 };
+          }
+          return { shade: 0.78 - (Math.abs(cx) - innerGap) / 26, alpha: 222 };
         }
+      }
+
+      // Bulbous circular crystal ring with clean hollow circular center
+      if (y >= 16 && y <= 70) {
+        const dx = cx / 35.5;
+        const dy = (y - ringCenterY) / 25.5;
+        const outerD = Math.hypot(dx, dy);
+        const holeD = Math.hypot(cx, y - ringCenterY);
+        if (outerD <= 1.0 && holeD >= 12.2) {
+          if (holeD <= 14.8) return { type: 'GLOW', bright: holeD < 13.4, alpha: 245 };
+          if (outerD >= 0.88) return { shade: 0.98, alpha: 242 };
+          const midBand = Math.abs(outerD - 0.68) < 0.09;
+          if (midBand) return { type: 'GLOW', bright: false, alpha: 228 };
+          return { shade: 0.62 + (1 - outerD) * 0.34, alpha: 214 };
+        }
+      }
+
+      // Twin parallel crystal spears converging downward from the ring
+      if (y >= 58 && y <= 118) {
+        const t = (y - 58) / 60;
+        const centerGap = t > 0.78 ? 2.2 : 1.5;
+        const outerHalfW = Math.max(4.0, 26 * (1 - Math.pow(t, 1.08)) + 3.2);
+        if (Math.abs(cx) >= centerGap && Math.abs(cx) <= outerHalfW) {
+          const spearLocalMid = (centerGap + outerHalfW) * 0.5;
+          if (Math.abs(Math.abs(cx) - spearLocalMid) <= 1.6) {
+            return { type: 'GLOW', bright: t < 0.7, alpha: 248 };
+          }
+          if (Math.abs(cx) >= outerHalfW - 2.1 || Math.abs(cx) <= centerGap + 1.4) {
+            return { shade: 0.97, alpha: 242 };
+          }
+          const facetBias = cx < 0 ? 0.12 : -0.06;
+          return { shade: 0.58 + (1 - Math.abs(Math.abs(cx) - spearLocalMid) / 14) * 0.3 + facetBias, alpha: 214 };
+        }
+      }
+
+      return null;
+    },
+    {
+      shades: crystalShades,
+      altShades: goldTrim,
+      glowCol: phase2 ? [255, 228, 122] : [132, 246, 255],
+      brightCol: [248, 255, 255],
+      outlineCol: [16, 56, 86],
+    }
+  );
+
+  const pauldron = PixelArt.buildPart(
+    76,
+    50,
+    (x, y, w) => {
+      const cx = x - w / 2;
+      // Sharp winged silver shoulder armor with triangular cyan rune
+      if (y >= 5 && y <= 29) {
+        const topSlope = 5 + Math.max(0, 22 - Math.abs(cx)) * 0.08;
+        const botY = 21 + Math.max(0, 26 - Math.abs(cx)) * 0.34;
+        const maxW = 34 - Math.max(0, y - 14) * 0.9;
+        if (y >= topSlope && y <= botY && Math.abs(cx) <= maxW) {
+          // Inverted triangle cyan rune inlay
+          const triTop = 10;
+          const triBot = 20;
+          if (y >= triTop && y <= triBot) {
+            const triHalf = ((triBot - y) / (triBot - triTop)) * 5.2;
+            if (Math.abs(cx + 2) <= triHalf) {
+              return { type: 'GLOW', bright: Math.abs(cx + 2) < triHalf * 0.5 };
+            }
+          }
+          if (y <= topSlope + 2.2) return { shade: 0.98 };
+          if (phase2 && Math.abs(y - (botY - 3)) < 1.5) return { type: 'GLOW', bright: false };
+          return { shade: 0.92 - Math.abs(cx) / 48 - (y - 5) / 56 };
+        }
+      }
+      // Sculpted golden bicep cuff beneath the pauldron
+      if (y >= 26 && y <= 41 && Math.abs(cx) <= 18 - (y - 26) * 0.25) {
+        if (y <= 29) return { type: 'GOLD', shade: 0.94 - Math.abs(cx) / 30 };
+        if (phase2 && y >= 32 && y <= 34 && Math.abs(cx) < 10) return { type: 'GLOW', bright: false };
+        return { type: 'GOLD', shade: 0.86 - Math.abs(cx) / 28 - (y - 26) / 36 };
       }
       return null;
     },
@@ -157,16 +318,16 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
   );
 
   const armSeg = PixelArt.buildPart(
-    20,
-    68,
+    26,
+    74,
     (x, y, w) => {
       const cx = Math.abs(x - w / 2);
-      if (y >= 3 && y <= 64) {
-        const halfW = 6.2 - (y / 64) * 2.4;
+      if (y >= 3 && y <= 70) {
+        const halfW = 8.4 - (y / 70) * 3.2;
         if (cx <= halfW) {
-          if (y <= 10 || y >= 57) return { type: 'GOLD', shade: 0.86 };
-          if (cx <= 1.1 && y > 18 && y < 48) return { type: 'GLOW', bright: false };
-          return { shade: 0.92 - cx / 10 - y / 140 };
+          if (y <= 10 || y >= 61) return { type: 'GOLD', shade: 0.88 - cx / 14 };
+          if (cx <= 1.4 && y > 16 && y < 54) return { type: 'GLOW', bright: phase2 };
+          return { shade: 0.94 - cx / 12 - y / 150 };
         }
       }
       return null;
@@ -174,96 +335,91 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
     { shades: silverShades, altShades: goldTrim, glowCol, brightCol }
   );
 
-  const makeCrystalBlade = (h: number, guardW: number, maxHalfW = 11.5) =>
+  // Symmetric Gauntlet Crystal Twin-Blade (with U-shaped forearm recess at base)
+  const makeGauntletBlade = (w: number, h: number, guardW: number, maxHalfW: number, fused: boolean) =>
     PixelArt.buildPart(
-      Math.max(46, Math.round(guardW * 3.2)),
+      w,
       h,
-      (x, y, w) => {
-        const cx = x - w / 2;
-        if (y >= 10 && y <= 44) {
-          const wingP = 1 - Math.abs(y - 26) / 18;
-          const flare = 6 + wingP * guardW;
-          if (Math.abs(cx) <= flare) {
-            if (Math.abs(cx) <= 2.4 && y >= 18 && y <= 38) return { type: 'GLOW', bright: true };
-            if (Math.abs(cx) > flare - 2.2) return { shade: 0.98, alpha: 235 };
-            return { shade: 0.72 - Math.abs(cx) / 40, alpha: 210 };
+      (x, y, bw) => {
+        const cx = x - bw / 2;
+        const recessBottom = fused ? 32 : 27;
+
+        // U-shaped upper gauntlet clasp wings flanking the forearm
+        if (y >= 4 && y <= 46) {
+          const wingPeakY = fused ? 30 : 25;
+          const wingDist = Math.abs(y - wingPeakY);
+          if (wingDist <= 18) {
+            const wingP = 1 - wingDist / 18;
+            const flare = (fused ? 10 : 8) + wingP * guardW;
+            const inRecess = y < recessBottom && Math.abs(cx) < (y < 14 ? 7.6 : 6.4 - (y - 14) * 0.25);
+            if (!inRecess && Math.abs(cx) <= flare) {
+              if (y >= recessBottom - 4 && y <= recessBottom + 1 && Math.abs(cx) <= 8) {
+                return phase2 ? { type: 'GLOW', bright: true, alpha: 245 } : { type: 'GOLD', shade: 0.92 };
+              }
+              if (Math.abs(cx) <= 2.4 && y >= recessBottom) return { type: 'GLOW', bright: true, alpha: 248 };
+              if (Math.abs(cx) > flare - 2.3) return { shade: 0.98, alpha: 242 };
+              return { shade: 0.68 + (cx < 0 ? 0.1 : -0.05) - Math.abs(cx) / 48, alpha: 215 };
+            }
           }
         }
-        const bodyTop = 36;
+
+        // Monumental tapered double-edged crystal blade
+        const bodyTop = fused ? 34 : 29;
         if (y > bodyTop && y <= h - 4) {
           const t = (y - bodyTop) / (h - 4 - bodyTop);
-          const halfW = Math.max(1.2, (1 - Math.pow(t, 1.15)) * maxHalfW);
+          const halfW = Math.max(1.3, (1 - Math.pow(t, 1.12)) * maxHalfW);
           if (Math.abs(cx) <= halfW) {
-            if (Math.abs(cx) <= 2.0) return { type: 'GLOW', bright: true, alpha: 245 };
-            if (Math.abs(cx) >= halfW - 2.2) return { shade: 0.96, alpha: 235 };
-            return { shade: 0.56 + (1 - Math.abs(cx) / halfW) * 0.28, alpha: 196 };
+            if (Math.abs(cx) <= (fused ? 2.6 : 2.0)) return { type: 'GLOW', bright: true, alpha: 248 };
+            if (Math.abs(cx) >= halfW - 2.2) return { shade: 0.98, alpha: 244 };
+            const facetLight = cx < 0 ? 0.14 : -0.08;
+            return { shade: 0.56 + (1 - Math.abs(cx) / halfW) * 0.3 + facetLight, alpha: 206 };
           }
         }
         return null;
       },
-      { shades: crystalShades, glowCol: [140, 248, 255], brightCol: [248, 255, 255], outlineCol: [18, 62, 92] }
+      {
+        shades: crystalShades,
+        altShades: goldTrim,
+        glowCol: phase2 ? [255, 228, 122] : [138, 248, 255],
+        brightCol: [248, 255, 255],
+        outlineCol: [16, 56, 86],
+      }
     );
 
-  const haloRing = PixelArt.buildPart(
-    56,
-    36,
-    (x, y, w, h) => {
-      const dx = (x - w / 2) / 23;
-      const dy = (y - h / 2) / 14;
-      const d = Math.hypot(dx, dy);
-      if (d <= 1.0 && d >= 0.46) {
-        if (d < 0.62) return { type: 'GLOW', bright: true, alpha: 235 };
-        return { shade: 0.76 - (d - 0.5) * 0.5, alpha: 215 };
-      }
-      return null;
-    },
-    { shades: crystalShades, glowCol: [130, 244, 255], brightCol: [244, 255, 255], outlineCol: [18, 62, 92] }
-  );
-
-  const anchorProng = PixelArt.buildPart(
-    24,
-    54,
-    (x, y, w) => {
-      const cx = x - w / 2;
-      if (y >= 3 && y <= 50) {
-        const t = (y - 3) / 47;
-        const halfW = t < 0.25 ? 4 + t * 20 : Math.max(1.2, 9 * (1 - (t - 0.25) / 0.75));
-        if (Math.abs(cx) <= halfW) {
-          if (Math.abs(cx) <= 1.8) return { type: 'GLOW', bright: true, alpha: 245 };
-          return { shade: 0.72 - Math.abs(cx) / 18, alpha: 215 };
-        }
-      }
-      return null;
-    },
-    { shades: crystalShades, glowCol: [135, 248, 255], brightCol: [246, 255, 255], outlineCol: [18, 62, 92] }
-  );
-
+  // Faceted Prism Funnel with gold equatorial collar
   const crystalShard = PixelArt.buildPart(
-    14,
-    24,
+    22,
+    34,
     (x, y, w, h) => {
-      const nx = Math.abs(x - w / 2) / 5.5;
-      const ny = Math.abs(y - h / 2) / 10.5;
+      const cx = x - w / 2;
+      const ny = Math.abs(y - h / 2) / 14.2;
+      const nx = Math.abs(cx) / 7.8;
       if (nx + ny <= 1.0) {
-        if (nx + ny < 0.38) return { type: 'GLOW', bright: true };
-        return { shade: 0.9 - nx * 0.4 };
+        if (Math.abs(y - h / 2) <= 2.2) return { type: 'GOLD', shade: 0.92 - Math.abs(cx) / 14 };
+        if (nx + ny < 0.42) return { type: 'GLOW', bright: true, alpha: 248 };
+        if (nx + ny > 0.84) return { shade: 0.98, alpha: 242 };
+        return { shade: 0.72 + (cx < 0 ? 0.16 : -0.08), alpha: 222 };
       }
       return null;
     },
-    { shades: crystalShades, glowCol: [140, 248, 255], brightCol: [255, 255, 255] }
+    {
+      shades: crystalShades,
+      altShades: goldTrim,
+      glowCol: phase2 ? [255, 228, 122] : [140, 248, 255],
+      brightCol: [255, 255, 255],
+      outlineCol: [16, 56, 86],
+    }
   );
 
   return {
     head: makeHead(false),
     headBroken: makeHead(true),
     torso,
+    lowerChassis,
     pauldron,
     armSeg,
-    bladeLong: makeCrystalBlade(144, 14, 11.5),
-    bladeShort: makeCrystalBlade(116, 12, 10.5),
-    fusedCleaver: makeCrystalBlade(186, 19, 17.5),
-    haloRing,
-    anchorProng,
+    twinBlade: makeGauntletBlade(60, 140, 18.5, 13.0, false),
+    fusedCleaver: makeGauntletBlade(76, 188, 24.0, 18.5, true),
     crystalShard,
   };
 }
@@ -360,6 +516,9 @@ export const SeraphionBoss: BossEntity & {
   lastPlayerRef: PlayerInterface | null;
   ribbonsR: BladeRibbonSample[];
   ribbonsL: BladeRibbonSample[];
+  afterimages: Array<{ x: number; coreY: number; facing: number; torsoTilt: number; alpha: number }>;
+  thrusterTrails: Array<{ x: number; y: number; vx: number; vy: number; life: number; maxLife: number; size: number }>;
+  ringAngle: number;
   funnels: Array<{ x: number; y: number; ang: number; flash: number }>;
   moveStartX: number;
   moveEndX: number;
@@ -398,8 +557,8 @@ export const SeraphionBoss: BossEntity & {
   postureDelay: 0,
   fatalTaken: false,
   partBreaker: null,
-  corePos: { x: 680, y: 124, r: 20 },
-  headPos: { x: 680, y: 68, r: 20 },
+  corePos: { x: 680, y: 110, r: 24 },
+  headPos: { x: 680, y: 66, r: 24 },
   currentPattern: '',
   lastPattern: '',
   windupDur: 24,
@@ -409,16 +568,16 @@ export const SeraphionBoss: BossEntity & {
   isPurpleGuardBreak: false,
   hitPlayerThisAttack: false,
   torsoTilt: 0,
-  armAngleR: 0.4,
-  armAngleL: -0.36,
-  bladeRotR: 0.54,
-  bladeRotL: -0.44,
-  shoulderRPos: { x: 646, y: 112 },
-  shoulderLPos: { x: 714, y: 112 },
-  handRPos: { x: 604, y: 170 },
-  handLPos: { x: 752, y: 168 },
-  tipRPos: { x: 540, y: 236 },
-  tipLPos: { x: 790, y: 224 },
+  armAngleR: 0.48,
+  armAngleL: -0.46,
+  bladeRotR: 0.48,
+  bladeRotL: -0.46,
+  shoulderRPos: { x: 644, y: 94 },
+  shoulderLPos: { x: 716, y: 94 },
+  handRPos: { x: 616, y: 147 },
+  handLPos: { x: 743, y: 148 },
+  tipRPos: { x: 568, y: 235 },
+  tipLPos: { x: 787, y: 236 },
   hitFlash: 0,
   flinchTimer: 0,
   bladesDetached: false,
@@ -433,6 +592,9 @@ export const SeraphionBoss: BossEntity & {
   lastPlayerRef: null,
   ribbonsR: [],
   ribbonsL: [],
+  afterimages: [],
+  thrusterTrails: [],
+  ringAngle: 0,
   funnels: [],
   moveStartX: 680,
   moveEndX: 520,
@@ -477,10 +639,10 @@ export const SeraphionBoss: BossEntity & {
     this.isPurpleGuardBreak = false;
     this.hitPlayerThisAttack = false;
     this.torsoTilt = 0;
-    this.armAngleR = 0.4;
-    this.armAngleL = -0.36;
-    this.bladeRotR = 0.54;
-    this.bladeRotL = -0.44;
+    this.armAngleR = 0.48;
+    this.armAngleL = -0.46;
+    this.bladeRotR = 0.48;
+    this.bladeRotL = -0.46;
     this.hitFlash = 0;
     this.flinchTimer = 0;
     this.bladesDetached = false;
@@ -495,9 +657,12 @@ export const SeraphionBoss: BossEntity & {
     this.lastPlayerRef = null;
     this.ribbonsR = [];
     this.ribbonsL = [];
+    this.afterimages = [];
+    this.thrusterTrails = [];
+    this.ringAngle = 0;
     this.funnels = Array.from({ length: 5 }, (_, i) => ({
-      x: 680 + (i - 2) * 32,
-      y: GY() - 165,
+      x: 680 + (i - 2) * 38,
+      y: GY() - 196,
       ang: i * 0.65,
       flash: 0,
     }));
@@ -510,14 +675,15 @@ export const SeraphionBoss: BossEntity & {
     this.hoverY = 190;
     this.armAngleR = 0.68;
     this.armAngleL = -0.62;
-    this.bladeRotR = 0.72;
-    this.bladeRotL = -0.66;
+    this.bladeRotR = 0.68;
+    this.bladeRotL = -0.62;
     this.updateParts();
   },
 
   updateMovie(t: number, flags: MovieFlags): boolean {
     this.breathPhase += 0.05;
     this.hoverPhase += 0.07;
+    this.ringAngle += 0.05;
     if (t < 35) {
       Effects.camX = lerp(Effects.camX, 420, 0.08);
       if (t % 3 === 0) {
@@ -569,10 +735,10 @@ export const SeraphionBoss: BossEntity & {
         Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#66eeff', 220, 3.5);
         Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#ffe078', 130, 2);
       }
-      this.armAngleR = lerp(this.armAngleR, 0.4, 0.12);
-      this.armAngleL = lerp(this.armAngleL, -0.36, 0.12);
-      this.bladeRotR = lerp(this.bladeRotR, 0.54, 0.12);
-      this.bladeRotL = lerp(this.bladeRotL, -0.44, 0.12);
+      this.armAngleR = lerp(this.armAngleR, 0.48, 0.12);
+      this.armAngleL = lerp(this.armAngleL, -0.46, 0.12);
+      this.bladeRotR = lerp(this.bladeRotR, 0.48, 0.12);
+      this.bladeRotL = lerp(this.bladeRotL, -0.46, 0.12);
     } else if (t < 252) {
       const targetCam = clamp(220 * 0.55 + this.x * 0.45 - Const.PW / 2, 0, WW() - Const.PW);
       Effects.camX = lerp(Effects.camX, targetCam, 0.12);
@@ -644,29 +810,30 @@ export const SeraphionBoss: BossEntity & {
 
   updateParts() {
     const gy = GY();
-    const floatBob = Math.sin(this.hoverPhase) * 4.2;
-    const baseCenterY = gy - 114 - this.hoverY + floatBob;
+    const floatBob = Math.sin(this.hoverPhase) * 3.4;
+    const baseCenterY = gy - 128 - this.hoverY + floatBob;
 
     if (this.state === 'IDLE' || this.state === 'MOVE') {
-      const sway = Math.sin(this.breathPhase * 0.9) * 0.06;
-      this.armAngleR = 0.4 + sway;
-      this.armAngleL = -0.36 - sway;
-      this.bladeRotR = 0.54 + sway * 0.6;
-      this.bladeRotL = -0.44 - sway * 0.6;
+      const sway = Math.sin(this.breathPhase * 0.9) * 0.045;
+      this.armAngleR = 0.48 + sway;
+      this.armAngleL = -0.46 - sway;
+      // Keep twin gauntlet blades strictly aligned with forearm during idle/move
+      this.bladeRotR = this.armAngleR;
+      this.bladeRotL = this.armAngleL;
     }
 
-    const coreOffsetX = Math.sin(this.torsoTilt) * 16 * this.facing;
+    const coreOffsetX = Math.sin(this.torsoTilt) * 14 * this.facing;
     this.corePos!.x = this.x + coreOffsetX;
     this.corePos!.y = baseCenterY;
 
-    this.headPos!.x = this.x + Math.sin(this.torsoTilt) * 58 * this.facing;
-    this.headPos!.y = baseCenterY - 56;
+    this.headPos!.x = this.x + Math.sin(this.torsoTilt) * 52 * this.facing;
+    this.headPos!.y = baseCenterY - 44;
 
     const dir = this.facing;
-    this.shoulderRPos = { x: this.x + dir * 28, y: baseCenterY - 14 };
-    this.shoulderLPos = { x: this.x - dir * 28, y: baseCenterY - 14 };
+    this.shoulderRPos = { x: this.x + dir * 36, y: baseCenterY - 16 };
+    this.shoulderLPos = { x: this.x - dir * 36, y: baseCenterY - 16 };
 
-    const armLen = 58;
+    const armLen = 60;
     this.handRPos = {
       x: this.shoulderRPos.x + dir * Math.sin(this.armAngleR) * armLen,
       y: this.shoulderRPos.y + Math.cos(this.armAngleR) * armLen,
@@ -676,8 +843,8 @@ export const SeraphionBoss: BossEntity & {
       y: this.shoulderLPos.y + Math.cos(this.armAngleL) * armLen,
     };
 
-    const bladeLenR = this.bladesFused ? 156 : 114;
-    const bladeLenL = 88;
+    const bladeLenR = this.bladesFused ? 148 : 100;
+    const bladeLenL = 100;
     this.tipRPos = {
       x: this.handRPos.x + dir * Math.sin(this.bladeRotR) * bladeLenR,
       y: this.handRPos.y + Math.cos(this.bladeRotR) * bladeLenR,
@@ -694,10 +861,10 @@ export const SeraphionBoss: BossEntity & {
       if (!f) continue;
       f.ang += 0.045;
       const spreadIdx = i - (funnelCount - 1) / 2;
-      const spanX = wideSpread ? 58 : 36;
-      const baseOffY = wideSpread ? 78 : 62;
+      const spanX = wideSpread ? 66 : 44;
+      const baseOffY = wideSpread ? 92 : 76;
       const tx = this.x + spreadIdx * spanX + Math.cos(f.ang + i) * 7;
-      const ty = baseCenterY - baseOffY - Math.abs(spreadIdx) * (wideSpread ? 8 : 14) + Math.sin(f.ang * 1.4 + i) * 6;
+      const ty = baseCenterY - baseOffY - Math.abs(spreadIdx) * (wideSpread ? 6 : 12) + Math.sin(f.ang * 1.4 + i) * 6;
       f.x = lerp(f.x, tx, 0.16);
       f.y = lerp(f.y, ty, 0.16);
       if (f.flash > 0) f.flash = Math.max(0, f.flash - 1);
@@ -717,8 +884,8 @@ export const SeraphionBoss: BossEntity & {
       {
         id: 'CROWN',
         x: this.headPos!.x,
-        y: this.headPos!.y,
-        r: 22,
+        y: this.headPos!.y - 10,
+        r: 25,
         mult: crownBroken ? 1.85 : 1.6,
         crit: true,
       },
@@ -726,14 +893,14 @@ export const SeraphionBoss: BossEntity & {
         id: 'CORE',
         x: this.corePos!.x,
         y: this.corePos!.y,
-        r: 22,
+        r: 24,
         mult: 1.5,
         crit: true,
       },
       {
         id: 'BODY',
         x: this.x,
-        y: this.corePos!.y + 18,
+        y: this.corePos!.y + 30,
         r: 36,
         mult: 0.9,
         crit: false,
@@ -741,8 +908,8 @@ export const SeraphionBoss: BossEntity & {
       {
         id: 'LOWER',
         x: this.x,
-        y: GY() - 34 - this.hoverY * 0.5,
-        r: 32,
+        y: GY() - 40 - this.hoverY * 0.5,
+        r: 34,
         mult: 0.8,
         crit: false,
       },
@@ -777,10 +944,10 @@ export const SeraphionBoss: BossEntity & {
       this.comboHitsLeft = 0;
       this.comboStage = 0;
       this.flinchTimer = 18;
-      this.armAngleR = 2.45;
-      this.armAngleL = 0.7;
-      this.bladeRotR = 0.85;
-      this.bladeRotL = -0.85;
+      this.armAngleR = 2.35;
+      this.armAngleL = 0.65;
+      this.bladeRotR = 2.25;
+      this.bladeRotL = 0.6;
       Sound.bossSlam();
       Effects.triggerHitStop(9, 6);
       Effects.triggerZoom(1.08, 14);
@@ -847,9 +1014,6 @@ export const SeraphionBoss: BossEntity & {
       } else {
         // Heavy attack or flanking attack shatters the shield!
         this.aegisActive = false;
-        this.state = 'RECOVER';
-        this.stateTimer = 0;
-        this.recoverDur = 46;
         this.flinchTimer = 20;
         this.hitFlash = 8;
         const crushDmg = Math.round(dmg * 1.4);
@@ -858,6 +1022,24 @@ export const SeraphionBoss: BossEntity & {
         Effects.triggerHitStop(9, 6);
         Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#66eeff', 135, 3);
         Effects.spawnFloatingText(this.headPos!.x, this.headPos!.y - 20, `鏡盾砕破!! -${crushDmg}`, '#66eeff', 26);
+        if (this.hp <= 0) {
+          this.state = 'DEAD';
+          this.stateTimer = 0;
+          this.hoverY = 0;
+          this.bladesDetached = false;
+          this.bladesFused = false;
+          this.boomerangs = [];
+          this.funnelShots = [];
+          Effects.triggerSlowMo(48, 0.25);
+          Effects.triggerFlash(0.7, '#ffffff');
+          Effects.triggerHitStop(14, 8);
+          Sound.ultimate(true);
+          Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#66eeff', 220, 4);
+          return;
+        }
+        this.state = 'RECOVER';
+        this.stateTimer = 0;
+        this.recoverDur = 46;
         this.addPosture!(58);
         return;
       }
@@ -1085,14 +1267,14 @@ export const SeraphionBoss: BossEntity & {
 
     if (pick === 'PHANTOM_LUNGE_THRUST') {
       this.moveStartX = this.x;
-      this.moveEndX = clamp(player.x - this.facing * 56, 76, WW() - 76);
+      this.moveEndX = clamp(player.x - this.facing * 72, 76, WW() - 76);
       // Ensure dash always has crisp forward lunge distance
       if (Math.abs(this.moveEndX - this.x) < 110) {
         this.moveEndX = clamp(this.x + this.facing * 185, 76, WW() - 76);
       }
     } else if (pick === 'AERIAL_CRESCENT_DIVE') {
       this.moveStartX = this.x;
-      this.moveEndX = clamp(player.x + this.facing * 65, 76, WW() - 76);
+      this.moveEndX = clamp(player.x + this.facing * 70, 76, WW() - 76);
       this.diveStartY = this.hoverY;
     } else if (pick === 'CRYSTAL_FUNNEL_VOLLEY') {
       const shotCount = p2 ? 4 : 3;
@@ -1113,6 +1295,7 @@ export const SeraphionBoss: BossEntity & {
     const p2 = this.phase === 2;
     this.breathPhase += 0.048 * dt;
     this.hoverPhase += (p2 ? 0.078 : 0.058) * dt;
+    this.ringAngle += (p2 ? 0.075 : 0.048) * dt;
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
     if (this.flinchTimer > 0) this.flinchTimer = Math.max(0, this.flinchTimer - dt);
     if (this.delayedHp > this.hp) this.delayedHp = Math.max(this.hp, this.delayedHp - 5.5 * dt);
@@ -1129,6 +1312,48 @@ export const SeraphionBoss: BossEntity & {
     for (let i = this.ribbonsL.length - 1; i >= 0; i--) {
       this.ribbonsL[i].life -= dt;
       if (this.ribbonsL[i].life <= 0) this.ribbonsL.splice(i, 1);
+    }
+    for (let i = this.afterimages.length - 1; i >= 0; i--) {
+      this.afterimages[i].alpha -= 0.075 * dt;
+      if (this.afterimages[i].alpha <= 0) this.afterimages.splice(i, 1);
+    }
+    for (let i = this.thrusterTrails.length - 1; i >= 0; i--) {
+      const tr = this.thrusterTrails[i];
+      tr.x += tr.vx * dt;
+      tr.y += tr.vy * dt;
+      tr.life -= dt;
+      if (tr.life <= 0) this.thrusterTrails.splice(i, 1);
+    }
+
+    // Lower Crystal Spear Thruster Jets during movement, lunges, and dives
+    const isHighMobility =
+      this.state === 'MOVE' ||
+      (this.state === 'ATTACK' &&
+        (this.currentPattern === 'PHANTOM_LUNGE_THRUST' ||
+          this.currentPattern === 'AERIAL_CRESCENT_DIVE' ||
+          (this.currentPattern === 'FUSED_CLEAVER_ARC' && this.comboStage === 1)));
+    if (isHighMobility && Math.random() < 0.85) {
+      const spearY = this.corePos!.y + 114;
+      for (const offset of [-11, 11]) {
+        this.thrusterTrails.push({
+          x: this.x + offset + (Math.random() - 0.5) * 4,
+          y: spearY,
+          vx: -this.facing * (1.2 + Math.random() * 1.4),
+          vy: 0.4 + Math.random() * 0.9,
+          life: 14,
+          maxLife: 14,
+          size: p2 ? 4 : 3,
+        });
+      }
+      if (this.state === 'ATTACK' && Math.random() < 0.48) {
+        this.afterimages.push({
+          x: this.x,
+          coreY: this.corePos!.y,
+          facing: this.facing,
+          torsoTilt: this.torsoTilt,
+          alpha: 0.42,
+        });
+      }
     }
 
     // Update Detached Boomerang Blades
@@ -1244,6 +1469,8 @@ export const SeraphionBoss: BossEntity & {
       this.torsoTilt = lerp(this.torsoTilt, 0.38, 0.06);
       this.armAngleR = lerp(this.armAngleR, 2.55, 0.06);
       this.armAngleL = lerp(this.armAngleL, 0.6, 0.06);
+      this.bladeRotR = lerp(this.bladeRotR, 2.55, 0.06);
+      this.bladeRotL = lerp(this.bladeRotL, 0.6, 0.06);
       if (Math.random() < 0.7) {
         Effects.spawnParticles(this.x + (Math.random() - 0.5) * 76, this.corePos!.y + (Math.random() - 0.5) * 70, '#66eeff', 3, 3.2, 2);
       }
@@ -1263,10 +1490,10 @@ export const SeraphionBoss: BossEntity & {
 
     if (this.state === 'PHASE_CHANGE') {
       this.hoverY = lerp(this.hoverY, 30, 0.1 * dt);
-      this.armAngleR = lerp(this.armAngleR, 2.6, 0.1 * dt);
-      this.armAngleL = lerp(this.armAngleL, 0.48, 0.1 * dt);
-      this.bladeRotR = lerp(this.bladeRotR, 0.9, 0.1 * dt);
-      this.bladeRotL = lerp(this.bladeRotL, -0.9, 0.1 * dt);
+      this.armAngleR = lerp(this.armAngleR, 2.35, 0.1 * dt);
+      this.armAngleL = lerp(this.armAngleL, -2.35, 0.1 * dt);
+      this.bladeRotR = lerp(this.bladeRotR, 2.45, 0.1 * dt);
+      this.bladeRotL = lerp(this.bladeRotL, -2.45, 0.1 * dt);
       if (Math.random() < 0.65) {
         Effects.spawnParticles(this.corePos!.x + (Math.random() - 0.5) * 70, this.corePos!.y + (Math.random() - 0.5) * 60, '#ffe078', 2, 2.8, 1.8);
       }
@@ -1282,8 +1509,10 @@ export const SeraphionBoss: BossEntity & {
     if (this.state === 'STAGGER') {
       this.hoverY = lerp(this.hoverY, 0, 0.15 * dt);
       this.torsoTilt = lerp(this.torsoTilt, 0.34, 0.12 * dt);
-      this.armAngleR = lerp(this.armAngleR, 2.4, 0.1 * dt);
+      this.armAngleR = lerp(this.armAngleR, 2.35, 0.1 * dt);
       this.armAngleL = lerp(this.armAngleL, 0.65, 0.1 * dt);
+      this.bladeRotR = lerp(this.bladeRotR, 2.25, 0.1 * dt);
+      this.bladeRotL = lerp(this.bladeRotL, 0.6, 0.1 * dt);
       if (t >= 140) {
         this.state = 'IDLE';
         this.stateTimer = 0;
@@ -1300,8 +1529,8 @@ export const SeraphionBoss: BossEntity & {
       this.hoverY = lerp(this.hoverY, 0, 0.14 * dt);
       this.armAngleR = lerp(this.armAngleR, 0.52, 0.22 * dt);
       this.armAngleL = lerp(this.armAngleL, -0.52, 0.22 * dt);
-      this.bladeRotR = lerp(this.bladeRotR, -0.68, 0.22 * dt);
-      this.bladeRotL = lerp(this.bladeRotL, 0.68, 0.22 * dt);
+      this.bladeRotR = lerp(this.bladeRotR, -0.45, 0.22 * dt);
+      this.bladeRotL = lerp(this.bladeRotL, 0.45, 0.22 * dt);
       if (t >= 74) {
         // Stalling against Aegis converts into Purple Guard-Break Bash!
         this.aegisActive = false;
@@ -1350,18 +1579,19 @@ export const SeraphionBoss: BossEntity & {
         if (this.comboStage === 0) {
           this.torsoTilt = lerp(this.torsoTilt, -0.18, 0.22 * dt);
           this.armAngleR = lerp(this.armAngleR, 2.35, 0.24 * dt);
-          this.bladeRotR = lerp(this.bladeRotR, 2.45, 0.24 * dt);
-          this.armAngleL = lerp(this.armAngleL, -0.45, 0.2 * dt);
+          this.bladeRotR = lerp(this.bladeRotR, 2.55, 0.24 * dt);
+          this.armAngleL = lerp(this.armAngleL, -0.46, 0.2 * dt);
+          this.bladeRotL = lerp(this.bladeRotL, -0.46, 0.2 * dt);
         } else if (this.comboStage === 1) {
           this.torsoTilt = lerp(this.torsoTilt, 0.12, 0.24 * dt);
           this.armAngleL = lerp(this.armAngleL, -2.2, 0.26 * dt);
-          this.bladeRotL = lerp(this.bladeRotL, -2.35, 0.26 * dt);
+          this.bladeRotL = lerp(this.bladeRotL, -2.42, 0.26 * dt);
         } else {
           this.torsoTilt = lerp(this.torsoTilt, -0.22, 0.24 * dt);
           this.armAngleR = lerp(this.armAngleR, 2.2, 0.26 * dt);
           this.armAngleL = lerp(this.armAngleL, -2.2, 0.26 * dt);
-          this.bladeRotR = lerp(this.bladeRotR, 2.3, 0.26 * dt);
-          this.bladeRotL = lerp(this.bladeRotL, -2.3, 0.26 * dt);
+          this.bladeRotR = lerp(this.bladeRotR, 2.42, 0.26 * dt);
+          this.bladeRotL = lerp(this.bladeRotL, -2.42, 0.26 * dt);
         }
       } else if (this.currentPattern === 'PHANTOM_LUNGE_THRUST') {
         // Brief backstep stance then level piercing crystal blade!
@@ -1373,43 +1603,52 @@ export const SeraphionBoss: BossEntity & {
         this.armAngleR = lerp(this.armAngleR, 1.56, 0.24 * dt);
         this.bladeRotR = lerp(this.bladeRotR, 1.57, 0.24 * dt);
         this.armAngleL = lerp(this.armAngleL, -0.95, 0.2 * dt);
+        this.bladeRotL = lerp(this.bladeRotL, -1.05, 0.2 * dt);
       } else if (this.currentPattern === 'AERIAL_CRESCENT_DIVE') {
         this.hoverY = lerp(this.hoverY, 88, 0.15 * dt);
         this.torsoTilt = lerp(this.torsoTilt, 0.2, 0.16 * dt);
         this.armAngleR = lerp(this.armAngleR, 2.55, 0.2 * dt);
         this.armAngleL = lerp(this.armAngleL, -2.4, 0.2 * dt);
-        this.bladeRotR = lerp(this.bladeRotR, 2.7, 0.2 * dt);
-        this.bladeRotL = lerp(this.bladeRotL, -2.6, 0.2 * dt);
+        this.bladeRotR = lerp(this.bladeRotR, 2.75, 0.2 * dt);
+        this.bladeRotL = lerp(this.bladeRotL, -2.65, 0.2 * dt);
         this.moveEndX = clamp(lerp(this.moveEndX, player.x + this.facing * 50, 0.08 * dt), 76, WW() - 76);
       } else if (this.currentPattern === 'TWIN_BOOMERANG_PINCER') {
         this.torsoTilt = lerp(this.torsoTilt, -0.2, 0.2 * dt);
         this.armAngleR = lerp(this.armAngleR, 2.45, 0.22 * dt);
         this.armAngleL = lerp(this.armAngleL, -2.45, 0.22 * dt);
+        this.bladeRotR = lerp(this.bladeRotR, 2.55, 0.22 * dt);
+        this.bladeRotL = lerp(this.bladeRotL, -2.55, 0.22 * dt);
       } else if (this.currentPattern === 'CRYSTAL_FUNNEL_VOLLEY') {
         this.hoverY = lerp(this.hoverY, 18, 0.14 * dt);
         this.armAngleR = lerp(this.armAngleR, 1.35, 0.18 * dt);
         this.armAngleL = lerp(this.armAngleL, -1.35, 0.18 * dt);
+        this.bladeRotR = lerp(this.bladeRotR, 1.35, 0.18 * dt);
+        this.bladeRotL = lerp(this.bladeRotL, -1.35, 0.18 * dt);
       } else if (this.currentPattern === 'FUSED_CLEAVER_ARC') {
         this.bladesFused = true;
         if (this.comboStage === 0) {
           this.torsoTilt = lerp(this.torsoTilt, -0.24, 0.2 * dt);
           this.armAngleR = lerp(this.armAngleR, 2.68, 0.22 * dt);
-          this.bladeRotR = lerp(this.bladeRotR, 2.82, 0.22 * dt);
+          this.bladeRotR = lerp(this.bladeRotR, 2.86, 0.22 * dt);
         } else {
           this.torsoTilt = lerp(this.torsoTilt, 0.24, 0.24 * dt);
           this.armAngleR = lerp(this.armAngleR, 1.45, 0.24 * dt);
-          this.bladeRotR = lerp(this.bladeRotR, 1.55, 0.24 * dt);
+          this.bladeRotR = lerp(this.bladeRotR, 1.62, 0.24 * dt);
           this.moveStartX = this.x;
           this.moveEndX = clamp(this.x + this.facing * 200, 76, WW() - 76);
         }
       } else if (this.currentPattern === 'AEGIS_COUNTER_SLASH') {
         this.torsoTilt = lerp(this.torsoTilt, -0.2, 0.24 * dt);
-        this.armAngleR = lerp(this.armAngleR, 2.6, 0.26 * dt);
-        this.armAngleL = lerp(this.armAngleL, -2.3, 0.26 * dt);
+        this.armAngleR = lerp(this.armAngleR, 2.55, 0.26 * dt);
+        this.armAngleL = lerp(this.armAngleL, -2.25, 0.26 * dt);
+        this.bladeRotR = lerp(this.bladeRotR, 2.75, 0.26 * dt);
+        this.bladeRotL = lerp(this.bladeRotL, -2.45, 0.26 * dt);
       } else if (this.currentPattern === 'AEGIS_SHIELD_BASH') {
         this.torsoTilt = lerp(this.torsoTilt, 0.25, 0.2 * dt);
         this.armAngleR = lerp(this.armAngleR, 0.6, 0.2 * dt);
         this.armAngleL = lerp(this.armAngleL, -0.6, 0.2 * dt);
+        this.bladeRotR = lerp(this.bladeRotR, 0.35, 0.2 * dt);
+        this.bladeRotL = lerp(this.bladeRotL, -0.35, 0.2 * dt);
       }
 
       if (p >= 1) {
@@ -1428,17 +1667,17 @@ export const SeraphionBoss: BossEntity & {
 
         if (this.comboStage === 0) {
           this.armAngleR = lerp(2.35, -0.45, p);
-          this.bladeRotR = lerp(2.45, -0.55, p);
+          this.bladeRotR = lerp(2.55, -0.78, p);
           this.ribbonsR.push({ hx: this.handRPos.x, hy: this.handRPos.y, tx: this.tipRPos.x, ty: this.tipRPos.y, life: 7 });
         } else if (this.comboStage === 1) {
           this.armAngleL = lerp(-2.2, 1.45, p);
-          this.bladeRotL = lerp(-2.35, 1.6, p);
+          this.bladeRotL = lerp(-2.42, 1.78, p);
           this.ribbonsL.push({ hx: this.handLPos.x, hy: this.handLPos.y, tx: this.tipLPos.x, ty: this.tipLPos.y, life: 7 });
         } else {
           this.armAngleR = lerp(2.2, -0.55, p);
           this.armAngleL = lerp(-2.2, 1.55, p);
-          this.bladeRotR = lerp(2.3, -0.65, p);
-          this.bladeRotL = lerp(-2.3, 1.65, p);
+          this.bladeRotR = lerp(2.42, -0.84, p);
+          this.bladeRotL = lerp(-2.42, 1.84, p);
           this.ribbonsR.push({ hx: this.handRPos.x, hy: this.handRPos.y, tx: this.tipRPos.x, ty: this.tipRPos.y, life: 7 });
           this.ribbonsL.push({ hx: this.handLPos.x, hy: this.handLPos.y, tx: this.tipLPos.x, ty: this.tipLPos.y, life: 7 });
         }
@@ -1650,9 +1889,12 @@ export const SeraphionBoss: BossEntity & {
         const dur = 14;
         const p = clamp(t / dur, 0, 1);
         this.x = clamp(this.x + this.facing * 2.5 * dt, 68, WW() - 68);
-        this.armAngleR = lerp(2.6, -0.35, p);
-        this.armAngleL = lerp(-2.3, 1.35, p);
+        this.armAngleR = lerp(2.55, -0.35, p);
+        this.armAngleL = lerp(-2.25, 1.35, p);
+        this.bladeRotR = lerp(2.75, -0.72, p);
+        this.bladeRotL = lerp(-2.45, 1.65, p);
         this.ribbonsR.push({ hx: this.handRPos.x, hy: this.handRPos.y, tx: this.tipRPos.x, ty: this.tipRPos.y, life: 7 });
+        this.ribbonsL.push({ hx: this.handLPos.x, hy: this.handLPos.y, tx: this.tipLPos.x, ty: this.tipLPos.y, life: 7 });
         if (t < 2) Sound.swordSwing();
         if (p > 0.1 && p < 0.85 && !this.hitPlayerThisAttack) {
           const dR = pointToSeg(player.x, player.y - 12, this.handRPos.x, this.handRPos.y, this.tipRPos.x, this.tipRPos.y);
@@ -1695,10 +1937,10 @@ export const SeraphionBoss: BossEntity & {
     } else if (this.state === 'RECOVER') {
       this.hoverY = lerp(this.hoverY, 0, 0.14 * dt);
       this.torsoTilt = lerp(this.torsoTilt, 0, 0.14 * dt);
-      this.armAngleR = lerp(this.armAngleR, 0.4, 0.14 * dt);
-      this.armAngleL = lerp(this.armAngleL, -0.36, 0.14 * dt);
-      this.bladeRotR = lerp(this.bladeRotR, 0.54, 0.14 * dt);
-      this.bladeRotL = lerp(this.bladeRotL, -0.44, 0.14 * dt);
+      this.armAngleR = lerp(this.armAngleR, 0.48, 0.14 * dt);
+      this.armAngleL = lerp(this.armAngleL, -0.46, 0.14 * dt);
+      this.bladeRotR = lerp(this.bladeRotR, 0.48, 0.14 * dt);
+      this.bladeRotL = lerp(this.bladeRotL, -0.46, 0.14 * dt);
       this.bladesFused = false;
       this.vx *= Math.pow(0.84, dt);
       this.x = clamp(this.x + this.vx * dt, 68, WW() - 68);
@@ -1714,24 +1956,113 @@ export const SeraphionBoss: BossEntity & {
 
   draw(ctx: CanvasRenderingContext2D, gameState?: string) {
     this.initSprites();
-    const sp = this.phase === 2 ? spritesP2! : spritesP1!;
+    const p2 = this.phase === 2;
+    const sp = p2 ? spritesP2! : spritesP1!;
     const gy = GY();
     const dir = this.facing;
     const coreY = this.corePos!.y;
     const isPortraitPreview = gameState === 'TITLE';
 
-    // 1. Ground shadow
-    const shadowScale = clamp(1 - this.hoverY / 240, 0.35, 1);
-    ctx.fillStyle = `rgba(6, 12, 24, ${(0.48 * shadowScale).toFixed(2)})`;
-    ctx.fillRect(Math.round(this.x - 42 * shadowScale), gy - 2, Math.round(84 * shadowScale), 5);
+    // 1. Ground shadow & ambient crystal motes
+    const shadowScale = clamp(1 - this.hoverY / 240, 0.38, 1);
+    ctx.fillStyle = `rgba(6, 12, 24, ${(0.5 * shadowScale).toFixed(2)})`;
+    ctx.fillRect(Math.round(this.x - 48 * shadowScale), gy - 2, Math.round(96 * shadowScale), 5);
 
-    // 2. Funnel Aim Telegraphs (subtle targeting laser before firing)
+    if (!isPortraitPreview) {
+      for (const ai of this.afterimages) {
+        ctx.save();
+        ctx.globalAlpha = clamp(ai.alpha, 0, 0.45);
+        ctx.translate(Math.round(ai.x), Math.round(ai.coreY));
+        ctx.rotate(ai.torsoTilt * ai.facing);
+        ctx.scale(ai.facing < 0 ? 1 : -1, 1);
+        ctx.drawImage(sp.torso, Math.round(-sp.torso.width / 2), -30);
+        ctx.restore();
+      }
+    }
+
+    // Lower Spear Thruster Trails & Ambient Floating Motes
+    for (const tr of this.thrusterTrails) {
+      const a = clamp(tr.life / tr.maxLife, 0, 1);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = a * 0.72;
+      ctx.fillStyle = p2 ? '#ffe078' : '#70f4ff';
+      ctx.fillRect(Math.round(tr.x - tr.size / 2), Math.round(tr.y - tr.size / 2), tr.size, tr.size + 3);
+      ctx.restore();
+    }
+
+    const moteBase = this.hoverPhase * 0.65;
+    for (let m = 0; m < 6; m++) {
+      const mx = this.x + Math.sin(moteBase + m * 1.35) * 44;
+      const my = coreY + 46 - ((moteBase * 18 + m * 28) % 130);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.48 + Math.sin(this.hoverPhase * 2 + m) * 0.22;
+      ctx.fillStyle = p2 && m % 2 === 0 ? '#ffe078' : '#8ef7ff';
+      ctx.fillRect(Math.round(mx), Math.round(my), 2, 2);
+      ctx.restore();
+    }
+
+    // 2. [Phase 2 Only] 8 Dynamic Translucent Geometric Crystal Star Wings (蒼金星翼)
+    if (p2) {
+      ctx.save();
+      ctx.translate(Math.round(this.x), Math.round(coreY - 4));
+      ctx.rotate(this.torsoTilt * dir * 0.75);
+      const wingSpreadBoost =
+        this.state === 'PHASE_CHANGE' || this.currentPattern === 'AERIAL_CRESCENT_DIVE'
+          ? 0.22
+          : this.state === 'WINDUP'
+            ? 0.12
+            : 0;
+      const wingAngles = [-0.95, -0.52, -0.14, 0.28];
+      const wingLengths = [118, 134, 108, 86];
+      const wingWidths = [20, 22, 17, 14];
+
+      for (const side of [-1, 1]) {
+        for (let w = 0; w < 4; w++) {
+          const flutter = Math.sin(this.hoverPhase * 1.35 + w * 0.75) * 0.065;
+          const ang = wingAngles[w] - wingSpreadBoost + flutter;
+          const len = wingLengths[w];
+          const wid = wingWidths[w];
+
+          ctx.save();
+          ctx.scale(side, 1);
+          ctx.rotate(ang);
+
+          // Translucent crystal feather body
+          ctx.fillStyle = w % 2 === 0 ? 'rgba(92, 232, 255, 0.22)' : 'rgba(255, 222, 118, 0.18)';
+          ctx.strokeStyle = w % 2 === 0 ? 'rgba(255, 226, 130, 0.85)' : 'rgba(164, 248, 255, 0.85)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(14, 0);
+          ctx.lineTo(14 + len * 0.36, -wid);
+          ctx.lineTo(14 + len, -wid * 0.15);
+          ctx.lineTo(14 + len * 0.42, wid * 0.55);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Luminous inner star spine
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = 'rgba(245, 255, 255, 0.65)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(18, 0);
+          ctx.lineTo(14 + len * 0.88, -wid * 0.12);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    }
+
+    // 3. Funnel Aim Telegraphs
     if (!isPortraitPreview) {
       for (const fs of this.funnelShots) {
         if (!fs.fired && fs.aimTimer > 0) {
           const ap = clamp(fs.aimTimer / fs.aimDur, 0, 1);
           ctx.save();
-          ctx.strokeStyle = ap > 0.72 ? 'rgba(255, 224, 96, 0.82)' : 'rgba(102, 238, 255, 0.48)';
+          ctx.strokeStyle = ap > 0.72 ? 'rgba(255, 224, 96, 0.86)' : 'rgba(102, 238, 255, 0.52)';
           ctx.lineWidth = ap > 0.72 ? 2.2 : 1.2;
           ctx.setLineDash([5, 4]);
           ctx.beginPath();
@@ -1743,19 +2074,20 @@ export const SeraphionBoss: BossEntity & {
       }
     }
 
-    // 3. Sword slash ribbons
+    // 4. Multi-layered Sword Slash Ribbons
     const drawRibbons = (ribbons: BladeRibbonSample[], col: string) => {
       for (const r of ribbons) {
         ctx.save();
-        ctx.globalAlpha = clamp(r.life / 10, 0, 1) * 0.55;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = clamp(r.life / 10, 0, 1) * 0.58;
         ctx.strokeStyle = col;
-        ctx.lineWidth = 12;
+        ctx.lineWidth = 14;
         ctx.beginPath();
         ctx.moveTo(r.hx, r.hy);
         ctx.lineTo(r.tx, r.ty);
         ctx.stroke();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = p2 ? '#fff4cc' : '#ffffff';
+        ctx.lineWidth = 3.5;
         ctx.beginPath();
         ctx.moveTo(r.hx, r.hy);
         ctx.lineTo(r.tx, r.ty);
@@ -1763,10 +2095,10 @@ export const SeraphionBoss: BossEntity & {
         ctx.restore();
       }
     };
-    drawRibbons(this.ribbonsL, '#48ddff');
-    drawRibbons(this.ribbonsR, '#88f4ff');
+    drawRibbons(this.ribbonsL, p2 ? '#80f4ff' : '#48ddff');
+    drawRibbons(this.ribbonsR, p2 ? '#ffe078' : '#88f4ff');
 
-    // 4. Articulated Arm + Optional Detached/Fused Blade Handling
+    // 5. Articulated Arm + Symmetric Gauntlet Twin-Blade Helper
     const drawArmAndBlade = (
       shoulder: { x: number; y: number },
       hand: { x: number; y: number },
@@ -1785,28 +2117,35 @@ export const SeraphionBoss: BossEntity & {
         ctx.save();
         ctx.translate(Math.round(hand.x), Math.round(hand.y));
         ctx.rotate(bAng);
-        ctx.drawImage(bladeSpr, Math.round(-bladeSpr.width / 2), -24);
+        // -34 offset nests the forearm seamlessly inside the blade's U-shaped upper recess
+        ctx.drawImage(bladeSpr, Math.round(-bladeSpr.width / 2), -34);
+
+        // Additive luminous edge refraction streak down the crystal blade spine
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.34 + Math.sin(this.hoverPhase * 1.8) * 0.12;
+        ctx.fillStyle = p2 ? '#ffe896' : '#aef9ff';
+        ctx.fillRect(-1, -4, 2, bladeSpr.height - 44);
         ctx.restore();
       }
 
       ctx.save();
-      ctx.translate(Math.round(shoulder.x), Math.round(shoulder.y - 6));
+      ctx.translate(Math.round(shoulder.x), Math.round(shoulder.y - 4));
       ctx.scale(shoulder.x < this.x ? 1 : -1, 1);
-      ctx.drawImage(sp.pauldron, Math.round(-sp.pauldron.width / 2), -14);
+      ctx.drawImage(sp.pauldron, Math.round(-sp.pauldron.width / 2), -16);
       ctx.restore();
     };
 
-    const leftBlade = this.bladesDetached || this.bladesFused ? null : sp.bladeShort;
+    const leftBlade = this.bladesDetached || this.bladesFused ? null : sp.twinBlade;
     const rightBlade = this.bladesDetached
       ? null
       : this.bladesFused
         ? sp.fusedCleaver
-        : sp.bladeLong;
+        : sp.twinBlade;
 
     drawArmAndBlade(this.shoulderLPos, this.handLPos, this.tipLPos, leftBlade);
 
-    // 5. Orbiting Crystal Funnels
-    const funnelCount = this.phase === 2 ? 5 : 3;
+    // 6. Orbiting Faceted Prism Funnels
+    const funnelCount = p2 ? 5 : 3;
     for (let i = 0; i < funnelCount; i++) {
       const f = this.funnels[i];
       if (!f) continue;
@@ -1815,20 +2154,42 @@ export const SeraphionBoss: BossEntity & {
       ctx.rotate(Math.sin(f.ang) * 0.22);
       if (f.flash > 0) ctx.filter = 'brightness(2.0)';
       ctx.drawImage(sp.crystalShard, -Math.floor(sp.crystalShard.width / 2), -Math.floor(sp.crystalShard.height / 2));
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = f.flash > 0 ? 0.65 : 0.28;
+      ctx.strokeStyle = p2 ? '#ffe078' : '#8ef7ff';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, f.ang, f.ang + Math.PI * 1.15);
+      ctx.stroke();
       ctx.restore();
     }
 
-    // 6. Lower Floating Chassis: Halo Ring + Twin Levitating Prongs
-    const prongBob = Math.sin(this.hoverPhase * 1.3) * 3;
-    const haloY = coreY + 40;
+    // 7. Lower Integrated Hollow-Center Crystal Ring & Twin Parallel Spears
+    const ringScreenY = coreY + 62;
     ctx.save();
-    ctx.translate(Math.round(this.x), Math.round(haloY));
-    ctx.drawImage(sp.haloRing, Math.round(-sp.haloRing.width / 2), Math.round(-sp.haloRing.height / 2));
-    ctx.drawImage(sp.anchorProng, -20, Math.round(4 + prongBob));
-    ctx.drawImage(sp.anchorProng, -4, Math.round(4 - prongBob * 0.5));
+    ctx.translate(Math.round(this.x), Math.round(coreY + 12));
+
+    // Rotating luminous ring inside the hollow crystal cavity
+    ctx.save();
+    ctx.translate(0, 42);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = p2 ? 'rgba(255, 224, 110, 0.72)' : 'rgba(110, 245, 255, 0.68)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8.5, this.ringAngle, this.ringAngle + Math.PI * 1.25);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.2, -this.ringAngle * 1.5, -this.ringAngle * 1.5 + Math.PI * 1.1);
+    ctx.stroke();
     ctx.restore();
 
-    // 7. Torso & Crown Head
+    if (this.hitFlash > 0) ctx.filter = 'brightness(1.85)';
+    ctx.drawImage(sp.lowerChassis, Math.round(-sp.lowerChassis.width / 2), 0);
+    ctx.restore();
+
+    // 8. Slender Inverted-Triangle Torso, Double-V Waist & Tall Crown Head
     ctx.save();
     ctx.translate(Math.round(this.x), Math.round(coreY));
     ctx.rotate(this.torsoTilt * dir);
@@ -1837,62 +2198,131 @@ export const SeraphionBoss: BossEntity & {
     ctx.drawImage(sp.torso, Math.round(-sp.torso.width / 2), -32);
     const crownBroken = this.partBreaker?.isBroken('CROWN') ?? false;
     const headSpr = crownBroken ? sp.headBroken : sp.head;
-    ctx.drawImage(headSpr, Math.round(-headSpr.width / 2), -82);
+    ctx.drawImage(headSpr, Math.round(-headSpr.width / 2), -98);
+
+    // Additive pulsing chest core double-ring & diamond eye aura
+    ctx.globalCompositeOperation = 'lighter';
+    const corePulse = 0.55 + Math.sin(this.hoverPhase * 1.9) * 0.25;
+    ctx.strokeStyle = p2 ? `rgba(255, 224, 112, ${corePulse.toFixed(2)})` : `rgba(110, 245, 255, ${corePulse.toFixed(2)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 14 + Math.sin(this.hoverPhase * 2.2) * 1.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = `rgba(220, 254, 255, ${(corePulse * 0.45).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(0, -40, 7, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
 
     drawArmAndBlade(this.shoulderRPos, this.handRPos, this.tipRPos, rightBlade);
 
-    // 8. Shield Visual during Aegis Counter Stance
+    // 9. Upgraded Aegis Crystal Mirror Shield (蒼晶鏡盾)
     if (this.aegisActive && this.state === 'AEGIS_STANCE') {
+      const sx = this.x + dir * 40;
+      const pulse = 0.8 + Math.sin(this.hoverPhase * 4) * 0.2;
       ctx.save();
-      ctx.strokeStyle = '#ffe066';
-      ctx.fillStyle = 'rgba(102, 238, 255, 0.22)';
+      ctx.translate(Math.round(sx), Math.round(coreY + 4));
+      // Outer faceted translucent barrier
+      ctx.fillStyle = 'rgba(102, 238, 255, 0.24)';
+      ctx.strokeStyle = '#ffe078';
       ctx.lineWidth = 2.5;
-      const sx = this.x + dir * 32;
       ctx.beginPath();
-      ctx.moveTo(sx, coreY - 42);
-      ctx.lineTo(sx + dir * 14, coreY);
-      ctx.lineTo(sx, coreY + 42);
-      ctx.lineTo(sx - dir * 8, coreY);
+      ctx.moveTo(0, -54);
+      ctx.lineTo(dir * 18, -18);
+      ctx.lineTo(dir * 20, 22);
+      ctx.lineTo(0, 56);
+      ctx.lineTo(-dir * 11, 20);
+      ctx.lineTo(-dir * 11, -20);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.restore();
-    }
 
-    // 9. Spinning Detached Boomerang Saw-Blades
-    for (const bm of this.boomerangs) {
-      const spr = bm.isLong ? sp.bladeLong : sp.bladeShort;
-      ctx.save();
-      ctx.translate(Math.round(bm.x), Math.round(bm.y));
-      ctx.rotate(bm.rot);
-      ctx.drawImage(spr, Math.round(-spr.width / 2), Math.round(-spr.height / 2));
-      ctx.strokeStyle = 'rgba(255, 224, 90, 0.78)';
-      ctx.lineWidth = 2;
+      // Inner crystal facet & golden rune lattice
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(180, 252, 255, ${(0.72 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(0, 0, bm.isLong ? 30 : 24, 0, Math.PI * 2);
+      ctx.moveTo(0, -42);
+      ctx.lineTo(dir * 10, 0);
+      ctx.lineTo(0, 42);
+      ctx.lineTo(-dir * 6, 0);
+      ctx.closePath();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(-dir * 10, 0);
+      ctx.lineTo(dir * 18, 0);
       ctx.stroke();
       ctx.restore();
     }
 
-    // 10. Fired Crystal Funnel Bolts (Yellow Parryable)
-    for (const fs of this.funnelShots) {
-      if (!fs.fired) continue;
-      for (const tp of fs.trail) {
-        ctx.fillStyle = fs.reflected ? 'rgba(255, 224, 102, 0.45)' : 'rgba(102, 238, 255, 0.38)';
-        ctx.fillRect(Math.round(tp.x - 2), Math.round(tp.y - 2), 4, 4);
-      }
-      ctx.fillStyle = '#ffe855';
-      ctx.fillRect(Math.round(fs.x - 6), Math.round(fs.y - 6), 12, 12);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(Math.round(fs.x - 3), Math.round(fs.y - 3), 6, 6);
+    // 10. Spinning Detached Boomerang Saw-Blades (Unified Gauntlet Blades + Orbital Halo)
+    for (const bm of this.boomerangs) {
+      ctx.save();
+      ctx.translate(Math.round(bm.x), Math.round(bm.y));
+
+      // Luminous slash ring & trailing afterimage
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = p2 ? 'rgba(255, 224, 110, 0.72)' : 'rgba(110, 245, 255, 0.72)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, bm.isLong ? 38 : 32, bm.rot, bm.rot + Math.PI * 1.4);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.rotate(bm.rot - bm.rotSpd * 1.4);
+      ctx.drawImage(sp.twinBlade, Math.round(-sp.twinBlade.width / 2), Math.round(-sp.twinBlade.height / 2));
+      ctx.restore();
+
+      ctx.rotate(bm.rot);
+      ctx.drawImage(sp.twinBlade, Math.round(-sp.twinBlade.width / 2), Math.round(-sp.twinBlade.height / 2));
+      ctx.restore();
     }
 
-    // 11. Windup Telegraphs
+    // 11. Fired Faceted Crystal Funnel Bolts (Yellow Parryable)
+    for (const fs of this.funnelShots) {
+      if (!fs.fired) continue;
+      for (let ti = 0; ti < fs.trail.length; ti++) {
+        const tp = fs.trail[ti];
+        const a = ((ti + 1) / fs.trail.length) * 0.55;
+        ctx.fillStyle = fs.reflected ? `rgba(255, 224, 102, ${a.toFixed(2)})` : `rgba(102, 238, 255, ${a.toFixed(2)})`;
+        ctx.fillRect(Math.round(tp.x - 2), Math.round(tp.y - 2), 4, 4);
+      }
+      const boltAng = Math.atan2(fs.vy, fs.vx);
+      ctx.save();
+      ctx.translate(Math.round(fs.x), Math.round(fs.y));
+      ctx.rotate(fs.reflected ? Math.atan2(coreY - fs.y, this.x - fs.x) : boltAng);
+      ctx.fillStyle = fs.reflected ? '#88f4ff' : '#ffe855';
+      ctx.beginPath();
+      ctx.moveTo(11, 0);
+      ctx.lineTo(0, -6);
+      ctx.lineTo(-9, 0);
+      ctx.lineTo(0, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-3, -2, 8, 4);
+      ctx.restore();
+    }
+
+    // 12. Subtle hollow-ring anchor shadow spark on ground line (avoid unused variable lint on ringScreenY)
+    if (ringScreenY > 0 && this.state === 'AERIAL_CRESCENT_DIVE' && this.hoverY > 12) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = '#70f4ff';
+      ctx.fillRect(Math.round(this.x - 16), gy - 2, 32, 2);
+      ctx.restore();
+    }
+
+    // 13. Windup Telegraphs
     if (this.state === 'WINDUP') {
       const p = clamp((this.stateTimer ?? 0) / this.windupDur, 0, 1);
       const tone = this.isPurpleGuardBreak ? 'PURPLE' : this.isUnblockable ? 'RED' : 'YELLOW';
-      BossUtil.drawTelegraphRing(ctx, this.corePos!.x, this.headPos!.y - 8, p, tone);
+      BossUtil.drawTelegraphRing(ctx, this.corePos!.x, this.headPos!.y - 28, p, tone);
 
       if (this.currentPattern === 'AEGIS_SHIELD_BASH') {
         const minX = Math.min(this.moveStartX, this.moveEndX) - 45;

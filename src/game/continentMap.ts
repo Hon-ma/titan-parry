@@ -20,6 +20,7 @@ export interface ContinentNodeGeo {
   pctY: number;
   isBranch?: boolean;
   parentNodeIndex?: number;
+  labelAbove?: boolean;
 }
 
 export interface BranchRouteEdge {
@@ -36,8 +37,8 @@ export const CONTINENT_NODES: ContinentNodeGeo[] = [
   { nodeIndex: 1, x: 328, y: 418, pctX: (328 / MAP_W) * 100, pctY: (418 / MAP_H) * 100 }, // 古代遺跡 (ヴォルカノス)
   { nodeIndex: 2, x: 542, y: 378, pctX: (542 / MAP_W) * 100, pctY: (378 / MAP_H) * 100 }, // 水没の廃都 (ゲル・アビス)
   { nodeIndex: 3, x: 688, y: 282, pctX: (688 / MAP_W) * 100, pctY: (282 / MAP_H) * 100 }, // 灼熱砂漠 (デザート・イーター)
-  { nodeIndex: 4, x: 585, y: 138, pctX: (585 / MAP_W) * 100, pctY: (138 / MAP_H) * 100 }, // 聖域の森 (エルダ・コア)
-  { nodeIndex: 5, x: 292, y: 114, pctX: (292 / MAP_W) * 100, pctY: (114 / MAP_H) * 100 }, // 修羅の霊峰 (ダークアシュラ)
+  { nodeIndex: 4, x: 585, y: 138, pctX: (585 / MAP_W) * 100, pctY: (138 / MAP_H) * 100, labelAbove: true }, // 聖域の森 (エルダ・コア)
+  { nodeIndex: 5, x: 292, y: 114, pctX: (292 / MAP_W) * 100, pctY: (114 / MAP_H) * 100, labelAbove: true }, // 修羅の霊峰 (ダークアシュラ)
   {
     nodeIndex: 6,
     x: 252,
@@ -1281,7 +1282,7 @@ function drawPixelLandmark(
       ctx.fillStyle = '#387b9e';
       ctx.fillRect(x - 4, y - 13, 8, 12);
       ctx.restore();
-      ctx.fillStyle = pulse > 0 ? '#66eeff' : '#3388aa';
+      ctx.fillStyle = pulse > 0 ? accent : '#335577';
       ctx.fillRect(x - 2, y - 8, 4, 4);
       return;
     }
@@ -1549,6 +1550,29 @@ function drawPixelLandmark(
       ctx.fillRect(x - 1, y - 17 + lift, 2, 3);
       break;
     }
+    default: {
+      // Generic Depth II / III sanctum obelisk fallback until custom landmark art is added
+      const isDepth3 = dossier.depth === 3;
+      ctx.fillStyle = '#0c101c';
+      ctx.fillRect(x - 14, y - 18, 28, 20);
+      ctx.fillStyle = '#2d3b54';
+      ctx.fillRect(x - 11, y - 7, 22, 8);
+      ctx.fillStyle = '#475b82';
+      ctx.fillRect(x - 7, y - 12, 14, 5);
+      ctx.fillStyle = '#314261';
+      ctx.fillRect(x - 5, y - 22, 10, 12);
+      if (isDepth3) {
+        ctx.fillStyle = '#e8b84b';
+        ctx.fillRect(x - 13, y - 20, 3, 14);
+        ctx.fillRect(x + 10, y - 20, 3, 14);
+      }
+      const lift = pulse > 0 ? -1 : 0;
+      ctx.fillStyle = cleared ? '#ffe066' : accent;
+      ctx.fillRect(x - 3, y - 19 + lift, 6, 6);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x - 1, y - 17 + lift, 2, 2);
+      break;
+    }
   }
 
   // Golden victory laurel crown / beacon for cleared bosses
@@ -1748,21 +1772,25 @@ export function drawContinentMap(
     }
   }
 
-  // 6b. Depth branch roads extending outward from Depth 1 nodes
+  // 6b. Depth branch roads extending outward from Depth 1 / Depth 2 nodes
   for (const edge of BRANCH_ROUTES) {
     const isAnimatingThis = Boolean(unlockAnim && unlockAnim.targetNode === edge.toNode);
     const isUnlocked = isNodeUnlocked(edge.toNode) && !isAnimatingThis;
+    const edgeColor = edge.accentColor || getNodeDossier(edge.toNode).accentColor || '#66eeff';
 
     if (!isUnlocked && !isAnimatingThis) {
-      // Mist-veiled faint dotted trail leading into the sealed Depth 2 sanctum
+      // Mist-veiled faint dotted trail leading into the sealed Depth sanctum
       const steps = 22;
       for (let s = 2; s < steps - 1; s += 2) {
         const pt = samplePolyline(edge.points, s / steps);
         ctx.fillStyle = 'rgba(20, 34, 56, 0.58)';
         ctx.fillRect(Math.round(pt.x) - 1, Math.round(pt.y) - 1, 2, 2);
         if (s % 4 === 0) {
-          ctx.fillStyle = 'rgba(102, 238, 255, 0.32)';
+          ctx.save();
+          ctx.globalAlpha = 0.35;
+          ctx.fillStyle = edgeColor;
           ctx.fillRect(Math.round(pt.x), Math.round(pt.y), 1, 1);
+          ctx.restore();
         }
       }
       continue;
@@ -1777,13 +1805,13 @@ export function drawContinentMap(
       const py = Math.round(pt.y);
       ctx.fillStyle = '#0d1524';
       ctx.fillRect(px - 2, py - 2, 5, 5);
-      ctx.fillStyle = s % 4 === 0 ? '#66eeff' : s % 2 === 0 ? '#8ea8cf' : '#4a648c';
+      ctx.fillStyle = s % 4 === 0 ? edgeColor : s % 2 === 0 ? '#8ea8cf' : '#4a648c';
       ctx.fillRect(px - 1, py - 1, 3, 3);
     }
 
     if (isAnimatingThis && revealFrac < 1) {
       const tip = samplePolyline(edge.points, revealFrac);
-      ctx.fillStyle = '#66eeff';
+      ctx.fillStyle = edgeColor;
       ctx.fillRect(Math.round(tip.x) - 3, Math.round(tip.y) - 3, 6, 6);
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(Math.round(tip.x) - 1, Math.round(tip.y) - 1, 2, 2);

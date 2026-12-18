@@ -9,16 +9,20 @@ export interface MapNodeDossier {
   bossName?: string;
   maxHp?: number;
   nodeName: string;
+  shortLabel?: string;
   regionLabel: string;
   englishSub: string;
   accentColor: string;
   p2Color: string;
   loreDesc: string;
+  lockedTitle?: string;
+  lockedDesc?: string;
   postureValue?: string;
   strategyTip?: string;
   depth?: DepthLevel;
   isBranch?: boolean;
   unlockRule?: DepthUnlockRule;
+  devLockPassword?: string;
 }
 
 export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
@@ -29,6 +33,7 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     bossIndex: null,
     bossId: null,
     nodeName: '討伐団の前線砦',
+    shortLabel: '砦',
     regionLabel: '西岸・旅立ちの拠点',
     englishSub: 'VANGUARD OUTPOST',
     accentColor: '#e8b84b',
@@ -46,6 +51,7 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     bossName: '深淵の鉄巨人 ヴォルカノス',
     maxHp: 5800,
     nodeName: '古代遺跡',
+    shortLabel: '遺跡',
     regionLabel: '蒼焔の石碑群',
     englishSub: 'ANCIENT COLOSSUS',
     accentColor: '#44bbff',
@@ -67,6 +73,7 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     bossName: '崩食の粘液王 ゲル・アビス',
     maxHp: 5400,
     nodeName: '水没の廃都',
+    shortLabel: '廃都',
     regionLabel: '崩落した旧市街',
     englishSub: 'GIANT SLIME',
     accentColor: '#33eeaa',
@@ -88,6 +95,7 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     bossName: '砂漠の穿孔王 デザート・イーター',
     maxHp: 8200,
     nodeName: '灼熱砂漠',
+    shortLabel: '砂漠',
     regionLabel: '黄金の穿孔峡谷',
     englishSub: 'SANDWORM',
     accentColor: '#eeaa44',
@@ -109,6 +117,7 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     bossName: '自然魔導生命体 エルダ・コア',
     maxHp: 10000,
     nodeName: '聖域の森',
+    shortLabel: '聖域',
     regionLabel: '世界樹の翠壇',
     englishSub: 'CELESTIAL FLORA',
     accentColor: '#3cf2a6',
@@ -130,6 +139,7 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     bossName: '修羅の魔神 ダークアシュラ',
     maxHp: 12000,
     nodeName: '修羅の霊峰',
+    shortLabel: '霊峰',
     regionLabel: '紫電の魔境祭壇',
     englishSub: 'DARK ASHURA',
     accentColor: '#cc55ff',
@@ -150,17 +160,22 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     bossName: '聖域の双刃機神 セラフィオン',
     maxHp: 7400,
     nodeName: '古代遺跡·深層',
+    shortLabel: '遺跡·深II',
     regionLabel: '双刃の聖堂祭壇',
     englishSub: 'ANCIENT TWIN-BLADE SERAPH',
     accentColor: '#66eeff',
     p2Color: '#ffe078',
     loreDesc:
       '古代遺跡の地下聖堂、ヴォルカノスの奥に封じられていた双晶大剣の守護機神。分離する往復回転刃や蒼晶鏡盾の見切り反撃に加え、周囲を舞う結晶ファンネルとの連動射撃で侵入者を切り伏せる孤高の決闘機神。',
+    lockedTitle: '？？？·深層の守護機神',
+    lockedDesc:
+      '濃霧の奥に静かな蒼光の気配が揺らいでいる。まだ道は繋がっていないが、深度Iでの圧倒的な戦果によって封印が解かれるようだ。',
     postureValue: '195 / 240',
     strategyTip:
       '双晶交差連斬・穿孔突き・飛燕斬はいずれも [C] ジャストパリィで気持ちよく体幹を削れる。往復ブーメラン刃は弾くと体幹が溜まり、素手状態の本体もチャンス。正面の蒼晶鏡盾には軽攻撃で弾き反撃が飛ぶため、溜め斬りや背後攻撃で砕こう！ ファンネルの黄弾もパリィ逆反射が可能だ。',
     depth: 2,
     isBranch: true,
+    devLockPassword: '2100',
     unlockRule: {
       type: 'BOSS_CONDITION',
       prereqBossId: 'volcanos',
@@ -182,6 +197,26 @@ export function getBossDossierByBossId(bossId: string): MapNodeDossier | undefin
   return MAP_NODE_DOSSIERS.find((d) => d.bossId === bossId);
 }
 
+export function formatDepthRoman(depth?: DepthLevel): string {
+  if (depth === 3) return 'III';
+  if (depth === 2) return 'II';
+  return 'I';
+}
+
+export function getChildBranchDossiers(parentNodeIndex: number): MapNodeDossier[] {
+  return MAP_NODE_DOSSIERS.filter((d) => d.isBranch && d.parentNodeIndex === parentNodeIndex);
+}
+
+export function getMainRouteAncestorNodeIndex(nodeIndex: number): number {
+  let cur = getNodeDossier(nodeIndex);
+  let guard = 0;
+  while (cur.isBranch && cur.parentNodeIndex !== null && guard < 8) {
+    cur = getNodeDossier(cur.parentNodeIndex);
+    guard++;
+  }
+  return cur.nodeIndex;
+}
+
 export function evaluateDepthUnlock(
   rule: DepthUnlockRule | undefined,
   records: Record<string, BossRecord>
@@ -190,6 +225,8 @@ export function evaluateDepthUnlock(
   const rec = records[rule.prereqBossId];
   if (!rec || !rec.cleared) return false;
   switch (rule.conditionType) {
+    case 'CLEARED':
+      return true;
     case 'RANK_S':
       return rec.rank === 'S';
     case 'MIN_FLASKS':
@@ -200,5 +237,26 @@ export function evaluateDepthUnlock(
       return Boolean(rec.noDamageCleared);
     default:
       return false;
+  }
+}
+
+export function formatUnlockRuleProgress(
+  rule: DepthUnlockRule,
+  records: Record<string, BossRecord>
+): string {
+  if (rule.type !== 'BOSS_CONDITION') return '解放済み';
+  const rec = records[rule.prereqBossId];
+  if (!rec || !rec.cleared) return '未討伐';
+  switch (rule.conditionType) {
+    case 'MIN_PARRIES':
+      return `最多パリィ ${rec.bestParries ?? 0}回 / ${rule.threshold ?? 1}回`;
+    case 'MIN_FLASKS':
+      return `最多残瓶 ${rec.bestFlasksLeft ?? 0}個 / ${rule.threshold ?? 1}個`;
+    case 'NO_DAMAGE':
+      return rec.noDamageCleared ? '無傷討伐 達成' : `RANK ${rec.rank}（未達）`;
+    case 'CLEARED':
+    case 'RANK_S':
+    default:
+      return `RANK ${rec.rank} (${rec.time.toFixed(1)}s)`;
   }
 }

@@ -24,7 +24,13 @@ export const Input = {
   lastDirTap: { dir: 0, time: 0 },
 
   init(): () => void {
+    const isTextField = (target: EventTarget | null) =>
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      (target instanceof HTMLElement && target.isContentEditable);
+
     const onKeyDown = (e: KeyboardEvent) => {
+      if (isTextField(e.target)) return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
       }
@@ -40,6 +46,7 @@ export const Input = {
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if (isTextField(e.target)) return;
       this.keys[e.code] = false;
     };
 

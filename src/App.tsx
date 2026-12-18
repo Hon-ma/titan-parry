@@ -23,6 +23,7 @@ const INITIAL_SNAPSHOT: EngineUISnapshot = {
   unlockTargetNode: null,
   muted: false,
   records: {},
+  devUnlockedBossIds: [],
   trainingCompleted: false,
   trainingPromptDismissed: false,
   training: null,
@@ -88,6 +89,14 @@ export default function App() {
   const handleLaunchDevAshuraP2 = useCallback((withTransition: boolean) => {
     engineRef.current?.launchDevAshuraP2(withTransition);
     canvasRef.current?.focus();
+  }, []);
+
+  const handleUnlockDevBoss = useCallback((bossId: string, password: string) => {
+    const ok = engineRef.current?.tryUnlockDevBoss(bossId, password) ?? false;
+    if (ok) {
+      canvasRef.current?.focus();
+    }
+    return ok;
   }, []);
 
   const handleToggleMute = useCallback(() => {
@@ -158,10 +167,16 @@ export default function App() {
     canvasRef.current?.focus();
   }, []);
 
-  const totalBosses = MAP_NODE_DOSSIERS.filter((d) => d.kind === 'BOSS').length;
-  const clearedCount = MAP_NODE_DOSSIERS.filter(
-    (d) => d.kind === 'BOSS' && d.bossId && snapshot.records[d.bossId]?.cleared
+  const mainBosses = MAP_NODE_DOSSIERS.filter((d) => d.kind === 'BOSS' && !d.isBranch);
+  const branchBosses = MAP_NODE_DOSSIERS.filter((d) => d.kind === 'BOSS' && d.isBranch);
+  const clearedCount = mainBosses.filter(
+    (d) => d.bossId && snapshot.records[d.bossId]?.cleared
   ).length;
+  const totalBosses = mainBosses.length;
+  const depthClearedCount = branchBosses.filter(
+    (d) => d.bossId && snapshot.records[d.bossId]?.cleared
+  ).length;
+  const depthTotalBosses = branchBosses.length;
 
   return (
     <main className="w-screen h-screen bg-[#040408] flex items-center justify-center overflow-hidden select-none">
@@ -185,6 +200,8 @@ export default function App() {
           <TitleScreen
             clearedCount={clearedCount}
             totalBosses={totalBosses}
+            depthClearedCount={depthClearedCount}
+            depthTotalBosses={depthTotalBosses}
             muted={snapshot.muted}
             onEnterMap={handleEnterMap}
             onOpenGuide={openControls}
@@ -198,6 +215,7 @@ export default function App() {
             skipIntro={skipIntro}
             onWalkToNode={handleWalkToNode}
             onLaunchBoss={handleLaunchBoss}
+            onUnlockDevBoss={handleUnlockDevBoss}
             onStartTraining={handleStartTraining}
             onDismissTrainingPrompt={handleDismissTrainingPrompt}
             onLaunchDevAshuraP2={handleLaunchDevAshuraP2}

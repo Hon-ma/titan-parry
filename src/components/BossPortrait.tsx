@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { getBossDossierByBossId, getMainRouteAncestorNodeIndex } from '../game/bossDossierData';
 import { AshuraBoss } from '../game/bosses/ashura';
 import { NatureBoss } from '../game/bosses/nature';
 import { SandwormBoss } from '../game/bosses/sandworm';
@@ -69,7 +70,7 @@ const BOSS_SPECS: Record<string, BossFrameSpec> = {
     boss: SeraphionBoss,
     srcCenterX: 680,
     srcGroundY: Const.GROUND_Y,
-    scale: 0.44,
+    scale: 0.41,
     theme: 'ruins',
   },
 };
@@ -282,11 +283,37 @@ export function BossPortrait({ kind, bossId, alt, accentColor, revealed }: BossP
 
     let tick = 0;
 
+    const getFallbackTheme = (): BossFrameSpec['theme'] => {
+      if (!bossId) return 'ruins';
+      const dossier = getBossDossierByBossId(bossId);
+      const rootNode = dossier ? getMainRouteAncestorNodeIndex(dossier.nodeIndex) : 1;
+      if (rootNode === 2) return 'urban_ruins';
+      if (rootNode === 3) return 'scorching_desert';
+      if (rootNode === 4) return 'sacred_grove';
+      if (rootNode === 5) return 'ashura_peak';
+      return 'ruins';
+    };
+
     const renderFrame = () => {
       ctx.clearRect(0, 0, PORTRAIT_W, PORTRAIT_H);
 
-      if (kind === 'FACILITY' || !spec) {
+      if (kind === 'FACILITY') {
         drawOutpostDiorama(ctx, tick);
+        tick++;
+        return;
+      }
+
+      if (!spec) {
+        drawRegionBackdrop(ctx, getFallbackTheme());
+        ctx.fillStyle = 'rgba(4, 6, 12, 0.55)';
+        ctx.fillRect(0, 0, PORTRAIT_W, PORTRAIT_H);
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(Math.round(PORTRAIT_W / 2 - 14), 42, 28, 36);
+        ctx.fillStyle = accentColor;
+        ctx.font = 'bold 16px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('?', Math.round(PORTRAIT_W / 2), 66);
         tick++;
         return;
       }
@@ -371,6 +398,7 @@ export function BossPortrait({ kind, bossId, alt, accentColor, revealed }: BossP
       } else if (bossId === 'seraphion') {
         const sr = spec.boss as typeof SeraphionBoss;
         sr.hoverPhase += 0.16;
+        sr.ringAngle += 0.14;
         sr.updateParts();
       }
       tick++;

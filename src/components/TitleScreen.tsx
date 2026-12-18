@@ -3,6 +3,8 @@ import { BookOpen, Volume2, VolumeX } from 'lucide-react';
 interface TitleScreenProps {
   clearedCount: number;
   totalBosses: number;
+  depthClearedCount?: number;
+  depthTotalBosses?: number;
   muted: boolean;
   onEnterMap: () => void;
   onOpenGuide: () => void;
@@ -12,6 +14,8 @@ interface TitleScreenProps {
 export function TitleScreen({
   clearedCount,
   totalBosses,
+  depthClearedCount = 0,
+  depthTotalBosses = 0,
   muted,
   onEnterMap,
   onOpenGuide,
@@ -37,6 +41,14 @@ export function TitleScreen({
           <span className="text-[#ffe066]">
             討伐記録 {clearedCount} / {totalBosses}
           </span>
+          {depthTotalBosses > 0 && (
+            <>
+              <span className="text-slate-500">·</span>
+              <span className="text-[#66eeff]">
+                深層 {depthClearedCount} / {depthTotalBosses}
+              </span>
+            </>
+          )}
         </div>
 
         <div className="flex items-center gap-2 pointer-events-auto">

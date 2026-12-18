@@ -79,7 +79,7 @@ export type DepthUnlockRule =
   | {
       type: 'BOSS_CONDITION';
       prereqBossId: string;
-      conditionType: 'RANK_S' | 'MIN_FLASKS' | 'MIN_PARRIES' | 'NO_DAMAGE';
+      conditionType: 'CLEARED' | 'RANK_S' | 'MIN_FLASKS' | 'MIN_PARRIES' | 'NO_DAMAGE';
       threshold?: number;
       label: string;
     };
@@ -132,6 +132,7 @@ export interface EngineUISnapshot {
   unlockTargetNode: number | null;
   muted: boolean;
   records: Record<string, BossRecord>;
+  devUnlockedBossIds: string[];
   trainingCompleted: boolean;
   trainingPromptDismissed: boolean;
   training: TrainingUISnapshot | null;

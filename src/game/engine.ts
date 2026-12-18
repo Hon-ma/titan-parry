@@ -9,9 +9,13 @@ import { TrainingAutomaton } from './bosses/trainingAutomaton';
 import { VolcanosBoss } from './bosses/volcanos';
 import {
   evaluateDepthUnlock,
+  formatDepthRoman,
+  getBossDossierByBossId,
   getBossDossierByBossIndex,
+  getMainRouteAncestorNodeIndex,
   getNodeDossier,
   MAP_NODE_DOSSIERS,
+  MapNodeDossier,
 } from './bossDossierData';
 import { Const, DEV_ASHURA_P2_ENABLED } from './constants';
 import {
@@ -99,6 +103,7 @@ export class GameEngine {
   private onUiChange: ((snap: EngineUISnapshot) => void) | null = null;
   private onMapCamChange: ((camX: number, camY: number) => void) | null = null;
   private lastMuted = false;
+  private devUnlockedBosses = new Set<string>();
   // DEV_ONLY: Active developer Phase 2 test session config (null in normal gameplay)
   private devBattleConfig: { bossId: 'ashura'; withTransition: boolean } | null = null;
   training: TrainingManager = new TrainingManager(() => this.emitUiSnapshot());
@@ -131,12 +136,26 @@ export class GameEngine {
     this.emitUiSnapshot();
   }
 
+  private resolveBossForDossier(dossier: MapNodeDossier): { boss: BossEntity; bossListIndex: number } | null {
+    if (dossier.bossId) {
+      const idx = this.bossList.findIndex((b) => b.id === dossier.bossId);
+      if (idx >= 0) {
+        return { boss: this.bossList[idx], bossListIndex: idx };
+      }
+    }
+    if (dossier.bossIndex !== null && this.bossList[dossier.bossIndex]) {
+      return { boss: this.bossList[dossier.bossIndex], bossListIndex: dossier.bossIndex };
+    }
+    return null;
+  }
+
   getUnlockedMaxNode(): number {
-    let maxNode = 1; // Outpost (0) + Volcanos Ruins (1) always accessible
-    // Only main Depth 1 bosses (indices 0..3) gate progression along the main route 0..5
-    for (let i = 0; i < MAIN_NODE_COUNT - 2; i++) {
-      if (this.records[this.bossList[i].id]?.cleared) {
-        maxNode = i + 2;
+    let maxNode = 1; // Outpost (0) + first main region (1) always accessible
+    // Main Depth 1 regional bosses (nodes 1 .. MAIN_NODE_COUNT - 2) gate progression along the main route
+    for (let nodeIdx = 1; nodeIdx <= MAIN_NODE_COUNT - 2; nodeIdx++) {
+      const d = getNodeDossier(nodeIdx);
+      if (d.bossId && this.records[d.bossId]?.cleared) {
+        maxNode = nodeIdx + 1;
       } else {
         break;
       }
@@ -162,6 +181,27 @@ export class GameEngine {
     return this.getUnlockedBranchNodes().includes(nodeIndex);
   }
 
+  isBossDevLocked(bossId: string | null): boolean {
+    if (!bossId) return false;
+    const d = getBossDossierByBossId(bossId);
+    return Boolean(d?.devLockPassword && !this.devUnlockedBosses.has(bossId));
+  }
+
+  tryUnlockDevBoss(bossId: string, password: string): boolean {
+    const d = getBossDossierByBossId(bossId);
+    if (!d?.devLockPassword) return true;
+    if (password.trim() === d.devLockPassword) {
+      this.devUnlockedBosses.add(bossId);
+      Sound.init();
+      Sound.confirm();
+      this.emitUiSnapshot();
+      return true;
+    }
+    Sound.init();
+    Sound.playTone(130, 90, 0.09, 'triangle', 0.08);
+    return false;
+  }
+
   getUiSnapshot(): EngineUISnapshot {
     return {
       state: this.state,
@@ -174,6 +214,7 @@ export class GameEngine {
       unlockTargetNode: this.unlockAnim ? this.unlockAnim.targetNode : null,
       muted: Sound.muted,
       records: { ...this.records },
+      devUnlockedBossIds: Array.from(this.devUnlockedBosses),
       trainingCompleted: this.training.persisted.completed,
       trainingPromptDismissed: this.training.persisted.promptDismissed,
       training: this.training.getSnapshot(),
@@ -334,9 +375,10 @@ export class GameEngine {
       : Math.max(0, Math.min(this.getUnlockedMaxNode(), this.currentMapNode));
     this.currentMapNode = targetNode;
     const dossier = getNodeDossier(targetNode);
-    if (dossier.bossIndex !== null && this.bossList[dossier.bossIndex]) {
-      this.selectedIndex = dossier.bossIndex;
-      this.boss = this.bossList[this.selectedIndex];
+    const resolved = this.resolveBossForDossier(dossier);
+    if (resolved) {
+      this.selectedIndex = resolved.bossListIndex;
+      this.boss = resolved.boss;
       this.boss.reset();
     }
     const geo = CONTINENT_NODES[targetNode];
@@ -429,11 +471,18 @@ export class GameEngine {
   launchSelectedBoss(overrideSkip?: boolean) {
     if (this.state !== 'SELECT' || this.mapWalker.isMoving || this.unlockAnim !== null) return;
     const dossier = getNodeDossier(this.currentMapNode);
-    if (dossier.kind !== 'BOSS' || dossier.bossIndex === null) {
+    const resolved = dossier.kind === 'BOSS' ? this.resolveBossForDossier(dossier) : null;
+    if (!resolved) {
       this.startTraining(this.training.persisted.completed ? 'SANDBOX' : 'GUIDED');
       return;
     }
-    this.selectedIndex = dossier.bossIndex;
+    if (this.isBossDevLocked(resolved.boss.id)) {
+      Sound.init();
+      Sound.playTone(130, 90, 0.09, 'triangle', 0.08);
+      return;
+    }
+    this.selectedIndex = resolved.bossListIndex;
+    this.boss = resolved.boss;
     Sound.init();
     Sound.confirm();
     const useMovie = overrideSkip !== undefined ? !overrideSkip : !this.skipIntro;
@@ -627,7 +676,7 @@ export class GameEngine {
     const idx = this.bossList.findIndex((b) => b.id === 'ashura');
     if (idx < 0) return;
     this.selectedIndex = idx;
-    this.currentMapNode = idx + 1;
+    this.currentMapNode = getBossDossierByBossId('ashura')?.nodeIndex ?? idx + 1;
     this.boss = AshuraBoss;
     this.devBattleConfig = { bossId: 'ashura', withTransition };
 
@@ -660,11 +709,16 @@ export class GameEngine {
   }
 
   startBossBattle(playMovie: boolean) {
+    const b = this.bossList[this.selectedIndex];
+    if (this.isBossDevLocked(b.id)) {
+      Sound.init();
+      Sound.playTone(130, 90, 0.09, 'triangle', 0.08);
+      return;
+    }
     this.training.stop();
     this.devBattleConfig = null;
-    const b = this.bossList[this.selectedIndex];
     this.boss = b;
-    this.currentMapNode = getBossDossierByBossIndex(this.selectedIndex).nodeIndex;
+    this.currentMapNode = (getBossDossierByBossId(b.id) ?? getBossDossierByBossIndex(this.selectedIndex)).nodeIndex;
     this.recordAttempt(b.id);
     Player.reset();
     Effects.clear();
@@ -747,12 +801,12 @@ export class GameEngine {
       noDamageCleared: Boolean(prev?.noDamageCleared || noDamageNow),
     };
 
-    const currentDossier = getBossDossierByBossIndex(this.selectedIndex);
-    if (!wasCleared && !currentDossier.isBranch && this.selectedIndex < MAIN_NODE_COUNT - 2) {
+    const currentDossier = getBossDossierByBossId(id) ?? getBossDossierByBossIndex(this.selectedIndex);
+    if (!wasCleared && !currentDossier.isBranch && currentDossier.nodeIndex < MAIN_NODE_COUNT - 1) {
       this.pendingUnlockQueue.push({
-        routeIndex: this.selectedIndex + 1,
-        fromNode: this.selectedIndex + 1,
-        targetNode: this.selectedIndex + 2,
+        routeIndex: currentDossier.nodeIndex,
+        fromNode: currentDossier.nodeIndex,
+        targetNode: currentDossier.nodeIndex + 1,
       });
     }
 
@@ -763,7 +817,7 @@ export class GameEngine {
           fromNode: d.parentNodeIndex ?? 1,
           targetNode: d.nodeIndex,
         });
-        this.newlyUnlockedBranchNotice = `${d.nodeName}（深度${d.depth === 2 ? 'II' : 'III'}）`;
+        this.newlyUnlockedBranchNotice = `${d.nodeName}（深度${formatDepthRoman(d.depth)}）`;
       }
     }
 
@@ -852,7 +906,8 @@ export class GameEngine {
           if (this.unlockAnim.progress >= 1) {
             this.unlockAnim.completedBurstTimer = 28;
             const tgt = CONTINENT_NODES[this.unlockAnim.targetNode];
-            spawnMapDust(tgt.x, tgt.y - 4, '#66eeff', 14, 1.4);
+            const tgtAccent = getNodeDossier(this.unlockAnim.targetNode).accentColor || '#66eeff';
+            spawnMapDust(tgt.x, tgt.y - 4, tgtAccent, 14, 1.4);
             S.confirm();
           }
         } else {
@@ -906,9 +961,10 @@ export class GameEngine {
             this.mapWalker.isMoving = false;
             this.mapWalker.progress = 0;
             const arrivedDossier = getNodeDossier(arrived);
-            if (arrivedDossier.bossIndex !== null && this.bossList[arrivedDossier.bossIndex]) {
-              this.selectedIndex = arrivedDossier.bossIndex;
-              this.boss = this.bossList[this.selectedIndex];
+            const resolved = this.resolveBossForDossier(arrivedDossier);
+            if (resolved) {
+              this.selectedIndex = resolved.bossListIndex;
+              this.boss = resolved.boss;
               this.boss.reset();
             }
             S.select();
@@ -931,7 +987,10 @@ export class GameEngine {
           }
         } else if (I.wasPressed('right')) {
           if (activeDossier.isBranch && activeDossier.parentNodeIndex !== null) {
-            this.walkToNode(activeDossier.parentNodeIndex + 1);
+            const mainAncestor = getMainRouteAncestorNodeIndex(activeBase);
+            if (mainAncestor + 1 < MAIN_NODE_COUNT) {
+              this.walkToNode(mainAncestor + 1);
+            }
           } else {
             this.walkToNode(activeBase + 1);
           }
@@ -948,9 +1007,16 @@ export class GameEngine {
             this.walkToNode(activeBase + 1);
           }
         } else if (I.wasPressed('selectConfirm') && !this.mapWalker.isMoving) {
-          if (activeDossier.kind === 'BOSS') {
-            S.confirm();
-            this.startBossBattle(!this.skipIntro);
+          const resolved = activeDossier.kind === 'BOSS' ? this.resolveBossForDossier(activeDossier) : null;
+          if (resolved) {
+            if (this.isBossDevLocked(resolved.boss.id)) {
+              Sound.playTone(130, 90, 0.09, 'triangle', 0.08);
+            } else {
+              this.selectedIndex = resolved.bossListIndex;
+              this.boss = resolved.boss;
+              S.confirm();
+              this.startBossBattle(!this.skipIntro);
+            }
           } else {
             this.startTraining(this.training.persisted.completed ? 'SANDBOX' : 'GUIDED');
           }
