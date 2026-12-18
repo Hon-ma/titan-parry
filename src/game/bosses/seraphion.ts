@@ -28,77 +28,48 @@ interface SeraphionSprites {
   twinBlade: HTMLCanvasElement;
   fusedCleaver: HTMLCanvasElement;
   crystalShard: HTMLCanvasElement;
-  haloRing: HTMLCanvasElement;
-  haloInner: HTMLCanvasElement;
-  wingPinion: HTMLCanvasElement;
-  wingFeatherA: HTMLCanvasElement;
-  wingFeatherB: HTMLCanvasElement;
+  wingCrystalA: HTMLCanvasElement;
+  wingCrystalB: HTMLCanvasElement;
 }
 
 let spritesP1: SeraphionSprites | null = null;
 let spritesP2: SeraphionSprites | null = null;
 
 function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
-  const snapShade = (v: number) => {
-    const c = clamp(v, 0, 1);
-    if (c < 0.24) return 0.04;
-    if (c < 0.48) return 0.34;
-    if (c < 0.76) return 0.66;
-    return 0.96;
-  };
-
-  // Crisp platinum-ivory mecha armor (P2 shifts brighter celestial pearl-silver)
-  const silverShades = phase2
-    ? [
-        [18, 22, 42],
-        [52, 64, 102],
-        [136, 154, 196],
-        [242, 248, 255],
-      ]
-    : [
-        [14, 18, 34],
-        [42, 54, 88],
-        [118, 138, 178],
-        [226, 238, 254],
-      ];
-
-  // Sanctum imperial gold trim
-  const goldTrim = phase2
-    ? [
-        [96, 62, 16],
-        [164, 114, 32],
-        [228, 176, 56],
-        [255, 244, 158],
-      ]
-    : [
-        [78, 52, 18],
-        [138, 94, 28],
-        [206, 152, 48],
-        [255, 228, 118],
-      ];
-
-  // Faceted astral crystal blades & armor inlays
+  // Unified with Volcanos P1 steel-navy / antique-gold / astral-cyan palette
+  const armorShades = [
+    [22, 27, 46],
+    [40, 49, 76],
+    [72, 88, 126],
+    [122, 146, 192],
+  ];
+  const goldShades = [
+    [92, 68, 26],
+    [148, 110, 42],
+    [212, 164, 62],
+    [255, 224, 115],
+  ];
   const crystalShades = phase2
     ? [
-        [28, 114, 168],
-        [76, 202, 242],
-        [168, 246, 255],
-        [248, 255, 255],
+        [48, 140, 188],
+        [92, 202, 240],
+        [152, 236, 255],
+        [218, 252, 255],
       ]
     : [
-        [20, 92, 148],
-        [56, 176, 228],
-        [138, 234, 255],
-        [236, 254, 255],
+        [40, 124, 170],
+        [76, 182, 224],
+        [134, 226, 250],
+        [204, 248, 255],
       ];
 
-  const glowCol = phase2 ? [255, 224, 102] : [72, 234, 255];
-  const brightCol = phase2 ? [255, 250, 224] : [236, 255, 255];
-  const outlineCol = [7, 10, 20];
+  const glowCol = phase2 ? [110, 232, 255] : [76, 212, 255];
+  const brightCol = [220, 252, 255];
+  const outlineCol = [8, 10, 18];
 
   const armorOpts = (cracks?: Array<{ x: number; y: number; dx: number; dy: number; len: number; glow?: boolean }>) => ({
-    shades: silverShades,
-    altShades: goldTrim,
+    shades: armorShades,
+    altShades: goldShades,
     glowCol,
     brightCol,
     outlineCol,
@@ -109,213 +80,107 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
 
   const crystalOpts = () => ({
     shades: crystalShades,
-    altShades: goldTrim,
+    altShades: goldShades,
     glowCol,
     brightCol,
-    outlineCol: [10, 32, 58],
+    outlineCol,
     noNoise: true,
     noDither: true,
   });
 
-  // 1. Archangelic Valkyrie-Knight Automaton Helm (90x98)
+  // 1. Diamond Head + Tall 4-Prong Golden U-Crown (64x108, drawn at y=-120 so eye center y=76 => coreY-44)
   const makeHead = (broken: boolean) =>
     PixelArt.buildPart(
-      90,
-      98,
+      64,
+      108,
       (x, y, w) => {
         const cx = x - w / 2;
         const ax = Math.abs(cx);
 
-        // Swept-back twin seraphic crown horns with golden outer ridge & glowing rune channel
-        if (y >= 5 && y <= 52 && ax >= 7 && ax <= 29) {
-          if (broken && cx > 3 && y < 30) return null;
-          const t = (52 - y) / 47;
-          const spineX = 11 + Math.sin(t * 1.45) * 8.5 + t * 5.2;
-          const halfThick = 4.2 * (1 - t * 0.68) + 0.8;
-          const d = Math.abs(ax - spineX);
-          if (d <= halfThick) {
-            if (ax > spineX + halfThick * 0.32) {
-              return { type: 'GOLD', shade: snapShade(0.92 - t * 0.2) };
-            }
-            if (d < 1.1 && y >= 15 && y <= 44) {
-              return { type: 'GLOW', bright: phase2 || y < 30 };
-            }
-            if (ax < spineX - halfThick * 0.45) {
-              return { shade: 0.04 };
-            }
-            return { shade: snapShade(0.84 - t * 0.25) };
+        // Outer taller golden crown prongs bending in L-elbows into diamond sides
+        const inOuterVertical = y >= 6 && y <= 77 && ax >= 11.5 && ax <= 15.0;
+        const inOuterElbow = y >= 73.5 && y <= 77.5 && ax >= 7.5 && ax <= 15.0;
+        if (inOuterVertical || inOuterElbow) {
+          if (!(broken && cx > 0 && y < 44)) {
+            return { type: 'GOLD', shade: cx < 0 ? 0.96 : 0.67 };
           }
         }
 
-        // Inner swept crown fins flanking the diadem
-        if (y >= 16 && y <= 46 && ax >= 4.2 && ax <= 10.5) {
-          if (broken && cx > 2 && y < 26) return null;
-          const finTop = 16 + (ax - 4.2) * 1.7;
-          if (y >= finTop) {
-            if (ax < 5.6) return { type: 'GOLD', shade: 0.94 };
-            return { shade: snapShade(0.82 - (y - 16) / 60) };
-          }
+        // Inner shorter golden crown prongs rising straight up from upper diamond slopes
+        if (y >= 19 && y <= 67 && ax >= 5.0 && ax <= 8.0) {
+          return { type: 'GOLD', shade: cx < 0 ? 0.96 : 0.67 };
         }
 
-        // Central astral diadem spire & forehead jewel
-        if (y >= 13 && y <= 45 && ax <= 4.4) {
-          const spireHW = y < 24 ? 1.1 + ((y - 13) / 11) * 3.1 : 4.2 - (y - 24) * 0.06;
-          if (ax <= spireHW) {
-            const gemD = Math.abs(cx) * 1.3 + Math.abs(y - 33) * 0.85;
-            if (gemD <= 3.1) return { type: 'GLOW', bright: gemD < 1.6 };
-            if (gemD <= 4.5) return { type: 'GOLD', shade: 0.94 };
-            return cx < 0 ? { type: 'GOLD', shade: 0.94 } : { type: 'GOLD', shade: 0.62 };
+        // Sleek diamond head with single central diamond cyan eye
+        const ny = Math.abs(y - 76) / 16.0;
+        const nx = ax / 11.0;
+        if (nx + ny <= 1.0) {
+          const eyeD = ax / 4.2 + Math.abs(y - 76) / 7.2;
+          if (eyeD <= 1.0) {
+            return { type: 'GLOW', bright: eyeD < 0.45 };
           }
+          return { shade: cx < 0 ? 1.0 : 0.67 };
         }
 
-        // Flared cheek-wings / temple crests
-        if (y >= 36 && y <= 66 && ax >= 12 && ax <= 24) {
-          const flareT = (y - 36) / 30;
-          const outer = 23.5 - flareT * 8.5;
-          const inner = 12.5 - flareT * 2.5;
-          if (ax >= inner && ax <= outer) {
-            if (y <= 42) return { type: 'GOLD', shade: 0.94 };
-            if (ax >= outer - 2.2) return { shade: 0.96 };
-            if (phase2 && Math.abs(y - 50) <= 1.2) return { type: 'GLOW', bright: false };
-            return { shade: snapShade(0.72 - flareT * 0.28) };
-          }
-        }
-
-        // Sculpted helmet dome, brow ridge & glowing T-visor / twin optics
-        if (y >= 36 && y <= 84) {
-          const faceHW =
-            y < 52
-              ? 10 + (y - 36) * 0.52
-              : y < 64
-                ? 18.3 - (y - 52) * 0.22
-                : Math.max(2.2, 15.6 - (y - 64) * 0.64);
-          if (ax <= faceHW) {
-            // Sharp armored brow ridge casting deep recessed shadow
-            if (y >= 46 && y <= 49) return { type: 'GOLD', shade: 0.92 - ax / 36 };
-            if (y >= 50 && y <= 52) return { shade: 0.04 };
-
-            // Swept-up twin visor optics + central diamond optic
-            const eyeSlopeY = 56.5 - Math.min(7, ax) * 0.22;
-            const inTwinOptic = ax >= 2.6 && ax <= 10.5 && Math.abs(y - eyeSlopeY) <= 1.65;
-            const inCenterOptic = ax <= 2.3 && y >= 54 && y <= 61;
-            if (inTwinOptic || inCenterOptic) {
-              return { type: 'GLOW', bright: ax <= 5.8 && Math.abs(y - 57) <= 1.2 };
-            }
-            if (y >= 53 && y <= 61 && ax <= 12.2) {
-              return { shade: 0.04 };
-            }
-
-            // Central nose bridge & knight faceplate bevel
-            if (y >= 62 && ax <= 1.4 && y <= 76) {
-              return { type: 'GOLD', shade: 0.96 };
-            }
-            if (ax >= faceHW - 2.3 || y >= 78) {
-              return { type: 'GOLD', shade: snapShade(0.88 - ax / 26) };
-            }
-            if (phase2 && Math.abs(ax - 7.5) <= 1.1 && y >= 64 && y <= 73) {
-              return { type: 'GLOW', bright: false };
-            }
-            return { shade: snapShade(0.92 - ax / 24 - (y - 36) / 72) };
-          }
-        }
-
-        // Ribbed armored neck gorget column
-        if (y >= 82 && y <= 94 && ax <= 8.5) {
-          if (y % 4 === 0) return { shade: 0.04 };
-          if (ax <= 1.8) return { type: 'GLOW', bright: phase2 };
-          return { shade: snapShade(0.55 - ax / 18) };
+        // Short golden neck column into torso collar
+        if (y >= 89 && y <= 102 && ax <= 5.2) {
+          return { type: 'GOLD', shade: cx < 0 ? 0.96 : 0.67 };
         }
         return null;
       },
       armorOpts(
         broken
-          ? [
-              { x: 52, y: 28, dx: -0.35, dy: 0.9, len: 18, glow: true },
-              { x: 48, y: 50, dx: -0.45, dy: 0.85, len: 14, glow: true },
-            ]
+          ? [{ x: 35, y: 74, dx: -0.35, dy: 0.9, len: 13, glow: true }]
           : undefined
       )
     );
 
-  // 2. Sculpted Multi-Tiered Seraphic Cuirass & Core Reactor (128x122)
+  // 2. Minimalist Inverted-Triangle Steel Torso, Circular Core & Double-V Gold Waist (104x104, drawn at y=-32 => y=32 is coreY)
   const torso = PixelArt.buildPart(
-    128,
-    122,
+    104,
+    104,
     (x, y, w) => {
       const cx = x - w / 2;
       const ax = Math.abs(cx);
 
-      // Upturned golden high collar framing the head
-      if (y >= 4 && y <= 20 && ax >= 9 && ax <= 28) {
-        const colTop = 4 + (28 - ax) * 0.45;
-        if (y >= colTop) {
-          if (y <= colTop + 2.4 || ax >= 25.5) return { type: 'GOLD', shade: 0.94 };
-          return { shade: snapShade(0.68 - (y - colTop) / 22) };
+      // Golden collar framing the neck
+      if (y >= 4 && y <= 15 && ax <= 12 - (y - 4) * 0.45) {
+        if (y >= 5 + ax * 0.28) {
+          return { type: 'GOLD', shade: cx < 0 ? 0.96 : 0.67 };
         }
       }
 
-      // Clavicle gold yoke & energy vents
-      if (y >= 10 && y <= 23 && ax <= 36) {
-        const yokeY = 14 + ax * 0.16;
-        if (y >= yokeY - 3 && y <= yokeY + 4) {
-          if (ax <= 3.2) return { type: 'GLOW', bright: true };
-          if (ax >= 12 && ax <= 19 && Math.abs(y - yokeY) <= 1.3) {
-            return { type: 'GLOW', bright: false };
-          }
-          return { type: 'GOLD', shade: snapShade(0.92 - ax / 48) };
+      // Clean inverted-triangle steel chest (tapers from shoulder width 36 down to narrow waist 7)
+      if (y >= 11 && y <= 49) {
+        const topSlope = 11 + Math.max(0, 14 - ax) * 0.14;
+        const halfW = 36 - ((y - 11) / 38) * 29;
+        if (y >= topSlope && ax <= halfW) {
+          const coreD = Math.hypot(cx, y - 32);
+          if (coreD <= 8.2) return { type: 'GLOW', bright: coreD <= 4.2 };
+          if (coreD <= 13.4) return { type: 'GOLD', shade: cx < 0 ? 0.96 : 0.67 };
+          return { shade: cx < 0 ? 1.0 : 0.67 };
         }
       }
 
-      // Broad winged pectoral armor plates
-      if (y >= 15 && y <= 66) {
-        const t = (y - 15) / 51;
-        const halfW = t < 0.22 ? 29 + (t / 0.22) * 20 : 49 - ((t - 0.22) / 0.78) * 24;
+      // Sharp tapered waist & lower spike with double-V golden bands and cyan side accents
+      if (y >= 46 && y <= 92) {
+        const halfW =
+          y < 57
+            ? 7.5 + ((y - 46) / 11) * 9.0
+            : Math.max(1.1, 16.5 * (1 - (y - 57) / 35));
         if (ax <= halfW) {
-          // Octagonal chest reactor & 4-pronged golden housing
-          const coreD = Math.max(Math.abs(cx), Math.abs(y - 36)) * 0.78 + (Math.abs(cx) + Math.abs(y - 36)) * 0.32;
-          if (coreD <= 9.2) return { type: 'GLOW', bright: coreD < 5.0 };
-          if (coreD <= 13.8) {
-            // 4 cardinal gold claws gripping the reactor
-            const isClaw = Math.abs(cx) <= 2.4 || Math.abs(y - 36) <= 2.4;
-            return isClaw ? { type: 'GOLD', shade: 0.96 } : { shade: 0.04 };
-          }
-          if (coreD <= 16.5) return { type: 'GOLD', shade: snapShade(0.92 - ax / 26) };
-
-          // Recessed sternum seam & horizontal pectoral bevel
-          if (ax <= 1.6 && y >= 50) return { shade: 0.04 };
-          if (Math.abs(y - 47) <= 1.2 && ax >= 14) return { shade: 0.04 };
-
-          // Diagonal gold pectoral border trim & rib vents
-          if (ax >= halfW - 3.0) return { type: 'GOLD', shade: snapShade(0.88 - t * 0.25) };
-          if (ax >= halfW - 5.2 && y >= 24) return { shade: 0.04 };
-          if (phase2 && Math.abs(ax - (halfW - 8.5)) <= 1.2 && y >= 26 && y <= 54) {
+          // Subtle cyan side edge along lower hip flanks (matching concept art)
+          if (y >= 55 && y <= 82 && ax >= halfW - 2.3) {
             return { type: 'GLOW', bright: false };
           }
-          if (y >= 38 && y <= 56 && ax >= 17 && ax <= 26 && (y - 38) % 5 <= 1) {
-            return { type: 'GLOW', bright: false };
+          const v1 = 59 - ax * 0.85;
+          const v2 = 71 - ax * 0.92;
+          const inUpperV = Math.abs(y - v1) <= 3.1 && ax <= 15.5;
+          const inLowerV = Math.abs(y - v2) <= 3.3 && ax <= 14.5;
+          if (inUpperV || inLowerV || (y >= 72 && ax >= halfW - 4.4) || y >= 85) {
+            return { type: 'GOLD', shade: cx < 0 ? 0.96 : 0.67 };
           }
-          return { shade: snapShade(0.95 - ax / 64 - t * 0.32) };
-        }
-      }
-
-      // Articulated ribbed abdomen & double-chevron golden waist belt
-      if (y > 54 && y <= 114) {
-        const t = (y - 54) / 60;
-        const halfW = Math.max(3.5, 22 * (1 - t * 0.78));
-        const v1 = 68 + (20 - ax) * 1.1;
-        const v2 = 84 + (17 - ax) * 1.2;
-        const inUpperChevron = Math.abs(y - v1) <= 4.0 && ax <= 20;
-        const inLowerChevron = Math.abs(y - v2) <= 4.2 && ax <= 17;
-
-        if (ax <= halfW || inUpperChevron || inLowerChevron) {
-          if (ax <= 2.1 && y >= 58 && y <= 98) {
-            return { type: 'GLOW', bright: y < 78 };
-          }
-          if (inUpperChevron || inLowerChevron || y >= 98) {
-            return { type: 'GOLD', shade: snapShade(0.94 - ax / 26 - t * 0.22) };
-          }
-          if (y % 5 === 0) return { shade: 0.04 };
-          return { shade: snapShade(0.68 - ax / 26 - t * 0.22) };
+          return { shade: cx < 0 ? 1.0 : 0.67 };
         }
       }
       return null;
@@ -323,136 +188,84 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
     armorOpts()
   );
 
-  // 3. Floating Armored Hip-Tassets, Astral Gyro-Chamber & Twin Valkyrie Greave-Thrusters (124x124)
+  // 3. Lower Hollow Cyan Crystal Ring & Split Twin Downward Blade-Legs (78x116, drawn at y=+14)
   const lowerChassis = PixelArt.buildPart(
-    124,
-    124,
+    78,
+    116,
     (x, y, w) => {
       const cx = x - w / 2;
       const ax = Math.abs(cx);
 
-      // Swept Winged Armor Tassets (side waist skirts)
-      if (y >= 10 && y <= 62 && ax >= 13 && ax <= 55) {
-        const t = (y - 10) / 52;
-        const inner = 13 + t * 14;
-        const outer = 24 + Math.sin(t * Math.PI * 0.65) * 30 - Math.max(0, t - 0.65) * 20;
-        if (ax >= inner && ax <= outer) {
-          if (y <= 15 || ax >= outer - 2.6 || ax <= inner + 2.2) {
-            return { type: 'GOLD', shade: snapShade(0.94 - t * 0.22) };
-          }
-          // Glowing vernier slit down each tasset wing
-          const mid = (inner + outer) * 0.52;
-          if (Math.abs(ax - mid) <= 1.5 && y >= 22 && y <= 50) {
-            return { type: 'GLOW', bright: y < 38 };
-          }
-          if (Math.abs(y - 34) <= 1.2) return { shade: 0.04 };
-          return { shade: snapShade(0.9 - (ax - inner) / 40 - t * 0.28) };
-        }
+      // Hollow circular cyan crystal ring cradling the waist tip (hole centered at y=34, r=10.5)
+      const ringDy = (y - 34) * 0.92;
+      const ringD = Math.hypot(cx, ringDy);
+      const topNotch = y < 25 && ax < 11.5;
+      if (!topNotch && ringD >= 10.2 && ringD <= 24.5 && y <= 54) {
+        if (ringD >= 21.8) return { shade: cx < 0 ? 1.0 : 0.67 };
+        return { shade: cx < 0 ? 0.72 : 0.36 };
       }
 
-      // Central Pelvis Frame & Open Astral Gyro-Chamber (center y=40)
-      if (y >= 4 && y <= 60 && ax <= 18) {
-        const holeD = Math.hypot(cx, y - 40);
-        if (holeD < 9.5) return null; // Hollow chamber for rotating pixel gyro
-        if (holeD <= 12.2) return { type: 'GLOW', bright: holeD < 10.8 };
-        if (holeD <= 14.8 || y <= 14) return { type: 'GOLD', shade: snapShade(0.92 - ax / 24) };
-        return { shade: snapShade(0.76 - ax / 26) };
-      }
-
-      // Twin Swept Floating Valkyrie Greave-Thrusters (y=48..118)
-      if (y >= 48 && y <= 118) {
-        const t = (y - 48) / 70;
-        // Subtle inward-then-tapered stance curve
-        const legCenterX = t < 0.35 ? 11 + (t / 0.35) * 5 : 16 - ((t - 0.35) / 0.65) * 9.5;
-        const legHalfW =
-          t < 0.28
-            ? 5.5 + (t / 0.28) * 3.8 // flared knee armor
-            : Math.max(1.5, 9.3 * (1 - ((t - 0.28) / 0.72) * 0.82)); // tapered sabaton spur
-        const d = Math.abs(ax - legCenterX);
-        if (d <= legHalfW) {
-          // Raised golden knee-crest (y=58..72)
-          if (y >= 56 && y <= 70 && d <= legHalfW * 0.65) {
-            if (Math.abs(y - 62) <= 2.2 && d <= 2.4) return { type: 'GLOW', bright: true };
-            return { type: 'GOLD', shade: snapShade(0.95 - d / 10) };
+      // Twin parallel downward-pointing crystal blade-legs separated by a clean central gap
+      if (y >= 42 && y <= 108) {
+        const innerGap = y < 48 ? Math.max(2.3, 10.5 - (y - 42) * 1.4) : 2.3;
+        const t = Math.max(0, (y - 48) / 60);
+        const outerEdge = y < 48 ? 19.5 - (y - 42) * 0.65 : 15.6 - t * 12.6;
+        if (ax >= innerGap && ax <= outerEdge) {
+          if (ax >= outerEdge - 2.1 || (cx < 0 && ax <= innerGap + 1.4)) {
+            return { shade: 1.0 };
           }
-          // Glowing thruster channel down shin
-          if (d <= 1.5 && y >= 72 && y <= 108) {
-            return { type: 'GLOW', bright: y < 92 };
-          }
-          // Outer platinum edge highlight & inner shadow seam
-          if (ax > legCenterX + legHalfW - 2.0) return { shade: 0.96 };
-          if (ax < legCenterX - legHalfW + 1.8) return { shade: 0.04 };
-          if (y >= 111) return { type: 'GOLD', shade: 0.86 };
-          return { shade: snapShade(0.84 - d / 14 - t * 0.25) };
+          return { shade: cx < 0 ? 0.72 : 0.36 };
         }
       }
       return null;
     },
-    armorOpts()
+    crystalOpts()
   );
 
-  // 4. Multi-Tiered Winged Pauldrons (88x58)
+  // 4. Flat-Topped Angular Wing Pauldron with Cyan Triangle Inlay & Gold Cuff (58x38, drawn at (-29, -12))
   const pauldron = PixelArt.buildPart(
-    88,
     58,
+    38,
     (x, y, w) => {
       const cx = x - w / 2;
-      const ax = Math.abs(cx);
-
-      // Upper upturned blade-fin crest
-      if (y >= 4 && y <= 24 && ax >= 8 && ax <= 40) {
-        const topY = 4 + Math.max(0, 34 - ax) * 0.24;
-        const botY = 16 + Math.max(0, 32 - ax) * 0.28;
-        if (y >= topY && y <= botY) {
-          if (y <= topY + 2.2 || ax >= 36) return { type: 'GOLD', shade: 0.96 };
-          if (y >= botY - 1.5) return { shade: 0.04 };
-          return { shade: snapShade(0.94 - ax / 55) };
-        }
-      }
-
-      // Main heavy angled shoulder dome with inverted diamond rune
-      if (y >= 12 && y <= 37) {
-        const topSlope = 12 + Math.max(0, 22 - ax) * 0.1;
-        const botY = 27 + Math.max(0, 28 - ax) * 0.36;
-        const maxW = 38 - Math.max(0, y - 20) * 0.95;
-        if (y >= topSlope && y <= botY && ax <= maxW) {
-          const runeD = Math.abs(cx + 1) / 5.5 + Math.abs(y - 22) / 6.5;
-          if (runeD <= 1.0) return { type: 'GLOW', bright: runeD < 0.45 };
-          if (runeD <= 1.28) return { type: 'GOLD', shade: 0.94 };
-          if (y >= botY - 2.6) return { type: 'GOLD', shade: 0.88 };
-          if (phase2 && Math.abs(y - (topSlope + 4)) <= 1.2 && ax > 10) {
+      // Scale(+1, 1) is left-on-screen: -cx is outward, +cx is inward toward torso
+      if (y >= 4 && y <= 18) {
+        const leftBound = -25 + ((y - 4) / 14) * 13;
+        const rightBound = 15 - ((y - 4) / 14) * 7;
+        if (cx >= leftBound && cx <= rightBound) {
+          // Small cyan triangle/wedge gem inlay on upper plate
+          if (y >= 8 && y <= 13 && cx >= -10 + (y - 8) * 0.45 && cx <= -1 - (y - 8) * 0.45) {
             return { type: 'GLOW', bright: false };
           }
-          return { shade: snapShade(0.92 - ax / 48 - (y - 12) / 48) };
+          return { shade: cx < -2 ? 1.0 : 0.67 };
         }
       }
-
-      // Sculpted golden bicep cuff
-      if (y >= 33 && y <= 49 && ax <= 19 - (y - 33) * 0.28) {
-        if (y === 36 || y === 37) return { shade: 0.04 };
-        if (phase2 && y >= 40 && y <= 42 && ax <= 9) return { type: 'GLOW', bright: false };
-        return { type: 'GOLD', shade: snapShade(0.9 - ax / 28 - (y - 33) / 30) };
+      // Clean lower gold cuff band
+      if (y > 18 && y <= 26) {
+        const t = (y - 18) / 8;
+        const leftBound = -12 + t * 3.5;
+        const rightBound = 8 - t * 2.5;
+        if (cx >= leftBound && cx <= rightBound) {
+          return { type: 'GOLD', shade: cx < 0 ? 0.96 : 0.67 };
+        }
       }
       return null;
     },
     armorOpts()
   );
 
-  // 5. Articulated Armored Forearm (30x78)
+  // 5. Sleek Straight-Tapered Forearm Rod reaching into the Blade's Circular Hole (24x70, drawn at (-12, 0))
   const armSeg = PixelArt.buildPart(
-    30,
-    78,
+    24,
+    70,
     (x, y, w) => {
-      const cx = Math.abs(x - w / 2);
-      if (y >= 3 && y <= 74) {
-        const halfW = y < 32 ? 8.8 - (y / 32) * 1.4 : 9.4 - ((y - 32) / 42) * 4.2;
-        if (cx <= halfW) {
-          if (y <= 11 || (y >= 29 && y <= 35) || y >= 64) {
-            return { type: 'GOLD', shade: snapShade(0.92 - cx / 14) };
-          }
-          if (y === 28 || y === 36) return { shade: 0.04 };
-          if (cx <= 1.6 && y > 14 && y < 60) return { type: 'GLOW', bright: phase2 };
-          return { shade: snapShade(0.94 - cx / 12 - y / 140) };
+      const cx = x - w / 2;
+      const ax = Math.abs(cx);
+      if (y >= 3 && y <= 65) {
+        const t = (y - 3) / 62;
+        const halfW = 6.8 * (1 - t) + 1.2 * t;
+        if (ax <= halfW) {
+          return { shade: cx < 0 ? 1.0 : 0.67 };
         }
       }
       return null;
@@ -460,63 +273,43 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
     armorOpts()
   );
 
-  // 6. Ornate Crystal-Forged Seraphic Greatsword / Fused Cleaver (retains U-shaped forearm clasp)
-  const makeGauntletBlade = (w: number, h: number, guardW: number, maxHalfW: number, fused: boolean) =>
+  // 6. Symmetrical Ring-Cutout Crystal Greatsword / Fused Cleaver (hole centered at y=34)
+  const makeGauntletBlade = (w: number, h: number, flareW: number, bladeBaseW: number, tipY: number) =>
     PixelArt.buildPart(
       w,
       h,
       (x, y, bw) => {
         const cx = x - bw / 2;
         const ax = Math.abs(cx);
-        const recessBottom = fused ? 34 : 29;
 
-        // Swept golden wing crossguard & U-shaped forearm mount
-        if (y >= 4 && y <= 50) {
-          const wingPeakY = fused ? 32 : 27;
-          const wingDist = Math.abs(y - wingPeakY);
-          if (wingDist <= 20) {
-            const wingP = 1 - wingDist / 20;
-            const flare = (fused ? 12 : 9.5) + wingP * guardW;
-            const inRecess = y < recessBottom && ax < (y < 14 ? 8.0 : 6.6 - (y - 14) * 0.24);
-            if (!inRecess && ax <= flare) {
-              // Hilt crystal core gem
-              if (y >= recessBottom - 3 && y <= recessBottom + 5 && ax <= (fused ? 5.2 : 4.0)) {
-                return { type: 'GLOW', bright: true };
-              }
-              // Swept golden guard wings
-              if (y >= recessBottom - 6 && y <= recessBottom + 6) {
-                return { type: 'GOLD', shade: snapShade(0.95 - ax / (flare * 1.4)) };
-              }
-              if (ax > flare - 2.4) return { shade: 0.98, alpha: 244 };
-              return { shade: snapShade(0.76 + (cx < 0 ? 0.14 : -0.1) - ax / 46), alpha: 224 };
-            }
+        // Circular hole where tapered forearm meets the blade
+        const holeR = w > 70 ? 9.2 : 8.0;
+        if (Math.hypot(cx, y - 34) < holeR) return null;
+
+        // Upper diamond-flared guard with V-opening for the forearm
+        if (y >= 7 && y <= 50) {
+          const topOpen = y < 25 ? 6.5 - (y - 7) * 0.25 : 0;
+          let outer = 0;
+          if (y < 23) {
+            const p = (y - 7) / 16;
+            outer = 6.5 + Math.pow(p, 0.8) * (flareW - 6.5);
+          } else {
+            const p = (y - 23) / 27;
+            outer = flareW - Math.pow(p, 0.85) * (flareW - bladeBaseW);
+          }
+          if (ax >= topOpen && ax <= outer) {
+            if (ax >= outer - 2.1 || cx < -outer * 0.45) return { shade: 1.0 };
+            return { shade: cx < 0 ? 0.72 : 0.36 };
           }
         }
 
-        // Stepped metallic ricasso spine collar
-        const bodyTop = fused ? 36 : 31;
-        if (y >= bodyTop && y <= bodyTop + 18 && ax <= maxHalfW * 0.72) {
-          if (ax <= (fused ? 3.0 : 2.2)) return { type: 'GLOW', bright: true };
-          if (ax >= maxHalfW * 0.56) return { type: 'GOLD', shade: 0.9 };
-          return { shade: snapShade(0.68 - ax / 18) };
-        }
-
-        // Monumental faceted crystal greatsword blade with serrated edge notches
-        if (y > bodyTop && y <= h - 4) {
-          const t = (y - bodyTop) / (h - 4 - bodyTop);
-          let halfW = Math.max(1.4, (1 - Math.pow(t, 1.15)) * maxHalfW);
-          // Subtle serration notches along the mid-upper crystal edge
-          if (t > 0.2 && t < 0.72 && Math.floor((y - bodyTop) / 14) % 2 === 1 && ((y - bodyTop) % 14) < 3) {
-            halfW = Math.max(1.4, halfW - 1.8);
-          }
+        // Sleek needle-sharp straight crystal blade
+        if (y > 50 && y <= tipY) {
+          const t = (y - 50) / (tipY - 50);
+          const halfW = Math.max(1.1, bladeBaseW * (1 - t) + 1.0 * t);
           if (ax <= halfW) {
-            if (ax <= (fused ? 2.8 : 2.1) && t < 0.88) return { type: 'GLOW', bright: true, alpha: 248 };
-            if (fused && Math.abs(ax - 6.2) <= 1.1 && t > 0.14 && t < 0.62) {
-              return { type: 'GLOW', bright: false, alpha: 242 };
-            }
-            if (ax >= halfW - 2.3) return { shade: 0.98, alpha: 246 };
-            const facetLight = cx < 0 ? 0.18 : -0.14;
-            return { shade: snapShade(0.58 + (1 - ax / halfW) * 0.34 + facetLight), alpha: 218 };
+            if (ax <= 1.2 || (cx < 0 && ax >= halfW - 2.0)) return { shade: 1.0 };
+            return { shade: cx < 0 ? 0.72 : 0.36 };
           }
         }
         return null;
@@ -524,139 +317,55 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
       crystalOpts()
     );
 
-  // 7. Armored Seraphic Fin-Bit Funnel Drone (28x44)
+  // 7. Preserved Feather-Bit Funnel Drone (harmonized palette)
   const crystalShard = PixelArt.buildPart(
     28,
     44,
     (x, y, w, h) => {
       const cx = x - w / 2;
       const ax = Math.abs(cx);
-      // Flanking platinum-gold dorsal casing fins
       if (y >= 10 && y <= 34 && ax >= 4.5 && ax <= 12.5) {
         const finT = Math.abs(y - 22) / 12;
         const maxOut = 12.5 - finT * 6.5;
         if (ax <= maxOut) {
-          if (Math.abs(y - 22) <= 2.2) return { type: 'GOLD', shade: 0.94 };
-          return { shade: snapShade(0.84 - finT * 0.3) };
+          if (Math.abs(y - 22) <= 2.2) return { type: 'GOLD', shade: 0.96 };
+          return { shade: cx < 0 ? 1.0 : 0.67 };
         }
       }
-      // Elongated diamond crystal lance core
       const ny = Math.abs(y - h / 2) / 19.0;
       const nx = ax / 6.2;
       if (nx + ny <= 1.0) {
         if (nx + ny < 0.44) return { type: 'GLOW', bright: true, alpha: 248 };
-        if (nx + ny > 0.84) return { shade: 0.98, alpha: 244 };
-        return { shade: snapShade(0.76 + (cx < 0 ? 0.14 : -0.1)), alpha: 228 };
+        if (nx + ny > 0.84) return { shade: 1.0, alpha: 244 };
+        return { shade: cx < 0 ? 0.72 : 0.36, alpha: 228 };
       }
       return null;
     },
-    crystalOpts()
+    {
+      shades: armorShades,
+      altShades: goldShades,
+      glowCol,
+      brightCol,
+      outlineCol,
+      noNoise: true,
+      noDither: true,
+    }
   );
 
-  // 8. Sacred Pixel Astrolabe Halo Ring (140x140)
-  const haloRing = PixelArt.buildPart(
-    140,
-    140,
-    (x, y, w, h) => {
-      const cx = x - w / 2;
-      const cy = y - h / 2;
-      const r = Math.hypot(cx, cy);
-      const ang = Math.atan2(cy, cx);
-
-      // 4 Cardinal diamond crystal nodes
-      if (Math.abs(cx) < 7 && Math.abs(Math.abs(cy) - 56) < 9) {
-        const d = Math.abs(cx) / 5.5 + Math.abs(Math.abs(cy) - 56) / 7.5;
-        if (d <= 1.0) return d < 0.48 ? { type: 'GLOW', bright: true } : { type: 'GOLD', shade: 0.92 };
-      }
-      if (Math.abs(cy) < 7 && Math.abs(Math.abs(cx) - 56) < 9) {
-        const d = Math.abs(cy) / 5.5 + Math.abs(Math.abs(cx) - 56) / 7.5;
-        if (d <= 1.0) return d < 0.48 ? { type: 'GLOW', bright: true } : { type: 'GOLD', shade: 0.92 };
-      }
-
-      // Segmented outer golden astrolabe ring + inner astral track
-      if (r >= 48 && r <= 59) {
-        const notch = Math.abs(Math.sin(ang * 4)) < 0.18;
-        if (notch && r > 52) return { type: 'GLOW', bright: phase2 };
-        if (r >= 56.5 || r <= 49.5) return { type: 'GOLD', shade: snapShade(0.9 - Math.abs(cy) / 110) };
-        if (Math.abs(r - 53) <= 1.2) return { type: 'GLOW', bright: false };
-        return { shade: 0.34 };
-      }
-      return null;
-    },
-    armorOpts()
-  );
-
-  // 9. Counter-Rotating Inner Runic Ring (96x96)
-  const haloInner = PixelArt.buildPart(
-    96,
-    96,
-    (x, y, w, h) => {
-      const cx = x - w / 2;
-      const cy = y - h / 2;
-      const r = Math.hypot(cx, cy);
-      const ang = Math.atan2(cy, cx);
-      if (r >= 30 && r <= 39) {
-        if (Math.abs(Math.sin(ang * 4)) < 0.24) return null; // segmented arcs
-        if (r >= 36.5 || r <= 31.5) return { type: 'GOLD', shade: 0.92 };
-        return { type: 'GLOW', bright: true };
-      }
-      return null;
-    },
-    armorOpts()
-  );
-
-  // 10. Phase 1 Folded Mechanical Wing-Pinion (82x42)
-  const wingPinion = PixelArt.buildPart(
-    82,
-    42,
-    (x, y) => {
-      const t = (x - 4) / 74;
-      if (x < 4 || x > 78) return null;
-      const topY = 18 - Math.sin(t * Math.PI * 0.7) * 9 - t * 4;
-      const botY = 25 + Math.sin(t * Math.PI) * 7 - t * 6;
-      if (y >= topY && y <= botY) {
-        if (x < 18) return { type: 'GOLD', shade: snapShade(0.92 - (y - topY) / 20) };
-        if (Math.abs(y - (topY + botY) * 0.5) <= 1.3 && t < 0.85) {
-          return { type: 'GLOW', bright: t < 0.45 };
-        }
-        if (y <= topY + 2.3) return { type: 'GOLD', shade: 0.94 };
-        return { shade: snapShade(0.88 - (y - topY) / Math.max(4, botY - topY) * 0.55) };
-      }
-      return null;
-    },
-    armorOpts()
-  );
-
-  // 11. Phase 2 Monumental Pixel-Art Crystal Star Wing Feathers
-  const makeWingFeather = (w: number, h: number) =>
+  // 8. Phase 2 Modest Geometric Crystal Wings (omitted completely in Phase 1)
+  const makeCrystalWing = (w: number, h: number) =>
     PixelArt.buildPart(
       w,
       h,
       (x, y, bw, bh) => {
-        if (x < 4 || x > bw - 4) return null;
-        const t = (x - 4) / (bw - 8);
-        const midY = bh * 0.52 - Math.sin(t * Math.PI * 0.65) * 4;
-        const upW = t < 0.28 ? 3.5 + (t / 0.28) * (bh * 0.34) : Math.max(1.2, (1 - (t - 0.28) / 0.72) * (bh * 0.38));
-        const dnW = t < 0.35 ? 2.5 + (t / 0.35) * (bh * 0.22) : Math.max(0.8, (1 - (t - 0.35) / 0.65) * (bh * 0.24));
-        if (y >= midY - upW && y <= midY + dnW) {
-          // Armored golden wing-root joint
-          if (x < 22) {
-            if (x < 10 || y <= midY - upW + 2.5) return { type: 'GOLD', shade: 0.96 };
-            return { shade: snapShade(0.68 - (y - (midY - upW)) / 24) };
-          }
-          // Luminous starlight spine vein
-          if (Math.abs(y - midY) <= 1.6 && t < 0.9) {
-            return { type: 'GLOW', bright: true, alpha: 248 };
-          }
-          // Golden leading edge trim on basal half
-          if (y <= midY - upW + 2.2 && t < 0.58) {
-            return { type: 'GOLD', shade: 0.94, alpha: 242 };
-          }
-          if (y <= midY - upW + 2.2 || y >= midY + dnW - 1.8) {
-            return { shade: 0.98, alpha: 242 };
-          }
-          const facet = y < midY ? 0.16 : -0.14;
-          return { shade: snapShade(0.62 + (1 - Math.abs(y - midY) / 14) * 0.28 + facet), alpha: 214 };
+        if (x < 3 || x > bw - 3) return null;
+        const t = (x - 3) / (bw - 6);
+        const midY = bh * 0.5;
+        const halfH = t < 0.25 ? 2.5 + (t / 0.25) * (bh * 0.32) : Math.max(1.0, (1 - (t - 0.25) / 0.75) * (bh * 0.36));
+        if (Math.abs(y - midY) <= halfH) {
+          if (x < 13) return { type: 'GOLD', shade: y < midY ? 0.96 : 0.67 };
+          if (y < midY - halfH * 0.35) return { shade: 1.0, alpha: 238 };
+          return { shade: y < midY ? 0.72 : 0.36, alpha: 220 };
         }
         return null;
       },
@@ -670,14 +379,11 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
     lowerChassis,
     pauldron,
     armSeg,
-    twinBlade: makeGauntletBlade(68, 156, 20.5, 14.5, false),
-    fusedCleaver: makeGauntletBlade(88, 200, 26.5, 20.5, true),
+    twinBlade: makeGauntletBlade(64, 146, 25.5, 10.5, 136),
+    fusedCleaver: makeGauntletBlade(80, 186, 33.5, 14.5, 180),
     crystalShard,
-    haloRing,
-    haloInner,
-    wingPinion,
-    wingFeatherA: makeWingFeather(140, 38),
-    wingFeatherB: makeWingFeather(112, 30),
+    wingCrystalA: makeCrystalWing(82, 24),
+    wingCrystalB: makeCrystalWing(60, 18),
   };
 }
 
@@ -2220,111 +1926,63 @@ export const SeraphionBoss: BossEntity & {
     const coreY = this.corePos!.y;
     const isPortraitPreview = gameState === 'TITLE';
 
-    // 1. Ground shadow & ambient crystal motes
+    // 1. Ground shadow
     const shadowScale = clamp(1 - this.hoverY / 240, 0.38, 1);
-    ctx.fillStyle = `rgba(6, 12, 24, ${(0.5 * shadowScale).toFixed(2)})`;
-    ctx.fillRect(Math.round(this.x - 48 * shadowScale), gy - 2, Math.round(96 * shadowScale), 5);
+    ctx.fillStyle = `rgba(6, 12, 24, ${(0.48 * shadowScale).toFixed(2)})`;
+    ctx.fillRect(Math.round(this.x - 42 * shadowScale), gy - 2, Math.round(84 * shadowScale), 4);
 
     if (!isPortraitPreview) {
       for (const ai of this.afterimages) {
         ctx.save();
-        ctx.globalAlpha = clamp(ai.alpha, 0, 0.42);
+        ctx.globalAlpha = clamp(ai.alpha, 0, 0.38);
         ctx.translate(Math.round(ai.x), Math.round(ai.coreY));
         ctx.rotate(ai.torsoTilt * ai.facing);
         ctx.scale(ai.facing < 0 ? 1 : -1, 1);
-        ctx.drawImage(sp.lowerChassis, Math.round(-sp.lowerChassis.width / 2), 8);
-        ctx.drawImage(sp.torso, Math.round(-sp.torso.width / 2), -34);
-        ctx.drawImage(sp.head, Math.round(-sp.head.width / 2), -102);
+        ctx.drawImage(sp.lowerChassis, Math.round(-sp.lowerChassis.width / 2), 14);
+        ctx.drawImage(sp.torso, Math.round(-sp.torso.width / 2), -32);
+        ctx.drawImage(sp.head, Math.round(-sp.head.width / 2), -120);
         ctx.restore();
       }
     }
 
-    // Lower Greave Thruster Trails & Ambient Floating Motes
+    // Subtle thruster trails under the twin blade-legs during dashes/aerial dives
     for (const tr of this.thrusterTrails) {
       const a = clamp(tr.life / tr.maxLife, 0, 1);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = a * 0.72;
-      ctx.fillStyle = p2 ? '#ffe078' : '#70f4ff';
-      ctx.fillRect(Math.round(tr.x - tr.size / 2), Math.round(tr.y - tr.size / 2), tr.size, tr.size + 3);
+      ctx.globalAlpha = a * 0.55;
+      ctx.fillStyle = p2 ? '#9ae8ff' : '#4cd4ff';
+      ctx.fillRect(Math.round(tr.x - tr.size / 2), Math.round(tr.y - tr.size / 2), tr.size, tr.size + 2);
       ctx.restore();
     }
 
-    const moteBase = this.hoverPhase * 0.65;
-    for (let m = 0; m < 6; m++) {
-      const mx = this.x + Math.sin(moteBase + m * 1.35) * 48;
-      const my = coreY + 46 - ((moteBase * 18 + m * 28) % 136);
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.48 + Math.sin(this.hoverPhase * 2 + m) * 0.22;
-      ctx.fillStyle = p2 && m % 2 === 0 ? '#ffe078' : '#8ef7ff';
-      ctx.fillRect(Math.round(mx), Math.round(my), 2, 2);
-      ctx.restore();
-    }
-
-    // 2. Back Astrolabe Halo & Pixel-Art Seraphic Wings
-    ctx.save();
-    ctx.translate(Math.round(this.x), Math.round(coreY - 8));
-    ctx.rotate(this.torsoTilt * dir * 0.75);
-
-    // Rotating Astrolabe Halo
-    ctx.save();
-    ctx.globalAlpha = p2 ? 0.94 : 0.72;
-    ctx.rotate(this.ringAngle * 0.38);
-    ctx.drawImage(sp.haloRing, -Math.floor(sp.haloRing.width / 2), -Math.floor(sp.haloRing.height / 2));
-    ctx.restore();
-
+    // 2. Phase 2 Modest Crystal Wings behind shoulders (Phase 1 has no back ornaments!)
     if (p2) {
       ctx.save();
-      ctx.globalAlpha = 0.92;
-      ctx.rotate(-this.ringAngle * 0.85);
-      ctx.drawImage(sp.haloInner, -Math.floor(sp.haloInner.width / 2), -Math.floor(sp.haloInner.height / 2));
-      ctx.restore();
-
-      // 8 Monumental Pixel-Art Crystal Star Wings (蒼金星翼)
-      const wingSpreadBoost =
+      ctx.translate(Math.round(this.x), Math.round(coreY - 12));
+      ctx.rotate(this.torsoTilt * dir * 0.7);
+      const spreadBoost =
         this.state === 'PHASE_CHANGE' || this.currentPattern === 'AERIAL_CRESCENT_DIVE'
-          ? 0.2
+          ? 0.16
           : this.state === 'WINDUP'
-            ? 0.1
+            ? 0.08
             : 0;
-      const wingAngles = [-0.74, -0.4, -0.08, 0.24];
-      const wingOffsetsY = [-14, -6, 2, 10];
-      const wingScales = [0.95, 1.08, 0.96, 0.84];
-
-      for (const side of [-1, 1]) {
-        for (let w = 0; w < 4; w++) {
-          const flutter = Math.sin(this.hoverPhase * 1.35 + w * 0.75) * 0.055;
-          const ang = wingAngles[w] - wingSpreadBoost + flutter;
-          const featherSpr = w % 2 === 0 ? sp.wingFeatherA : sp.wingFeatherB;
-          const sc = wingScales[w];
-
-          ctx.save();
-          ctx.scale(side, 1);
-          ctx.translate(10, wingOffsetsY[w]);
-          ctx.rotate(ang);
-          ctx.scale(sc, sc);
-          ctx.drawImage(featherSpr, 0, -Math.floor(featherSpr.height / 2));
-          ctx.restore();
-        }
-      }
-    } else {
-      // Phase 1: 4 Sleek Folded Seraphic Blade-Pinions
-      const pinionAngles = [-0.46, -0.14];
-      const pinionOffsetsY = [-12, 2];
+      const wingAngles = [-0.46, -0.14];
+      const wingOffsetsY = [-8, 4];
       for (const side of [-1, 1]) {
         for (let w = 0; w < 2; w++) {
-          const flutter = Math.sin(this.hoverPhase * 1.15 + w * 0.9) * 0.04;
+          const flutter = Math.sin(this.hoverPhase * 1.2 + w * 0.85) * 0.04;
+          const spr = w === 0 ? sp.wingCrystalA : sp.wingCrystalB;
           ctx.save();
           ctx.scale(side, 1);
-          ctx.translate(12, pinionOffsetsY[w]);
-          ctx.rotate(pinionAngles[w] + flutter);
-          ctx.drawImage(sp.wingPinion, 0, -Math.floor(sp.wingPinion.height / 2));
+          ctx.translate(16, wingOffsetsY[w]);
+          ctx.rotate(wingAngles[w] - spreadBoost + flutter);
+          ctx.drawImage(spr, 0, -Math.floor(spr.height / 2));
           ctx.restore();
         }
       }
+      ctx.restore();
     }
-    ctx.restore();
 
     // 3. Funnel Aim Telegraphs
     if (!isPortraitPreview) {
@@ -2344,20 +2002,20 @@ export const SeraphionBoss: BossEntity & {
       }
     }
 
-    // 4. Multi-layered Sword Slash Ribbons
+    // 4. Sword Slash Ribbons
     const drawRibbons = (ribbons: BladeRibbonSample[], col: string) => {
       for (const r of ribbons) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = clamp(r.life / 10, 0, 1) * 0.58;
+        ctx.globalAlpha = clamp(r.life / 10, 0, 1) * 0.55;
         ctx.strokeStyle = col;
-        ctx.lineWidth = 14;
+        ctx.lineWidth = 12;
         ctx.beginPath();
         ctx.moveTo(r.hx, r.hy);
         ctx.lineTo(r.tx, r.ty);
         ctx.stroke();
-        ctx.strokeStyle = p2 ? '#fff4cc' : '#ffffff';
-        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(r.hx, r.hy);
         ctx.lineTo(r.tx, r.ty);
@@ -2365,43 +2023,39 @@ export const SeraphionBoss: BossEntity & {
         ctx.restore();
       }
     };
-    drawRibbons(this.ribbonsL, p2 ? '#80f4ff' : '#48ddff');
-    drawRibbons(this.ribbonsR, p2 ? '#ffe078' : '#88f4ff');
+    drawRibbons(this.ribbonsL, '#4cd4ff');
+    drawRibbons(this.ribbonsR, p2 ? '#ffe073' : '#7ae8ff');
 
-    // 5. Articulated Arm + Symmetric Gauntlet Twin-Blade Helper
+    // 5. Blade (first) -> Tapered Forearm into Circular Hole (second) -> Flat Angular Pauldron (third)
     const drawArmAndBlade = (
       shoulder: { x: number; y: number },
       hand: { x: number; y: number },
       tip: { x: number; y: number },
       bladeSpr: HTMLCanvasElement | null
     ) => {
-      const armAng = Math.atan2(hand.y - shoulder.y, hand.x - shoulder.x) - Math.PI / 2;
-      ctx.save();
-      ctx.translate(Math.round(shoulder.x), Math.round(shoulder.y));
-      ctx.rotate(armAng);
-      ctx.drawImage(sp.armSeg, Math.round(-sp.armSeg.width / 2), -2);
-      ctx.restore();
-
       if (bladeSpr) {
         const bAng = Math.atan2(tip.y - hand.y, tip.x - hand.x) - Math.PI / 2;
         ctx.save();
         ctx.translate(Math.round(hand.x), Math.round(hand.y));
         ctx.rotate(bAng);
-        // -34 offset nests the forearm seamlessly inside the blade's U-shaped upper recess
+        if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
         ctx.drawImage(bladeSpr, Math.round(-bladeSpr.width / 2), -34);
-
-        // Additive luminous edge refraction streak down the crystal blade spine
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.36 + Math.sin(this.hoverPhase * 1.8) * 0.12;
-        ctx.fillStyle = p2 ? '#ffe896' : '#aef9ff';
-        ctx.fillRect(-1, -2, 2, bladeSpr.height - 46);
         ctx.restore();
       }
+
+      const armAng = Math.atan2(hand.y - shoulder.y, hand.x - shoulder.x) - Math.PI / 2;
+      ctx.save();
+      ctx.translate(Math.round(shoulder.x), Math.round(shoulder.y));
+      ctx.rotate(armAng);
+      if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
+      ctx.drawImage(sp.armSeg, Math.round(-sp.armSeg.width / 2), 0);
+      ctx.restore();
 
       ctx.save();
       ctx.translate(Math.round(shoulder.x), Math.round(shoulder.y - 4));
       ctx.scale(shoulder.x < this.x ? 1 : -1, 1);
-      ctx.drawImage(sp.pauldron, Math.round(-sp.pauldron.width / 2), -19);
+      if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
+      ctx.drawImage(sp.pauldron, Math.round(-sp.pauldron.width / 2), -5);
       ctx.restore();
     };
 
@@ -2414,7 +2068,7 @@ export const SeraphionBoss: BossEntity & {
 
     drawArmAndBlade(this.shoulderLPos, this.handLPos, this.tipLPos, leftBlade);
 
-    // 6. Orbiting Seraphic Fin-Bit Funnels
+    // 6. Preserved Orbiting Feather-Bit Funnels
     const funnelCount = p2 ? 5 : 3;
     for (let i = 0; i < funnelCount; i++) {
       const f = this.funnels[i];
@@ -2424,64 +2078,27 @@ export const SeraphionBoss: BossEntity & {
       ctx.rotate(Math.sin(f.ang) * 0.22);
       if (f.flash > 0) ctx.filter = 'brightness(2.0)';
       ctx.drawImage(sp.crystalShard, -Math.floor(sp.crystalShard.width / 2), -Math.floor(sp.crystalShard.height / 2));
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = f.flash > 0 ? 0.65 : 0.28;
-      ctx.strokeStyle = p2 ? '#ffe078' : '#8ef7ff';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(0, 0, 15, f.ang, f.ang + Math.PI * 1.15);
-      ctx.stroke();
       ctx.restore();
     }
 
-    // 7. Lower Armored Tassets, Hollow Gyro Chamber & Twin Valkyrie Greave-Thrusters
+    // 7. Lower Hollow Cyan Ring & Split Twin Crystal Blade-Legs (drawn under waist point)
     const ringScreenY = coreY + 48;
     ctx.save();
-    ctx.translate(Math.round(this.x), Math.round(coreY + 8));
-
-    // Rotating luminous gyro ring inside the pelvis crystal chamber
-    ctx.save();
-    ctx.translate(0, 40);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = p2 ? 'rgba(255, 224, 110, 0.8)' : 'rgba(110, 245, 255, 0.75)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 7.5, this.ringAngle, this.ringAngle + Math.PI * 1.3);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 4.5, -this.ringAngle * 1.6, -this.ringAngle * 1.6 + Math.PI * 1.1);
-    ctx.stroke();
-    ctx.restore();
-
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.85)';
+    ctx.translate(Math.round(this.x), Math.round(coreY + 14));
+    if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
     ctx.drawImage(sp.lowerChassis, Math.round(-sp.lowerChassis.width / 2), 0);
     ctx.restore();
 
-    // 8. Sculpted Seraphic Cuirass & Valkyrie-Knight Helm
+    // 8. Minimalist Torso, Double-V Gold Waist & Diamond Head with 4-Prong U-Crown
     ctx.save();
     ctx.translate(Math.round(this.x), Math.round(coreY));
     ctx.rotate(this.torsoTilt * dir);
     ctx.scale(dir < 0 ? 1 : -1, 1);
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.85)';
-    ctx.drawImage(sp.torso, Math.round(-sp.torso.width / 2), -34);
+    if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
+    ctx.drawImage(sp.torso, Math.round(-sp.torso.width / 2), -32);
     const crownBroken = this.partBreaker?.isBroken('CROWN') ?? false;
     const headSpr = crownBroken ? sp.headBroken : sp.head;
-    ctx.drawImage(headSpr, Math.round(-headSpr.width / 2), -102);
-
-    // Additive pulsing chest core double-ring & optic visor glow
-    ctx.globalCompositeOperation = 'lighter';
-    const corePulse = 0.55 + Math.sin(this.hoverPhase * 1.9) * 0.25;
-    ctx.strokeStyle = p2 ? `rgba(255, 224, 112, ${corePulse.toFixed(2)})` : `rgba(110, 245, 255, ${corePulse.toFixed(2)})`;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(0, 2, 13 + Math.sin(this.hoverPhase * 2.2) * 1.4, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = p2
-      ? `rgba(255, 236, 150, ${(corePulse * 0.42).toFixed(2)})`
-      : `rgba(180, 252, 255, ${(corePulse * 0.42).toFixed(2)})`;
-    ctx.fillRect(-10, -47, 20, 4);
+    ctx.drawImage(headSpr, Math.round(-headSpr.width / 2), -120);
     ctx.restore();
 
     drawArmAndBlade(this.shoulderRPos, this.handRPos, this.tipRPos, rightBlade);
