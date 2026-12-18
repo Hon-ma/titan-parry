@@ -1,10 +1,11 @@
 import { Const } from './constants';
-import { MAP_NODE_DOSSIERS } from './bossDossierData';
+import { getNodeDossier, MAP_NODE_DOSSIERS } from './bossDossierData';
 import { PixelArt } from './pixelArt';
 import { BossRecord } from './types';
 
 export const MAP_W = 960;
 export const MAP_H = 540;
+export const MAIN_NODE_COUNT = 6;
 
 export interface MapPoint {
   x: number;
@@ -17,9 +18,19 @@ export interface ContinentNodeGeo {
   y: number;
   pctX: number;
   pctY: number;
+  isBranch?: boolean;
+  parentNodeIndex?: number;
 }
 
-// 6 nodes spread across a vast 960x540 continent (viewport is 480x270, so terrain overflows all edges)
+export interface BranchRouteEdge {
+  id: string;
+  fromNode: number;
+  toNode: number;
+  points: MapPoint[];
+  accentColor: string;
+}
+
+// Nodes spread across a vast 960x540 continent (viewport is 480x270, so terrain overflows all edges)
 export const CONTINENT_NODES: ContinentNodeGeo[] = [
   { nodeIndex: 0, x: 168, y: 336, pctX: (168 / MAP_W) * 100, pctY: (336 / MAP_H) * 100 }, // 討伐団の前線砦
   { nodeIndex: 1, x: 328, y: 418, pctX: (328 / MAP_W) * 100, pctY: (418 / MAP_H) * 100 }, // 古代遺跡 (ヴォルカノス)
@@ -27,9 +38,18 @@ export const CONTINENT_NODES: ContinentNodeGeo[] = [
   { nodeIndex: 3, x: 688, y: 282, pctX: (688 / MAP_W) * 100, pctY: (282 / MAP_H) * 100 }, // 灼熱砂漠 (デザート・イーター)
   { nodeIndex: 4, x: 585, y: 138, pctX: (585 / MAP_W) * 100, pctY: (138 / MAP_H) * 100 }, // 聖域の森 (エルダ・コア)
   { nodeIndex: 5, x: 292, y: 114, pctX: (292 / MAP_W) * 100, pctY: (114 / MAP_H) * 100 }, // 修羅の霊峰 (ダークアシュラ)
+  {
+    nodeIndex: 6,
+    x: 252,
+    y: 456,
+    pctX: (252 / MAP_W) * 100,
+    pctY: (456 / MAP_H) * 100,
+    isBranch: true,
+    parentNodeIndex: 1,
+  }, // 古代遺跡·深度II (セラフィオン)
 ];
 
-// Multi-waypoint curved roads connecting node i -> node i+1
+// Multi-waypoint curved roads connecting main node i -> node i+1
 export const ROUTE_SEGMENTS: MapPoint[][] = [
   [
     { x: 168, y: 336 },
@@ -68,6 +88,22 @@ export const ROUTE_SEGMENTS: MapPoint[][] = [
   ],
 ];
 
+// Depth branch roads extending outward from Depth 1 regional nodes
+export const BRANCH_ROUTES: BranchRouteEdge[] = [
+  {
+    id: 'ruins_d2',
+    fromNode: 1,
+    toNode: 6,
+    points: [
+      { x: 328, y: 418 },
+      { x: 308, y: 434 },
+      { x: 282, y: 448 },
+      { x: 252, y: 456 },
+    ],
+    accentColor: '#66eeff',
+  },
+];
+
 export interface MapWalkerState {
   currentNode: number;
   queue: number[];
@@ -82,7 +118,8 @@ export interface MapWalkerState {
 }
 
 export interface RouteUnlockAnim {
-  routeIndex: number; // 1..4
+  routeIndex: number; // 0..4 for main routes, -1 for branch routes
+  fromNode: number;
   targetNode: number;
   progress: number; // 0..1
   completedBurstTimer: number;
@@ -327,13 +364,72 @@ export function samplePolyline(pts: MapPoint[], t: number): { x: number; y: numb
 }
 
 export function getSegmentPoints(fromNode: number, toNode: number): MapPoint[] {
-  if (toNode === fromNode + 1 && ROUTE_SEGMENTS[fromNode]) {
-    return ROUTE_SEGMENTS[fromNode];
+  if (fromNode < MAIN_NODE_COUNT && toNode < MAIN_NODE_COUNT) {
+    if (toNode === fromNode + 1 && ROUTE_SEGMENTS[fromNode]) {
+      return ROUTE_SEGMENTS[fromNode];
+    }
+    if (fromNode === toNode + 1 && ROUTE_SEGMENTS[toNode]) {
+      return [...ROUTE_SEGMENTS[toNode]].reverse();
+    }
   }
-  if (fromNode === toNode + 1 && ROUTE_SEGMENTS[toNode]) {
-    return [...ROUTE_SEGMENTS[toNode]].reverse();
+  for (const edge of BRANCH_ROUTES) {
+    if (edge.fromNode === fromNode && edge.toNode === toNode) {
+      return edge.points;
+    }
+    if (edge.toNode === fromNode && edge.fromNode === toNode) {
+      return [...edge.points].reverse();
+    }
   }
   return [CONTINENT_NODES[fromNode], CONTINENT_NODES[toNode]];
+}
+
+export function findMapPathBFS(
+  fromNode: number,
+  toNode: number,
+  isNodeUnlocked: (nodeIdx: number) => boolean
+): number[] {
+  if (fromNode === toNode) return [];
+  if (!isNodeUnlocked(toNode)) return [];
+
+  const adj = new Map<number, number[]>();
+  const addEdge = (a: number, b: number) => {
+    if (!adj.has(a)) adj.set(a, []);
+    if (!adj.has(b)) adj.set(b, []);
+    adj.get(a)!.push(b);
+    adj.get(b)!.push(a);
+  };
+
+  for (let i = 0; i < ROUTE_SEGMENTS.length; i++) {
+    addEdge(i, i + 1);
+  }
+  for (const edge of BRANCH_ROUTES) {
+    addEdge(edge.fromNode, edge.toNode);
+  }
+
+  const visited = new Set<number>([fromNode]);
+  const parent = new Map<number, number>();
+  const q: number[] = [fromNode];
+
+  while (q.length > 0) {
+    const cur = q.shift()!;
+    if (cur === toNode) {
+      const path: number[] = [];
+      let trace = toNode;
+      while (trace !== fromNode) {
+        path.unshift(trace);
+        trace = parent.get(trace)!;
+      }
+      return path;
+    }
+    for (const next of adj.get(cur) ?? []) {
+      if (!visited.has(next) && isNodeUnlocked(next)) {
+        visited.add(next);
+        parent.set(next, cur);
+        q.push(next);
+      }
+    }
+  }
+  return [];
 }
 
 export function getTargetMapCamera(focusX: number, focusY: number): { camX: number; camY: number } {
@@ -888,6 +984,14 @@ function buildContinentTerrainCache(): HTMLCanvasElement {
     g.fillStyle = a % 2 === 0 ? '#4e6791' : '#26344f';
     g.fillRect(rx, ry, 2, 1);
   }
+  // Subtle Depth 2 Sanctum crystal dais mosaic on SW headland (252, 456)
+  for (let a = 0; a < 28; a++) {
+    const rad = (a / 28) * Math.PI * 2;
+    const rx = Math.round(252 + Math.cos(rad) * 18);
+    const ry = Math.round(456 + Math.sin(rad) * 10);
+    g.fillStyle = a % 2 === 0 ? '#3b7396' : '#1b314a';
+    g.fillRect(rx, ry, 2, 1);
+  }
   // Tall Ancient Stone Aqueduct spanning west of Ruins
   for (let ax = 248; ax <= 298; ax += 10) {
     g.fillStyle = '#1b2230';
@@ -1161,10 +1265,26 @@ function drawPixelLandmark(
 ) {
   const pulse = Math.sin(now * 0.005 + nodeIndex * 1.3);
   const pulseFast = Math.sin(now * 0.011 + nodeIndex * 2.1);
-  const dossier = MAP_NODE_DOSSIERS[nodeIndex];
+  const dossier = getNodeDossier(nodeIndex);
   const accent = dossier.accentColor;
 
   if (!unlocked) {
+    if (dossier.isBranch) {
+      // Mist-sealed Depth branch: faintly visible twin crystal monolith silhouette under veil
+      ctx.save();
+      ctx.globalAlpha = 0.42;
+      ctx.fillStyle = '#0c1322';
+      ctx.fillRect(x - 12, y - 16, 24, 18);
+      ctx.fillStyle = '#25425e';
+      ctx.fillRect(x - 11, y - 18, 5, 19);
+      ctx.fillRect(x + 6, y - 18, 5, 19);
+      ctx.fillStyle = '#387b9e';
+      ctx.fillRect(x - 4, y - 13, 8, 12);
+      ctx.restore();
+      ctx.fillStyle = pulse > 0 ? '#66eeff' : '#3388aa';
+      ctx.fillRect(x - 2, y - 8, 4, 4);
+      return;
+    }
     // Shrouded sealed stone obelisk under dark mist
     ctx.fillStyle = '#0c101a';
     ctx.fillRect(x - 11, y - 13, 22, 17);
@@ -1403,6 +1523,32 @@ function drawPixelLandmark(
       ctx.fillRect(x + 9, y - 5, 3, 4);
       break;
     }
+    case 6: {
+      // 古代遺跡·深層（深度II）: Sunken Seraph Sanctum, twin cyan crystal obelisks & hovering halo crystal
+      ctx.fillStyle = '#0c1322';
+      ctx.fillRect(x - 16, y - 18, 32, 20);
+      // Stepped white-silver sanctum dais
+      ctx.fillStyle = '#485b7a';
+      ctx.fillRect(x - 12, y - 6, 24, 7);
+      ctx.fillStyle = '#738cb5';
+      ctx.fillRect(x - 8, y - 10, 16, 4);
+      // Twin golden-crowned crystal obelisks
+      ctx.fillStyle = '#36547a';
+      ctx.fillRect(x - 14, y - 22, 6, 22);
+      ctx.fillRect(x + 8, y - 22, 6, 22);
+      ctx.fillStyle = '#e8b84b';
+      ctx.fillRect(x - 13, y - 25, 4, 3);
+      ctx.fillRect(x + 9, y - 25, 4, 3);
+      // Glowing cyan twin-blade sigil at center
+      const lift = pulse > 0 ? -1 : 0;
+      ctx.fillStyle = cleared ? '#ffe066' : '#66eeff';
+      ctx.fillRect(x - 12, y - 17, 2, 11);
+      ctx.fillRect(x + 10, y - 17, 2, 11);
+      ctx.fillRect(x - 3, y - 19 + lift, 6, 7);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x - 1, y - 17 + lift, 2, 3);
+      break;
+    }
   }
 
   // Golden victory laurel crown / beacon for cleared bosses
@@ -1438,6 +1584,7 @@ export function drawContinentMap(
   camX: number,
   camY: number,
   unlockedMaxNode: number,
+  unlockedBranchNodes: number[],
   walker: MapWalkerState,
   unlockAnim: RouteUnlockAnim | null,
   records: Record<string, BossRecord>,
@@ -1445,6 +1592,9 @@ export function drawContinentMap(
   now: number
 ) {
   if (!mapTerrainCache) buildContinentTerrainCache();
+
+  const isNodeUnlocked = (nodeIdx: number) =>
+    nodeIdx < MAIN_NODE_COUNT ? nodeIdx <= unlockedMaxNode : unlockedBranchNodes.includes(nodeIdx);
 
   const cx = Math.round(camX);
   const cy = Math.round(camY);
@@ -1598,38 +1748,94 @@ export function drawContinentMap(
     }
   }
 
-  // 7. Swirling multi-layered storm fog-of-war over locked regions
+  // 6b. Depth branch roads extending outward from Depth 1 nodes
+  for (const edge of BRANCH_ROUTES) {
+    const isAnimatingThis = Boolean(unlockAnim && unlockAnim.targetNode === edge.toNode);
+    const isUnlocked = isNodeUnlocked(edge.toNode) && !isAnimatingThis;
+
+    if (!isUnlocked && !isAnimatingThis) {
+      // Mist-veiled faint dotted trail leading into the sealed Depth 2 sanctum
+      const steps = 22;
+      for (let s = 2; s < steps - 1; s += 2) {
+        const pt = samplePolyline(edge.points, s / steps);
+        ctx.fillStyle = 'rgba(20, 34, 56, 0.58)';
+        ctx.fillRect(Math.round(pt.x) - 1, Math.round(pt.y) - 1, 2, 2);
+        if (s % 4 === 0) {
+          ctx.fillStyle = 'rgba(102, 238, 255, 0.32)';
+          ctx.fillRect(Math.round(pt.x), Math.round(pt.y), 1, 1);
+        }
+      }
+      continue;
+    }
+
+    const revealFrac = isAnimatingThis ? unlockAnim!.progress : 1;
+    const steps = 46;
+    const maxStep = Math.floor(steps * revealFrac);
+    for (let s = 0; s <= maxStep; s++) {
+      const pt = samplePolyline(edge.points, s / steps);
+      const px = Math.round(pt.x);
+      const py = Math.round(pt.y);
+      ctx.fillStyle = '#0d1524';
+      ctx.fillRect(px - 2, py - 2, 5, 5);
+      ctx.fillStyle = s % 4 === 0 ? '#66eeff' : s % 2 === 0 ? '#8ea8cf' : '#4a648c';
+      ctx.fillRect(px - 1, py - 1, 3, 3);
+    }
+
+    if (isAnimatingThis && revealFrac < 1) {
+      const tip = samplePolyline(edge.points, revealFrac);
+      ctx.fillStyle = '#66eeff';
+      ctx.fillRect(Math.round(tip.x) - 3, Math.round(tip.y) - 3, 6, 6);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(Math.round(tip.x) - 1, Math.round(tip.y) - 1, 2, 2);
+    }
+  }
+
+  // 7. Swirling multi-layered storm fog-of-war over locked regions (translucent mist on branch nodes)
   for (let n = 0; n < CONTINENT_NODES.length; n++) {
-    const isUnlockingTarget = unlockAnim && unlockAnim.targetNode === n && unlockAnim.progress < 0.95;
-    if (n > unlockedMaxNode || isUnlockingTarget) {
-      const node = CONTINENT_NODES[n];
+    const node = CONTINENT_NODES[n];
+    const isUnlockingTarget = Boolean(
+      unlockAnim && unlockAnim.targetNode === n && unlockAnim.progress < 0.95
+    );
+    const locked = !isNodeUnlocked(n);
+    if (locked || isUnlockingTarget) {
       const fogAlpha = isUnlockingTarget ? Math.max(0, 1 - unlockAnim!.progress) : 1;
+      const isBranchMist = Boolean(node.isBranch);
+      const puffCount = isBranchMist ? 9 : 14;
       ctx.save();
-      for (let c = 0; c < 14; c++) {
-        const ox = Math.sin(now * 0.0006 + c * 1.45 + n) * 22 + ((c % 5) - 2) * 15;
-        const oy = Math.cos(now * 0.0005 + c * 1.9) * 10 + (Math.floor(c / 5) - 1) * 13;
-        const fx = Math.round(node.x + ox - 16);
-        const fy = Math.round(node.y + oy - 7);
-        const cw = 26 + (c % 3) * 6;
-        ctx.globalAlpha = fogAlpha * (c % 2 === 0 ? 0.64 : 0.48);
-        ctx.fillStyle = c % 3 === 0 ? '#0b0e1a' : c % 3 === 1 ? '#141a2e' : '#1b1d36';
-        ctx.fillRect(fx, fy, cw, 12);
-        ctx.fillRect(fx + 5, fy - 4, cw - 10, 4);
-        ctx.fillRect(fx + 5, fy + 12, cw - 10, 3);
+      for (let c = 0; c < puffCount; c++) {
+        const ox = Math.sin(now * 0.0006 + c * 1.45 + n) * (isBranchMist ? 13 : 22) + ((c % 5) - 2) * (isBranchMist ? 8 : 15);
+        const oy = Math.cos(now * 0.0005 + c * 1.9) * (isBranchMist ? 7 : 10) + (Math.floor(c / 5) - 1) * (isBranchMist ? 8 : 13);
+        const fx = Math.round(node.x + ox - (isBranchMist ? 11 : 16));
+        const fy = Math.round(node.y + oy - 6);
+        const cw = (isBranchMist ? 18 : 26) + (c % 3) * (isBranchMist ? 4 : 6);
+        ctx.globalAlpha = fogAlpha * (isBranchMist ? (c % 2 === 0 ? 0.36 : 0.26) : c % 2 === 0 ? 0.64 : 0.48);
+        ctx.fillStyle = isBranchMist
+          ? c % 2 === 0
+            ? '#132238'
+            : '#223e5c'
+          : c % 3 === 0
+            ? '#0b0e1a'
+            : c % 3 === 1
+              ? '#141a2e'
+              : '#1b1d36';
+        ctx.fillRect(fx, fy, cw, isBranchMist ? 9 : 12);
+        ctx.fillRect(fx + 4, fy - 3, Math.max(4, cw - 8), 3);
+        ctx.fillRect(fx + 4, fy + (isBranchMist ? 9 : 12), Math.max(4, cw - 8), 3);
       }
       ctx.restore();
     }
   }
 
-  // 8. Draw all 6 intricate landmarks
+  // 8. Draw all landmarks (main + depth branches)
   for (let i = 0; i < CONTINENT_NODES.length; i++) {
     const node = CONTINENT_NODES[i];
-    const dossier = MAP_NODE_DOSSIERS[i];
+    const dossier = getNodeDossier(i);
     const rec = dossier.bossId ? records[dossier.bossId] : undefined;
     const isUnlocked =
-      i <= unlockedMaxNode && !(unlockAnim && unlockAnim.targetNode === i && unlockAnim.progress < 0.92);
+      isNodeUnlocked(i) &&
+      !(unlockAnim && unlockAnim.targetNode === i && unlockAnim.progress < 0.92);
     const isSelected = !walker.isMoving && walker.currentNode === i;
-    const isHovered = hoveredNode === i && isUnlocked;
+    const isHovered = hoveredNode === i;
 
     drawPixelLandmark(
       ctx,
@@ -1690,7 +1896,7 @@ export function drawContinentMap(
     const r = Math.round(8 + t * 32);
     ctx.save();
     ctx.globalAlpha = Math.max(0, 1 - t);
-    ctx.strokeStyle = MAP_NODE_DOSSIERS[unlockAnim.targetNode].accentColor;
+    ctx.strokeStyle = getNodeDossier(unlockAnim.targetNode).accentColor;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(tgt.x, tgt.y - 4, r, 0, Math.PI * 2);

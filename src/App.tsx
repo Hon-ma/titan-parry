@@ -17,6 +17,7 @@ const INITIAL_SNAPSHOT: EngineUISnapshot = {
   selectedIndex: 0,
   currentMapNode: 0,
   unlockedMaxNode: 1,
+  unlockedBranchNodes: [],
   isMoving: false,
   isUnlockAnimating: false,
   unlockTargetNode: null,

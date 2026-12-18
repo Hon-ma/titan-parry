@@ -28,6 +28,21 @@ export interface HitTarget {
   targetRef?: unknown;
 }
 
+export interface StagePlatform {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  glowColor?: string;
+}
+
+export interface BossSpecialHud {
+  label: string;
+  detail: string;
+  accent: string;
+  progress?: number;
+}
+
 export interface HudInfo {
   name: string;
   p2Title: string;
@@ -50,9 +65,24 @@ export interface BossRecord {
   time: number;
   rank: 'S' | 'A' | 'B';
   attempts?: number;
+  bestFlasksLeft?: number;
+  bestParries?: number;
+  noDamageCleared?: boolean;
 }
 
 export type MapNodeKind = 'FACILITY' | 'BOSS';
+
+export type DepthLevel = 1 | 2 | 3;
+
+export type DepthUnlockRule =
+  | { type: 'MAIN_PROGRESSION' }
+  | {
+      type: 'BOSS_CONDITION';
+      prereqBossId: string;
+      conditionType: 'RANK_S' | 'MIN_FLASKS' | 'MIN_PARRIES' | 'NO_DAMAGE';
+      threshold?: number;
+      label: string;
+    };
 
 export type TrainingMode = 'NONE' | 'GUIDED' | 'SANDBOX';
 
@@ -96,6 +126,7 @@ export interface EngineUISnapshot {
   selectedIndex: number;
   currentMapNode: number;
   unlockedMaxNode: number;
+  unlockedBranchNodes: number[];
   isMoving: boolean;
   isUnlockAnimating: boolean;
   unlockTargetNode: number | null;
@@ -137,8 +168,10 @@ export interface PlayerInterface {
   guardBreakDuration?: number;
   invulnTimer: number;
   attackType?: string;
+  releasedChargeLevel?: number;
   engulfMode?: 'ACID' | 'VINE_DRAIN' | 'ASHURA_BIND';
   engulfStruggleMax?: number;
+  applyExternalForce?(dx: number, dy: number): void;
   startEngulfed?(
     boss: BossEntity,
     mode?: 'ACID' | 'VINE_DRAIN' | 'ASHURA_BIND',
@@ -203,6 +236,8 @@ export interface BossEntity {
   isDeathDone(): boolean;
   getFocusX(px: number): number;
   getHudInfo(): HudInfo;
+  getPlatforms?(): StagePlatform[];
+  getSpecialHud?(): BossSpecialHud | null;
   getWireTargets(): WireTarget[];
   getHitTargets(): HitTarget[];
   onHit(

@@ -17,12 +17,14 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { MAP_NODE_DOSSIERS } from '../game/bossDossierData';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getBossDossierByBossId, getNodeDossier, MAP_NODE_DOSSIERS } from '../game/bossDossierData';
 import { Const, DEV_ASHURA_P2_ENABLED } from '../game/constants';
 import {
+  BRANCH_ROUTES,
   CONTINENT_NODES,
   getContinentMinimapCanvas,
+  MAIN_NODE_COUNT,
   MAP_H,
   MAP_W,
   ROUTE_SEGMENTS,
@@ -91,13 +93,27 @@ export function ContinentMapUI({
   const [manualPan, setManualPan] = useState(false);
   const [minimapOpen, setMinimapOpen] = useState(true);
   const [devP2Transition, setDevP2Transition] = useState(true);
+  const [inspectedLockedNode, setInspectedLockedNode] = useState<number | null>(null);
+
+  const isNodeUnlocked = useCallback(
+    (nodeIdx: number) =>
+      nodeIdx < MAIN_NODE_COUNT
+        ? nodeIdx <= snapshot.unlockedMaxNode
+        : snapshot.unlockedBranchNodes.includes(nodeIdx),
+    [snapshot.unlockedMaxNode, snapshot.unlockedBranchNodes]
+  );
 
   const bossDossiers = MAP_NODE_DOSSIERS.filter((d) => d.kind === 'BOSS');
   const clearedCount = bossDossiers.filter(
     (d) => d.bossId && snapshot.records[d.bossId]?.cleared
   ).length;
 
-  const activeDossier = MAP_NODE_DOSSIERS[snapshot.currentMapNode] ?? MAP_NODE_DOSSIERS[0];
+  const displayedNodeIndex =
+    inspectedLockedNode !== null && !isNodeUnlocked(inspectedLockedNode)
+      ? inspectedLockedNode
+      : snapshot.currentMapNode;
+  const activeDossier = getNodeDossier(displayedNodeIndex);
+  const activeIsUnlocked = isNodeUnlocked(activeDossier.nodeIndex);
   const hideDossier = snapshot.isMoving || snapshot.isUnlockAnimating;
 
   const activeRecord = activeDossier.bossId
@@ -105,10 +121,10 @@ export function ContinentMapUI({
     : undefined;
   const attempts = activeRecord?.attempts ?? (activeRecord?.cleared ? 4 : 0);
 
-  const revealedVisual = attempts >= 1;
-  const revealedHp = attempts >= 2;
-  const revealedPosture = attempts >= 3;
-  const revealedStrategy = attempts >= 4 || Boolean(activeRecord?.cleared);
+  const revealedVisual = activeIsUnlocked && attempts >= 1;
+  const revealedHp = activeIsUnlocked && attempts >= 2;
+  const revealedPosture = activeIsUnlocked && attempts >= 3;
+  const revealedStrategy = activeIsUnlocked && (attempts >= 4 || Boolean(activeRecord?.cleared));
 
   const nextUnlockLabel =
     attempts === 0
@@ -119,12 +135,17 @@ export function ContinentMapUI({
           ? '体幹値'
           : '詳細攻略メモ';
 
-  // Reset manualPan hint when walking starts
+  // Reset manualPan hint & locked preview when walking starts or player lands on another node
   useEffect(() => {
     if (snapshot.isMoving) {
       setManualPan(false);
+      setInspectedLockedNode(null);
     }
   }, [snapshot.isMoving]);
+
+  useEffect(() => {
+    setInspectedLockedNode(null);
+  }, [snapshot.currentMapNode]);
 
   // Paint crisp pixel minimap canvas whenever progression or selected node changes
   useEffect(() => {
@@ -141,21 +162,22 @@ export function ContinentMapUI({
 
     // Soft radial mist shroud over locked regions on minimap
     for (let i = 0; i < CONTINENT_NODES.length; i++) {
-      if (i > snapshot.unlockedMaxNode) {
+      if (!isNodeUnlocked(i)) {
         const nx = Math.round((CONTINENT_NODES[i].x / MAP_W) * MINIMAP_W);
         const ny = Math.round((CONTINENT_NODES[i].y / MAP_H) * MINIMAP_H);
-        const grad = ctx.createRadialGradient(nx, ny, 3, nx, ny, 22);
-        grad.addColorStop(0, 'rgba(7, 10, 19, 0.85)');
-        grad.addColorStop(0.6, 'rgba(7, 10, 19, 0.55)');
+        const isBranch = Boolean(CONTINENT_NODES[i].isBranch);
+        const grad = ctx.createRadialGradient(nx, ny, 2, nx, ny, isBranch ? 14 : 22);
+        grad.addColorStop(0, isBranch ? 'rgba(13, 27, 48, 0.65)' : 'rgba(7, 10, 19, 0.85)');
+        grad.addColorStop(0.6, isBranch ? 'rgba(13, 27, 48, 0.35)' : 'rgba(7, 10, 19, 0.55)');
         grad.addColorStop(1, 'rgba(7, 10, 19, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(nx, ny, 22, 0, Math.PI * 2);
+        ctx.arc(nx, ny, isBranch ? 14 : 22, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // Draw unlocked route lines cleanly
+    // Draw unlocked main route lines cleanly
     for (let r = 0; r < ROUTE_SEGMENTS.length; r++) {
       if (r + 1 > snapshot.unlockedMaxNode) continue;
       const pts = ROUTE_SEGMENTS[r];
@@ -171,12 +193,30 @@ export function ContinentMapUI({
       ctx.stroke();
     }
 
+    // Draw branch route lines cleanly
+    for (const edge of BRANCH_ROUTES) {
+      const unlockedBranch = isNodeUnlocked(edge.toNode);
+      ctx.save();
+      ctx.strokeStyle = unlockedBranch ? 'rgba(102, 238, 255, 0.85)' : 'rgba(102, 238, 255, 0.28)';
+      ctx.setLineDash(unlockedBranch ? [] : [2, 2]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let p = 0; p < edge.points.length; p++) {
+        const sx = (edge.points[p].x / MAP_W) * MINIMAP_W;
+        const sy = (edge.points[p].y / MAP_H) * MINIMAP_H;
+        if (p === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Draw crisp node beacons on minimap
     for (let i = 0; i < CONTINENT_NODES.length; i++) {
       const geo = CONTINENT_NODES[i];
-      const dossier = MAP_NODE_DOSSIERS[i];
-      const isUnlocked = i <= snapshot.unlockedMaxNode;
-      const isCurrent = snapshot.currentMapNode === i;
+      const dossier = getNodeDossier(geo.nodeIndex);
+      const isUnlocked = isNodeUnlocked(geo.nodeIndex);
+      const isCurrent = displayedNodeIndex === geo.nodeIndex;
       const isCleared = Boolean(dossier.bossId && snapshot.records[dossier.bossId]?.cleared);
       const nx = Math.round((geo.x / MAP_W) * MINIMAP_W);
       const ny = Math.round((geo.y / MAP_H) * MINIMAP_H);
@@ -190,13 +230,15 @@ export function ContinentMapUI({
       }
 
       ctx.fillStyle = !isUnlocked
-        ? '#3b4663'
+        ? geo.isBranch
+          ? '#4b86a6'
+          : '#3b4663'
         : isCleared
           ? '#ffe066'
           : dossier.accentColor;
       ctx.fillRect(nx - 1, ny - 1, 3, 3);
     }
-  }, [minimapOpen, snapshot.unlockedMaxNode, snapshot.currentMapNode, snapshot.records]);
+  }, [minimapOpen, isNodeUnlocked, displayedNodeIndex, snapshot.unlockedMaxNode, snapshot.records]);
 
   // 60fps zero-rerender DOM sync between 960x540 map camera, pins, minimap frame, & coordinates
   useEffect(() => {
@@ -319,15 +361,22 @@ export function ContinentMapUI({
         style={{ width: '200%', height: '200%' }}
       >
         {CONTINENT_NODES.map((geo, idx) => {
-          const dossier = MAP_NODE_DOSSIERS[geo.nodeIndex];
+          const dossier = getNodeDossier(geo.nodeIndex);
           const isUnlockingHidden =
             snapshot.isUnlockAnimating && snapshot.unlockTargetNode === geo.nodeIndex;
-          const isUnlocked = geo.nodeIndex <= snapshot.unlockedMaxNode && !isUnlockingHidden;
-          const isCurrent = !snapshot.isMoving && snapshot.currentMapNode === geo.nodeIndex;
+          const isUnlocked = isNodeUnlocked(geo.nodeIndex) && !isUnlockingHidden;
+          const isInspectableLocked = Boolean(geo.isBranch && !isUnlocked && !isUnlockingHidden);
+          const isCurrent =
+            !snapshot.isMoving && displayedNodeIndex === geo.nodeIndex;
           const rec = dossier.bossId ? snapshot.records[dossier.bossId] : undefined;
           const isCleared = Boolean(rec?.cleared);
-          const labelAbove = geo.nodeIndex >= 4;
-          const nodeTag = geo.nodeIndex === 0 ? 'BASE' : `0${geo.nodeIndex}`;
+          const labelAbove = geo.nodeIndex === 4 || geo.nodeIndex === 5;
+          const nodeTag =
+            geo.nodeIndex === 0
+              ? 'BASE'
+              : dossier.depth && dossier.depth > 1
+                ? `深${dossier.depth === 2 ? 'II' : 'III'}`
+                : `0${geo.nodeIndex}`;
 
           return (
             <div
@@ -342,23 +391,32 @@ export function ContinentMapUI({
                 type="button"
                 onPointerDown={(e) => e.stopPropagation()}
                 onMouseDown={(e) => e.preventDefault()}
-                onMouseEnter={() => onHoverNode(isUnlocked ? geo.nodeIndex : null)}
+                onMouseEnter={() =>
+                  onHoverNode(isUnlocked || isInspectableLocked ? geo.nodeIndex : null)
+                }
                 onMouseLeave={() => onHoverNode(null)}
                 onClick={() => {
-                  if (suppressClickRef.current) return;
-                  if (isUnlocked && !snapshot.isUnlockAnimating) {
+                  if (suppressClickRef.current || snapshot.isUnlockAnimating) return;
+                  if (isUnlocked) {
                     setManualPan(false);
+                    setInspectedLockedNode(null);
                     onWalkToNode(geo.nodeIndex);
+                  } else if (isInspectableLocked) {
+                    setInspectedLockedNode(geo.nodeIndex);
+                    setManualPan(true);
+                    onCenterMap(geo.x, geo.y);
                   }
                 }}
-                disabled={!isUnlocked || snapshot.isUnlockAnimating}
+                disabled={(!isUnlocked && !isInspectableLocked) || snapshot.isUnlockAnimating}
                 aria-label={
                   isUnlocked
                     ? `${dossier.nodeName}へ移動`
-                    : `${dossier.nodeName}（未解放）`
+                    : isInspectableLocked
+                      ? `${dossier.nodeName}の解放条件を確認`
+                      : `${dossier.nodeName}（未解放）`
                 }
                 className={`group relative w-12 h-12 flex items-center justify-center focus:outline-none ${
-                  isUnlocked ? 'cursor-pointer' : 'cursor-not-allowed'
+                  isUnlocked || isInspectableLocked ? 'cursor-pointer' : 'cursor-not-allowed'
                 }`}
               >
                 {/* Cartographic Node Plaque with pointer stem */}
@@ -366,11 +424,15 @@ export function ContinentMapUI({
                   className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap px-2 py-0.5 text-[11px] font-bold tracking-wide border-2 flex items-center gap-1.5 pixel-shadow-text transition-colors ${
                     labelAbove ? '-top-7' : 'top-10'
                   } ${
-                    !isUnlocked
-                      ? 'bg-[#070a13]/95 border-[#252e47] text-slate-500'
-                      : isCurrent
-                        ? 'bg-[#0c1324] text-white shadow-[3px_3px_0_#04060b]'
-                        : 'bg-[#090e1a]/95 border-[#394869] text-slate-200 group-hover:border-[#8fa8db] group-hover:text-white shadow-[2px_2px_0_#04060b]'
+                    isInspectableLocked
+                      ? isCurrent
+                        ? 'bg-[#081322]/90 text-[#9ceeff] border-[#66eeff]'
+                        : 'bg-[#08111f]/80 border-[#346888]/80 text-[#7fc4db] hover:border-[#66eeff] hover:text-white'
+                      : !isUnlocked
+                        ? 'bg-[#070a13]/95 border-[#252e47] text-slate-500'
+                        : isCurrent
+                          ? 'bg-[#0c1324] text-white shadow-[3px_3px_0_#04060b]'
+                          : 'bg-[#090e1a]/95 border-[#394869] text-slate-200 group-hover:border-[#8fa8db] group-hover:text-white shadow-[2px_2px_0_#04060b]'
                   }`}
                   style={
                     isUnlocked && isCurrent
@@ -385,15 +447,25 @@ export function ContinentMapUI({
                       labelAbove ? '-bottom-[6px]' : '-top-[6px]'
                     }`}
                     style={{
-                      backgroundColor: !isUnlocked
-                        ? '#252e47'
-                        : isCurrent
-                          ? dossier.accentColor
-                          : '#394869',
+                      backgroundColor: isInspectableLocked
+                        ? isCurrent
+                          ? '#66eeff'
+                          : '#346888'
+                        : !isUnlocked
+                          ? '#252e47'
+                          : isCurrent
+                            ? dossier.accentColor
+                            : '#394869',
                     }}
                   />
 
-                  {!isUnlocked ? (
+                  {isInspectableLocked ? (
+                    <>
+                      <Lock className="w-2.5 h-2.5 text-[#66eeff] shrink-0" />
+                      <span className="font-mono-tech text-[9px] text-[#66eeff]">{nodeTag}</span>
+                      <span className="text-[10px]">霧封印</span>
+                    </>
+                  ) : !isUnlocked ? (
                     <>
                       <Lock className="w-2.5 h-2.5 text-slate-500 shrink-0" />
                       <span className="text-[10px] tracking-wider">封印領域</span>
@@ -623,11 +695,11 @@ export function ContinentMapUI({
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-1.5">
-            <div className="pixel-panel-dark p-1 flex items-center gap-1">
-              {CONTINENT_NODES.map((geo, idx) => {
-                const dossier = MAP_NODE_DOSSIERS[idx];
-                const isUnlocked = idx <= snapshot.unlockedMaxNode;
-                const isCurrent = snapshot.currentMapNode === idx;
+            <div className="pixel-panel-dark p-1 flex flex-wrap items-center gap-1">
+              {CONTINENT_NODES.slice(0, MAIN_NODE_COUNT).map((geo, idx) => {
+                const dossier = getNodeDossier(geo.nodeIndex);
+                const isUnlocked = isNodeUnlocked(idx);
+                const isCurrent = displayedNodeIndex === idx;
                 const isCleared = Boolean(
                   dossier.bossId && snapshot.records[dossier.bossId]?.cleared
                 );
@@ -639,6 +711,7 @@ export function ContinentMapUI({
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       setManualPan(false);
+                      setInspectedLockedNode(null);
                       onWalkToNode(idx);
                     }}
                     className={`px-2 py-1 text-[11px] font-bold border transition-colors whitespace-nowrap shrink-0 flex items-center gap-1 ${
@@ -660,6 +733,53 @@ export function ContinentMapUI({
                   </button>
                 );
               })}
+
+              {/* Depth branch quick chips */}
+              {CONTINENT_NODES.slice(MAIN_NODE_COUNT).map((geo) => {
+                const dossier = getNodeDossier(geo.nodeIndex);
+                const isUnlocked = isNodeUnlocked(geo.nodeIndex);
+                const isCurrent = displayedNodeIndex === geo.nodeIndex;
+                const isCleared = Boolean(
+                  dossier.bossId && snapshot.records[dossier.bossId]?.cleared
+                );
+                return (
+                  <button
+                    key={geo.nodeIndex}
+                    type="button"
+                    disabled={snapshot.isUnlockAnimating}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      if (isUnlocked) {
+                        setManualPan(false);
+                        setInspectedLockedNode(null);
+                        onWalkToNode(geo.nodeIndex);
+                      } else {
+                        setInspectedLockedNode(geo.nodeIndex);
+                        setManualPan(true);
+                        onCenterMap(geo.x, geo.y);
+                      }
+                    }}
+                    className={`px-2 py-1 text-[11px] font-bold border transition-colors whitespace-nowrap shrink-0 flex items-center gap-1 cursor-pointer ${
+                      !isUnlocked
+                        ? isCurrent
+                          ? 'bg-[#0b1726] border-[#66eeff] text-[#9ceeff]'
+                          : 'bg-[#08101c] border-[#2a4d69] text-[#6aaac4] hover:border-[#66eeff] hover:text-white'
+                        : isCurrent
+                          ? 'bg-[#12263a] text-white'
+                          : 'bg-[#0b1826] border-[#2b5876] text-[#9ceeff] hover:border-[#66eeff] hover:text-white'
+                    }`}
+                    style={
+                      isUnlocked && isCurrent
+                        ? { borderColor: dossier.accentColor }
+                        : undefined
+                    }
+                  >
+                    {!isUnlocked && <Lock className="w-2.5 h-2.5" />}
+                    <span>遺跡·深II</span>
+                    {isCleared && <Check className="w-2.5 h-2.5 text-[#ffe066]" />}
+                  </button>
+                );
+              })}
             </div>
 
             {manualPan && (
@@ -668,6 +788,7 @@ export function ContinentMapUI({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   setManualPan(false);
+                  setInspectedLockedNode(null);
                   onResetMapFollow();
                 }}
                 className="pixel-btn flex items-center gap-1 px-2.5 py-1.5 text-[11px] text-[#ffe066] whitespace-nowrap shrink-0 cursor-pointer"
@@ -822,14 +943,27 @@ export function ContinentMapUI({
               {/* Boss Header */}
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p
-                    className="text-[10px] font-mono-tech tracking-[0.12em] uppercase truncate"
-                    style={{ color: activeDossier.accentColor }}
-                  >
-                    {activeDossier.nodeName} · {activeDossier.regionLabel}
-                  </p>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <p
+                      className="text-[10px] font-mono-tech tracking-[0.12em] uppercase truncate"
+                      style={{ color: activeDossier.accentColor }}
+                    >
+                      {activeDossier.nodeName} · {activeDossier.regionLabel}
+                    </p>
+                    {activeDossier.depth && (
+                      <span
+                        className="px-1.5 py-0 text-[9px] font-bold border bg-black/50 shrink-0"
+                        style={{
+                          borderColor: activeDossier.accentColor,
+                          color: activeDossier.accentColor,
+                        }}
+                      >
+                        深度{activeDossier.depth === 1 ? 'I' : activeDossier.depth === 2 ? 'II' : 'III'}
+                      </span>
+                    )}
+                  </div>
                   <h2 className="mt-0.5 text-base font-bold tracking-wide text-[#f7f4eb] leading-snug pixel-shadow-text">
-                    {activeDossier.bossName}
+                    {activeIsUnlocked ? activeDossier.bossName : '？？？·深層の守護機神'}
                   </h2>
                   <p className="text-[10px] font-mono-tech tracking-[0.14em] text-slate-400">
                     {activeDossier.englishSub}
@@ -857,128 +991,241 @@ export function ContinentMapUI({
                   accentColor={activeDossier.accentColor}
                   revealed={revealedVisual}
                 />
-                {!revealedVisual && (
+                {!activeIsUnlocked ? (
+                  <p className="mt-1 text-[10px] text-[#7fc4db] tracking-wide">
+                    霧に閉ざされた深層領域 — 解放条件の達成で道が開通
+                  </p>
+                ) : !revealedVisual ? (
                   <p className="mt-1 text-[10px] text-slate-400 tracking-wide">
                     未遭遇 — 1度の挑戦で巨像の姿が記録される
                   </p>
-                )}
+                ) : null}
               </div>
 
-              {/* Worldbuilding Lore */}
-              <p className="mt-2.5 text-xs leading-relaxed text-slate-200">
-                {activeDossier.loreDesc}
-              </p>
+              {!activeIsUnlocked && activeDossier.unlockRule?.type === 'BOSS_CONDITION' ? (
+                (() => {
+                  const prereq = getBossDossierByBossId(activeDossier.unlockRule.prereqBossId);
+                  const prereqRec = prereq?.bossId ? snapshot.records[prereq.bossId] : undefined;
+                  const prereqNode = prereq?.nodeIndex ?? 1;
+                  return (
+                    <div className="mt-2.5 space-y-2.5 flex-1 flex flex-col">
+                      <p className="text-xs leading-relaxed text-slate-300">
+                        濃霧の奥に静かな蒼光の気配が揺らいでいる。まだ道は繋がっていないが、深度Iでの圧倒的な戦果によって封印が解かれるようだ。
+                      </p>
 
-              {/* Progressive Investigation Stats Matrix */}
-              <div className="mt-2.5 grid grid-cols-3 gap-1 pixel-inset p-2 text-center">
-                <div>
-                  <span className="block text-[10px] text-slate-400">挑戦回数</span>
-                  <span className="font-mono-tech text-xs font-bold text-slate-100">
-                    {attempts} 回
-                  </span>
-                </div>
-                <div className="border-x border-[#1e273d]">
-                  <span className="block text-[10px] text-slate-400">最大HP</span>
-                  <span
-                    className={`font-mono-tech text-xs font-bold ${
-                      revealedHp ? 'text-rose-300' : 'text-slate-500'
-                    }`}
-                  >
-                    {revealedHp ? activeDossier.maxHp?.toLocaleString() : '???'}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-[10px] text-slate-400">体幹値</span>
-                  <span
-                    className={`font-mono-tech text-xs font-bold ${
-                      revealedPosture ? 'text-amber-300' : 'text-slate-500'
-                    }`}
-                  >
-                    {revealedPosture ? activeDossier.postureValue : '???'}
-                  </span>
-                </div>
-              </div>
+                      <div className="pixel-inset border border-[#346888] bg-[#07111e]/90 p-2.5 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#66eeff]">
+                          <Lock className="w-3.5 h-3.5 shrink-0" />
+                          <span>解放条件</span>
+                        </div>
+                        <p className="text-xs font-bold text-white leading-snug">
+                          {activeDossier.unlockRule.label}
+                        </p>
+                        <div className="text-[11px] text-slate-300 pt-1 border-t border-[#1e2d44] flex items-center justify-between">
+                          <span>現在の{prereq?.nodeName ?? '深度I'}戦績</span>
+                          <span className="font-mono-tech font-bold text-[#ffe066]">
+                            {prereqRec?.cleared
+                              ? `RANK ${prereqRec.rank} (${prereqRec.time.toFixed(1)}s)`
+                              : '未討伐'}
+                          </span>
+                        </div>
+                      </div>
 
-              {/* Strategy Tip (unlocked at 4 attempts or clear) */}
-              <div className="mt-2.5 pixel-inset p-2.5">
-                {revealedStrategy ? (
-                  <div className="space-y-1">
-                    <div className="text-[10px] font-bold tracking-wider text-[#66ccff]">
-                      ▶ 討伐記録・攻略メモ
+                      <div className="mt-auto pt-2.5 space-y-2">
+                        {snapshot.currentMapNode !== prereqNode ? (
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              setManualPan(false);
+                              setInspectedLockedNode(null);
+                              onWalkToNode(prereqNode);
+                            }}
+                            className="pixel-btn-gold w-full flex items-center justify-center gap-2 py-2.5 px-4 font-bold text-xs tracking-[0.1em] whitespace-nowrap cursor-pointer"
+                          >
+                            <span>▶ {prereq?.nodeName ?? '古代遺跡'}（深度I）へ移動</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              setInspectedLockedNode(null);
+                              onResetMapFollow();
+                            }}
+                            className="pixel-btn w-full flex items-center justify-center gap-2 py-2 px-4 text-xs font-bold text-[#66eeff] border-[#346888] cursor-pointer"
+                          >
+                            <span>深度Iの戦備に戻る</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <p className="text-[11px] leading-relaxed text-slate-300">
-                      {activeDossier.strategyTip}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2 text-[11px] text-slate-400">
-                    <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                    <span>
-                      次の挑戦（第{attempts + 1}戦）で
-                      <strong className="text-slate-200 font-bold"> {nextUnlockLabel} </strong>
-                      が判明
-                    </span>
-                  </div>
-                )}
-              </div>
+                  );
+                })()
+              ) : (
+                <>
+                  {/* Worldbuilding Lore */}
+                  <p className="mt-2.5 text-xs leading-relaxed text-slate-200">
+                    {activeDossier.loreDesc}
+                  </p>
 
-              {/* Launch Controls */}
-              <div className="mt-auto pt-2.5 space-y-2">
-                {/* DEV_ONLY: Removable Phase 2 test box for Dark Ashura balance tuning */}
-                {DEV_ASHURA_P2_ENABLED && activeDossier.bossId === 'ashura' && onLaunchDevAshuraP2 && (
-                  <div className="pixel-inset border border-dashed border-[#ff3388]/65 bg-[#15081d]/90 p-2 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono-tech text-[10px] font-bold tracking-wider text-[#ff77bb]">
-                        [DEV] 第2形態テスト
+                  {/* Progressive Investigation Stats Matrix */}
+                  <div className="mt-2.5 grid grid-cols-3 gap-1 pixel-inset p-2 text-center">
+                    <div>
+                      <span className="block text-[10px] text-slate-400">挑戦回数</span>
+                      <span className="font-mono-tech text-xs font-bold text-slate-100">
+                        {attempts} 回
                       </span>
-                      <span className="text-[10px] text-slate-400">記録保存なし</span>
                     </div>
-                    <label className="flex items-center justify-between text-[11px] text-slate-200 cursor-pointer">
-                      <span>第2形態 変身演出を再生</span>
-                      <input
-                        type="checkbox"
-                        checked={devP2Transition}
-                        onChange={(e) => setDevP2Transition(e.target.checked)}
-                        className="accent-[#ff3388] w-3.5 h-3.5 cursor-pointer"
-                      />
-                    </label>
+                    <div className="border-x border-[#1e273d]">
+                      <span className="block text-[10px] text-slate-400">最大HP</span>
+                      <span
+                        className={`font-mono-tech text-xs font-bold ${
+                          revealedHp ? 'text-rose-300' : 'text-slate-500'
+                        }`}
+                      >
+                        {revealedHp ? activeDossier.maxHp?.toLocaleString() : '???'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] text-slate-400">体幹値</span>
+                      <span
+                        className={`font-mono-tech text-xs font-bold ${
+                          revealedPosture ? 'text-amber-300' : 'text-slate-500'
+                        }`}
+                      >
+                        {revealedPosture ? activeDossier.postureValue : '???'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Strategy Tip (unlocked at 4 attempts or clear) */}
+                  <div className="mt-2.5 pixel-inset p-2.5">
+                    {revealedStrategy ? (
+                      <div className="space-y-1">
+                        <div className="text-[10px] font-bold tracking-wider text-[#66ccff]">
+                          ▶ 討伐記録・攻略メモ
+                        </div>
+                        <p className="text-[11px] leading-relaxed text-slate-300">
+                          {activeDossier.strategyTip}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                        <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                        <span>
+                          次の挑戦（第{attempts + 1}戦）で
+                          <strong className="text-slate-200 font-bold"> {nextUnlockLabel} </strong>
+                          が判明
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Shortcut to child Depth branch / parent Depth 1 node */}
+                  {activeDossier.nodeIndex === 1 && (
                     <button
                       type="button"
                       onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => onLaunchDevAshuraP2(devP2Transition)}
-                      className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 bg-[#7c1d52] hover:bg-[#9d2468] text-white font-bold text-[11px] tracking-[0.08em] border border-[#ff77bb]/80 shadow-[2px_2px_0_#04060b] active:translate-x-[1px] active:translate-y-[1px] whitespace-nowrap cursor-pointer"
+                      onClick={() => {
+                        if (isNodeUnlocked(6)) {
+                          setManualPan(false);
+                          onWalkToNode(6);
+                        } else {
+                          const geo6 = CONTINENT_NODES[6];
+                          setInspectedLockedNode(6);
+                          setManualPan(true);
+                          onCenterMap(geo6.x, geo6.y);
+                        }
+                      }}
+                      className="mt-2 w-full pixel-btn flex items-center justify-between px-2.5 py-1.5 text-[11px] border-[#346888] text-[#9ceeff] hover:border-[#66eeff] hover:text-white cursor-pointer"
                     >
-                      <span>▶ P2直行テスト開始</span>
-                      <span className="font-mono-tech text-[9px] px-1 py-0.5 bg-black/30 text-[#ffd1e8]">
-                        {devP2Transition ? '演出あり' : '即戦闘'}
+                      <span className="flex items-center gap-1.5">
+                        {!isNodeUnlocked(6) && <Lock className="w-3 h-3 text-[#66eeff]" />}
+                        <span>
+                          {isNodeUnlocked(6)
+                            ? '▶ 深度II：古代遺跡·深層へ進む'
+                            : '深度II：古代遺跡·深層の解放条件を確認'}
+                        </span>
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+
+                  {activeDossier.isBranch && activeDossier.parentNodeIndex !== null && (
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        setManualPan(false);
+                        onWalkToNode(activeDossier.parentNodeIndex!);
+                      }}
+                      className="mt-2 w-full pixel-btn flex items-center justify-between px-2.5 py-1.5 text-[11px] text-slate-300 hover:text-white cursor-pointer"
+                    >
+                      <span>◀ 深度I（古代遺跡）へ戻る</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+
+                  {/* Launch Controls */}
+                  <div className="mt-auto pt-2.5 space-y-2">
+                    {/* DEV_ONLY: Removable Phase 2 test box for Dark Ashura balance tuning */}
+                    {DEV_ASHURA_P2_ENABLED && activeDossier.bossId === 'ashura' && onLaunchDevAshuraP2 && (
+                      <div className="pixel-inset border border-dashed border-[#ff3388]/65 bg-[#15081d]/90 p-2 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono-tech text-[10px] font-bold tracking-wider text-[#ff77bb]">
+                            [DEV] 第2形態テスト
+                          </span>
+                          <span className="text-[10px] text-slate-400">記録保存なし</span>
+                        </div>
+                        <label className="flex items-center justify-between text-[11px] text-slate-200 cursor-pointer">
+                          <span>第2形態 変身演出を再生</span>
+                          <input
+                            type="checkbox"
+                            checked={devP2Transition}
+                            onChange={(e) => setDevP2Transition(e.target.checked)}
+                            className="accent-[#ff3388] w-3.5 h-3.5 cursor-pointer"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => onLaunchDevAshuraP2(devP2Transition)}
+                          className="w-full flex items-center justify-center gap-1.5 py-1.5 px-3 bg-[#7c1d52] hover:bg-[#9d2468] text-white font-bold text-[11px] tracking-[0.08em] border border-[#ff77bb]/80 shadow-[2px_2px_0_#04060b] active:translate-x-[1px] active:translate-y-[1px] whitespace-nowrap cursor-pointer"
+                        >
+                          <span>▶ P2直行テスト開始</span>
+                          <span className="font-mono-tech text-[9px] px-1 py-0.5 bg-black/30 text-[#ffd1e8]">
+                            {devP2Transition ? '演出あり' : '即戦闘'}
+                          </span>
+                        </button>
+                      </div>
+                    )}
+
+                    <label className="flex items-center justify-between text-[11px] text-slate-300 cursor-pointer">
+                      <span>登場演出をスキップ</span>
+                      <input
+                        type="checkbox"
+                        checked={skipIntro}
+                        onChange={(e) => onToggleSkipIntro(e.target.checked)}
+                        className="accent-[#e8b84b] w-3.5 h-3.5 cursor-pointer"
+                      />
+                    </label>
+
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={onLaunchBoss}
+                      className="w-full flex items-center justify-center gap-2 py-2.5 px-4 text-[#070a11] font-bold text-xs tracking-[0.12em] border-2 border-white/75 shadow-[inset_-2px_-2px_0_rgba(0,0,0,0.3),inset_2px_2px_0_rgba(255,255,255,0.45),3px_3px_0_#04060b] hover:brightness-110 active:translate-x-[1px] active:translate-y-[1px] whitespace-nowrap cursor-pointer"
+                      style={{ backgroundColor: activeDossier.accentColor }}
+                    >
+                      <span>▶ この巨像に挑む</span>
+                      <span className="font-mono-tech text-[10px] px-1.5 py-0.5 bg-black/20">
+                        ENTER / SPACE
                       </span>
                     </button>
                   </div>
-                )}
-
-                <label className="flex items-center justify-between text-[11px] text-slate-300 cursor-pointer">
-                  <span>登場演出をスキップ</span>
-                  <input
-                    type="checkbox"
-                    checked={skipIntro}
-                    onChange={(e) => onToggleSkipIntro(e.target.checked)}
-                    className="accent-[#e8b84b] w-3.5 h-3.5 cursor-pointer"
-                  />
-                </label>
-
-                <button
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={onLaunchBoss}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 text-[#070a11] font-bold text-xs tracking-[0.12em] border-2 border-white/75 shadow-[inset_-2px_-2px_0_rgba(0,0,0,0.3),inset_2px_2px_0_rgba(255,255,255,0.45),3px_3px_0_#04060b] hover:brightness-110 active:translate-x-[1px] active:translate-y-[1px] whitespace-nowrap cursor-pointer"
-                  style={{ backgroundColor: activeDossier.accentColor }}
-                >
-                  <span>▶ この巨像に挑む</span>
-                  <span className="font-mono-tech text-[10px] px-1.5 py-0.5 bg-black/20">
-                    ENTER / SPACE
-                  </span>
-                </button>
-              </div>
+                </>
+              )}
             </div>
           )}
         </aside>

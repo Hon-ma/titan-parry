@@ -1,7 +1,8 @@
-import { MapNodeKind } from './types';
+import { BossRecord, DepthLevel, DepthUnlockRule, MapNodeKind } from './types';
 
 export interface MapNodeDossier {
   nodeIndex: number;
+  parentNodeIndex: number | null;
   kind: MapNodeKind;
   bossIndex: number | null;
   bossId: string | null;
@@ -15,11 +16,15 @@ export interface MapNodeDossier {
   loreDesc: string;
   postureValue?: string;
   strategyTip?: string;
+  depth?: DepthLevel;
+  isBranch?: boolean;
+  unlockRule?: DepthUnlockRule;
 }
 
 export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
   {
     nodeIndex: 0,
+    parentNodeIndex: null,
     kind: 'FACILITY',
     bossIndex: null,
     bossId: null,
@@ -30,9 +35,11 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     p2Color: '#ffe088',
     loreDesc:
       '外縁の荒海を臨む断崖に築かれた、討伐団最古の前線営舎。かつて大陸を蹂躙した五柱の巨像を観測するため、夜を徹して篝火が焚かれ続けている。',
+    unlockRule: { type: 'MAIN_PROGRESSION' },
   },
   {
     nodeIndex: 1,
+    parentNodeIndex: 0,
     kind: 'BOSS',
     bossIndex: 0,
     bossId: 'volcanos',
@@ -48,9 +55,12 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     postureValue: '170 / 210',
     strategyTip:
       '重い振り下ろし（黄）は [C] のジャストパリィで大きく体幹を削れる。赤い衝撃波や連続叩きつけは [Shift] 回避か [X] ワイヤーで背後へ抜け、隙に溜め斬りを狙おう。',
+    depth: 1,
+    unlockRule: { type: 'MAIN_PROGRESSION' },
   },
   {
     nodeIndex: 2,
+    parentNodeIndex: 1,
     kind: 'BOSS',
     bossIndex: 1,
     bossId: 'slime',
@@ -66,9 +76,12 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     postureValue: '125 / 155',
     strategyTip:
       '通常の斬撃は外殻に吸われやすい。溜め斬り（Space長押し）、[C] ジャスガ、分裂個体の弾き返しで体幹を砕き、露出した緑核へ追撃を叩き込もう。',
+    depth: 1,
+    unlockRule: { type: 'MAIN_PROGRESSION' },
   },
   {
     nodeIndex: 3,
+    parentNodeIndex: 2,
     kind: 'BOSS',
     bossIndex: 2,
     bossId: 'sandworm',
@@ -84,9 +97,12 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     postureValue: '240 / 220',
     strategyTip:
       '地中潜行からの突進と大顎咬みつきは予兆を見極めてジャストパリィが有効。第2形態の熱暴走中は砂柱と多段強襲が激化するため、空中ワイヤー [X] で高所へ逃がすのも重要。',
+    depth: 1,
+    unlockRule: { type: 'MAIN_PROGRESSION' },
   },
   {
     nodeIndex: 4,
+    parentNodeIndex: 3,
     kind: 'BOSS',
     bossIndex: 3,
     bossId: 'nature',
@@ -102,9 +118,12 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     postureValue: '210',
     strategyTip:
       '黄色い魔導弾や大メテオは [C] パリィで跳ね返して大ダメージと墜落を奪える。HP45%以下で本体と蒼核が分離した後は2体連携（棘蔓捕縛＋狙撃）に注意し、[Space] 連打で素早く脱出しよう。',
+    depth: 1,
+    unlockRule: { type: 'MAIN_PROGRESSION' },
   },
   {
     nodeIndex: 5,
+    parentNodeIndex: 4,
     kind: 'BOSS',
     bossIndex: 4,
     bossId: 'ashura',
@@ -120,9 +139,66 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     postureValue: '240 / 300',
     strategyTip:
       'P1は懐張り付きに「六臂払い（赤）」が飛ぶため注意。P2の刺さった大太刀（赤爆発）と太雷「紫電天雷（赤）」は即回避、飛来する捕縛腕（黄）は[C]で弾き返せ（捕まると[Space]6回／双腕15回で脱出）。全攻撃の5%で「崩し」→神速居合の切り返しが来るため直後のジャスガに備えよう。',
+    unlockRule: { type: 'MAIN_PROGRESSION' },
+  },
+  {
+    nodeIndex: 6,
+    parentNodeIndex: 1,
+    kind: 'BOSS',
+    bossIndex: 5,
+    bossId: 'seraphion',
+    bossName: '聖域の双刃機神 セラフィオン',
+    maxHp: 7400,
+    nodeName: '古代遺跡·深層',
+    regionLabel: '双刃の聖堂祭壇',
+    englishSub: 'ANCIENT TWIN-BLADE SERAPH',
+    accentColor: '#66eeff',
+    p2Color: '#ffe078',
+    loreDesc:
+      '古代遺跡の地下聖堂、ヴォルカノスの奥に封じられていた双晶大剣の守護機神。分離する往復回転刃や蒼晶鏡盾の見切り反撃に加え、周囲を舞う結晶ファンネルとの連動射撃で侵入者を切り伏せる孤高の決闘機神。',
+    postureValue: '195 / 240',
+    strategyTip:
+      '双晶交差連斬・穿孔突き・飛燕斬はいずれも [C] ジャストパリィで気持ちよく体幹を削れる。往復ブーメラン刃は弾くと体幹が溜まり、素手状態の本体もチャンス。正面の蒼晶鏡盾には軽攻撃で弾き反撃が飛ぶため、溜め斬りや背後攻撃で砕こう！ ファンネルの黄弾もパリィ逆反射が可能だ。',
+    depth: 2,
+    isBranch: true,
+    unlockRule: {
+      type: 'BOSS_CONDITION',
+      prereqBossId: 'volcanos',
+      conditionType: 'RANK_S',
+      label: '古代遺跡（深度I）ヴォルカノスを RANK S で撃破',
+    },
   },
 ];
 
+export function getNodeDossier(nodeIndex: number): MapNodeDossier {
+  return MAP_NODE_DOSSIERS.find((d) => d.nodeIndex === nodeIndex) ?? MAP_NODE_DOSSIERS[0];
+}
+
 export function getBossDossierByBossIndex(bossIndex: number): MapNodeDossier {
-  return MAP_NODE_DOSSIERS[bossIndex + 1] ?? MAP_NODE_DOSSIERS[1];
+  return MAP_NODE_DOSSIERS.find((d) => d.bossIndex === bossIndex) ?? MAP_NODE_DOSSIERS[1];
+}
+
+export function getBossDossierByBossId(bossId: string): MapNodeDossier | undefined {
+  return MAP_NODE_DOSSIERS.find((d) => d.bossId === bossId);
+}
+
+export function evaluateDepthUnlock(
+  rule: DepthUnlockRule | undefined,
+  records: Record<string, BossRecord>
+): boolean {
+  if (!rule || rule.type === 'MAIN_PROGRESSION') return true;
+  const rec = records[rule.prereqBossId];
+  if (!rec || !rec.cleared) return false;
+  switch (rule.conditionType) {
+    case 'RANK_S':
+      return rec.rank === 'S';
+    case 'MIN_FLASKS':
+      return (rec.bestFlasksLeft ?? 0) >= (rule.threshold ?? 1);
+    case 'MIN_PARRIES':
+      return (rec.bestParries ?? 0) >= (rule.threshold ?? 1);
+    case 'NO_DAMAGE':
+      return Boolean(rec.noDamageCleared);
+    default:
+      return false;
+  }
 }

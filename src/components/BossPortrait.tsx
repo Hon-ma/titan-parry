@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { AshuraBoss } from '../game/bosses/ashura';
 import { NatureBoss } from '../game/bosses/nature';
 import { SandwormBoss } from '../game/bosses/sandworm';
+import { SeraphionBoss } from '../game/bosses/seraphion';
 import { SlimeBoss } from '../game/bosses/slime';
 import { VolcanosBoss } from '../game/bosses/volcanos';
 import { Const } from '../game/constants';
@@ -63,6 +64,13 @@ const BOSS_SPECS: Record<string, BossFrameSpec> = {
     srcGroundY: Const.GROUND_Y,
     scale: 0.42,
     theme: 'ashura_peak',
+  },
+  seraphion: {
+    boss: SeraphionBoss,
+    srcCenterX: 680,
+    srcGroundY: Const.GROUND_Y,
+    scale: 0.44,
+    theme: 'ruins',
   },
 };
 
@@ -360,6 +368,10 @@ export function BossPortrait({ kind, bossId, alt, accentColor, revealed }: BossP
         a.haloAngle += 0.06;
         (a as { updatePoseAnimation?: (dt: number) => void }).updatePoseAnimation?.(1);
         (a as { updateScarf?: (dt: number) => void }).updateScarf?.(1);
+      } else if (bossId === 'seraphion') {
+        const sr = spec.boss as typeof SeraphionBoss;
+        sr.hoverPhase += 0.16;
+        sr.updateParts();
       }
       tick++;
     };

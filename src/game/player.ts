@@ -29,6 +29,8 @@ export const Player: PlayerInterface & {
   gauge: number;
   maxGauge: number;
   grounded: boolean;
+  standingPlatformId: string | null;
+  dropThroughTimer: number;
   jumpsLeft: number;
   wireLeft: number;
   airSlashCount: number;
@@ -76,6 +78,7 @@ export const Player: PlayerInterface & {
   setCallbacks(cbs: { isBattleActive: () => boolean; onDied: () => void }): void;
   setTrainingCallback(cb: ((ev: PlayerTrainingEvent) => void) | null): void;
   reset(): void;
+  applyExternalForce(dx: number, dy: number): void;
   startEngulfed(
     boss: BossEntity,
     mode?: 'ACID' | 'VINE_DRAIN' | 'ASHURA_BIND',
@@ -108,6 +111,8 @@ export const Player: PlayerInterface & {
   gauge: 25,
   maxGauge: 100,
   grounded: true,
+  standingPlatformId: null,
+  dropThroughTimer: 0,
   jumpsLeft: 2,
   wireLeft: 1,
   airSlashCount: 0,
@@ -178,6 +183,8 @@ export const Player: PlayerInterface & {
     this.healedThisUse = false;
     this.gauge = 25;
     this.grounded = true;
+    this.standingPlatformId = null;
+    this.dropThroughTimer = 0;
     this.jumpsLeft = 2;
     this.wireLeft = 1;
     this.airSlashCount = 0;
@@ -218,6 +225,22 @@ export const Player: PlayerInterface & {
     this.engulfStruggle = 0;
     this.engulfStruggleMax = 5;
     this.engulfMode = 'ACID';
+  },
+
+  applyExternalForce(dx, dy) {
+    if (
+      this.state === 'DASH' ||
+      this.state === 'WIRE' ||
+      this.state === 'ENGULFED' ||
+      this.state === 'GUARD_BREAK' ||
+      this.state === 'HURT'
+    ) {
+      return;
+    }
+    this.x = Math.max(18, Math.min(Const.WORLD_W - 18, this.x + dx));
+    if (dy !== 0) {
+      this.y = Math.min(Const.GROUND_Y, this.y + dy);
+    }
   },
 
   startEngulfed(boss, mode = 'ACID', struggleMax = 6) {
@@ -328,7 +351,7 @@ export const Player: PlayerInterface & {
       const dot = (dx / dist) * aimDx + (dy / dist) * aimDy;
       if (dot < (hasDirInput ? -0.15 : -0.35)) continue;
       const distScore = 1 - Math.abs(dist - 150) / 360;
-      const bossBonus = c.type && c.type.startsWith('BOSS') ? 0.25 : 0;
+      const bossBonus = c.type && c.type.startsWith('BOSS') ? 0.25 : c.type === 'PLATFORM_ANCHOR' ? 0.22 : 0;
       const score = dot * 2.2 + distScore + bossBonus;
       if (score > bestScore) {
         bestScore = score;
@@ -669,6 +692,7 @@ export const Player: PlayerInterface & {
     }
 
     if (this.invulnTimer > 0) this.invulnTimer -= dt;
+    if (this.dropThroughTimer > 0) this.dropThroughTimer -= dt;
     if (this.parryWindow > 0) this.parryWindow -= dt;
     if (this.parryCooldown > 0) this.parryCooldown -= dt;
     if (this.parryPenaltyTimer > 0) {
@@ -862,11 +886,25 @@ export const Player: PlayerInterface & {
       }
     }
 
-    if (Input.wasBuffered('jump') && (canAct || canExitParry || this.state === 'WIRE') && this.jumpsLeft > 0) {
+    if (
+      Input.wasBuffered('jump') &&
+      this.grounded &&
+      this.standingPlatformId &&
+      Input.isDown('down') &&
+      (canAct || canExitParry)
+    ) {
+      Input.consumeBuffer('jump');
+      this.dropThroughTimer = 15;
+      this.standingPlatformId = null;
+      this.grounded = false;
+      this.vy = 1.6;
+      this.state = 'JUMP';
+    } else if (Input.wasBuffered('jump') && (canAct || canExitParry || this.state === 'WIRE') && this.jumpsLeft > 0) {
       const wasAirborne = !this.grounded;
       Input.consumeBuffer('jump');
       this.vy = -5.4;
       this.grounded = false;
+      this.standingPlatformId = null;
       this.jumpsLeft--;
       this.state = 'JUMP';
       Effects.spawnParticles(this.x, this.y, '#aaddff', 6, 1.8, 1.5);
@@ -1123,8 +1161,34 @@ export const Player: PlayerInterface & {
       if (this.stateTimer > 20) this.state = this.grounded ? 'IDLE' : 'JUMP';
     }
 
+    const prevPlatY = this.y;
     this.x += this.vx * dt;
     this.y += this.vy * dt;
+    this.x = Math.max(18, Math.min(WW - 18, this.x));
+
+    const platforms = boss?.getPlatforms?.() ?? [];
+    const allowPlatformLand =
+      this.vy >= 0 &&
+      this.dropThroughTimer <= 0 &&
+      !(this.state === 'ATTACK' && this.attackType === 'PLUNGE');
+
+    let landedPlatId: string | null = null;
+    if (allowPlatformLand && this.y < GY) {
+      for (const plat of platforms) {
+        const halfW = plat.w * 0.5;
+        if (this.x >= plat.x - halfW && this.x <= plat.x + halfW && prevPlatY <= plat.y + 5 && this.y >= plat.y) {
+          this.y = plat.y;
+          this.vy = 0;
+          this.grounded = true;
+          this.jumpsLeft = 2;
+          this.wireLeft = 1;
+          this.airSlashCount = 0;
+          landedPlatId = plat.id;
+          break;
+        }
+      }
+    }
+
     if (this.y >= GY) {
       this.y = GY;
       this.vy = 0;
@@ -1132,10 +1196,13 @@ export const Player: PlayerInterface & {
       this.jumpsLeft = 2;
       this.wireLeft = 1;
       this.airSlashCount = 0;
+      this.standingPlatformId = null;
+    } else if (landedPlatId) {
+      this.standingPlatformId = landedPlatId;
     } else {
       this.grounded = false;
+      this.standingPlatformId = null;
     }
-    this.x = Math.max(18, Math.min(WW - 18, this.x));
 
     for (let i = this.afterimages.length - 1; i >= 0; i--) {
       this.afterimages[i].alpha -= 0.08 * dt;
