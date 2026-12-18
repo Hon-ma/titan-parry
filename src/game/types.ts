@@ -65,6 +65,7 @@ export interface BossRecord {
   time: number;
   rank: 'S' | 'A' | 'B';
   attempts?: number;
+  encountered?: boolean;
   bestFlasksLeft?: number;
   bestParries?: number;
   noDamageCleared?: boolean;

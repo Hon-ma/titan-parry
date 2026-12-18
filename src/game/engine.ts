@@ -9,7 +9,6 @@ import { TrainingAutomaton } from './bosses/trainingAutomaton';
 import { VolcanosBoss } from './bosses/volcanos';
 import {
   evaluateDepthUnlock,
-  formatDepthRoman,
   getBossDossierByBossId,
   getBossDossierByBossIndex,
   getMainRouteAncestorNodeIndex,
@@ -51,6 +50,7 @@ import {
 } from './types';
 
 const RECORDS_STORAGE_KEY = 'titan_parry_records';
+const ENTERED_BRANCHES_STORAGE_KEY = 'titan_parry_entered_branches';
 
 export class GameEngine {
   private dispCanvas: HTMLCanvasElement;
@@ -97,6 +97,7 @@ export class GameEngine {
   private mapManualPan = false;
   unlockAnim: RouteUnlockAnim | null = null;
   private pendingUnlockQueue: Array<{ routeIndex: number; fromNode: number; targetNode: number }> = [];
+  private pendingWalkAfterUnlock: number | null = null;
   private newlyUnlockedBranchNotice: string | null = null;
   private damageTakenThisRun = false;
   private prevPlayerHp = 100;
@@ -104,6 +105,7 @@ export class GameEngine {
   private onMapCamChange: ((camX: number, camY: number) => void) | null = null;
   private lastMuted = false;
   private devUnlockedBosses = new Set<string>();
+  private enteredBranchNodes = new Set<number>();
   // DEV_ONLY: Active developer Phase 2 test session config (null in normal gameplay)
   private devBattleConfig: { bossId: 'ashura'; withTransition: boolean } | null = null;
   training: TrainingManager = new TrainingManager(() => this.emitUiSnapshot());
@@ -166,7 +168,11 @@ export class GameEngine {
   getUnlockedBranchNodes(): number[] {
     const unlocked: number[] = [];
     for (const d of MAP_NODE_DOSSIERS) {
-      if (d.isBranch && evaluateDepthUnlock(d.unlockRule, this.records)) {
+      if (
+        d.isBranch &&
+        this.enteredBranchNodes.has(d.nodeIndex) &&
+        evaluateDepthUnlock(d.unlockRule, this.records)
+      ) {
         unlocked.push(d.nodeIndex);
       }
     }
@@ -250,11 +256,38 @@ export class GameEngine {
         const parsed = JSON.parse(saved) as Record<string, BossRecord>;
         for (const key of Object.keys(parsed)) {
           const r = parsed[key];
-          if (r && r.cleared && (r.attempts === undefined || r.attempts < 4)) {
-            r.attempts = 4;
+          if (r && r.cleared) {
+            r.encountered = true;
+            if (r.attempts === undefined || r.attempts < 4) {
+              r.attempts = 4;
+            }
           }
         }
         this.records = parsed;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    try {
+      const savedBranches = localStorage.getItem(ENTERED_BRANCHES_STORAGE_KEY);
+      if (savedBranches) {
+        const parsedBranches = JSON.parse(savedBranches) as unknown;
+        if (Array.isArray(parsedBranches)) {
+          for (const n of parsedBranches) {
+            if (typeof n === 'number') this.enteredBranchNodes.add(n);
+          }
+        }
+      }
+      // Preserve access for existing saves that have already fought or cleared a branch boss
+      for (const d of MAP_NODE_DOSSIERS) {
+        if (
+          d.isBranch &&
+          d.bossId &&
+          (this.records[d.bossId]?.cleared || (this.records[d.bossId]?.attempts ?? 0) > 0)
+        ) {
+          this.enteredBranchNodes.add(d.nodeIndex);
+        }
       }
     } catch {
       // Ignore storage errors
@@ -297,6 +330,38 @@ export class GameEngine {
     } catch {
       // Ignore storage errors
     }
+  }
+
+  private persistEnteredBranches() {
+    try {
+      localStorage.setItem(
+        ENTERED_BRANCHES_STORAGE_KEY,
+        JSON.stringify(Array.from(this.enteredBranchNodes))
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  private markEncountered(bossId: string) {
+    const prev = this.records[bossId];
+    if (prev?.encountered) return;
+    if (prev) {
+      this.records[bossId] = {
+        ...prev,
+        encountered: true,
+      };
+    } else {
+      this.records[bossId] = {
+        cleared: false,
+        time: 0,
+        rank: 'B',
+        attempts: 1,
+        encountered: true,
+      };
+    }
+    this.persistRecords();
+    this.emitUiSnapshot();
   }
 
   private recordAttempt(bossId: string) {
@@ -424,6 +489,7 @@ export class GameEngine {
     this.mapWalker.isMoving = false;
     this.mapWalker.queue = [];
     this.unlockAnim = null;
+    this.pendingWalkAfterUnlock = null;
     this.boss = this.bossList[0];
     this.boss.reset();
     Player.reset();
@@ -433,6 +499,38 @@ export class GameEngine {
     Player.state = 'IDLE';
     this.state = 'TITLE';
     Input.clearAll();
+    this.emitUiSnapshot();
+  }
+
+  enterDepthBranch(nodeIndex: number) {
+    if (this.state !== 'SELECT' || this.mapWalker.isMoving || this.unlockAnim !== null || this.uiModalOpen) {
+      return;
+    }
+    const dossier = getNodeDossier(nodeIndex);
+    if (!dossier.isBranch || !evaluateDepthUnlock(dossier.unlockRule, this.records)) {
+      Sound.init();
+      Sound.playTone(130, 90, 0.09, 'triangle', 0.08);
+      return;
+    }
+    if (this.enteredBranchNodes.has(nodeIndex)) {
+      this.walkToNode(nodeIndex);
+      return;
+    }
+
+    this.enteredBranchNodes.add(nodeIndex);
+    this.persistEnteredBranches();
+    this.mapManualPan = false;
+    this.hoveredMapNode = null;
+    this.pendingWalkAfterUnlock = nodeIndex;
+    this.unlockAnim = {
+      routeIndex: -1,
+      fromNode: dossier.parentNodeIndex ?? 1,
+      targetNode: nodeIndex,
+      progress: 0,
+      completedBurstTimer: 0,
+    };
+    Sound.init();
+    Sound.magicCast();
     this.emitUiSnapshot();
   }
 
@@ -782,7 +880,6 @@ export class GameEngine {
     const id = this.boss.id;
     const prev = this.records[id];
     const wasCleared = Boolean(prev?.cleared);
-    const prevBranches = new Set(this.getUnlockedBranchNodes());
     const isBetter = !prev || !prev.cleared || this.battleTime < prev.time;
     const prevRankOrder = prev?.rank === 'S' ? 3 : prev?.rank === 'A' ? 2 : 1;
     const newRankOrder = rank === 'S' ? 3 : rank === 'A' ? 2 : 1;
@@ -796,6 +893,7 @@ export class GameEngine {
       time: isBetter ? this.battleTime : prev.time,
       rank: bestRank,
       attempts: Math.max(prev?.attempts ?? 1, 1),
+      encountered: true,
       bestFlasksLeft: Math.max(prev?.bestFlasksLeft ?? 0, flasksLeft),
       bestParries: Math.max(prev?.bestParries ?? 0, parryCount),
       noDamageCleared: Boolean(prev?.noDamageCleared || noDamageNow),
@@ -808,17 +906,6 @@ export class GameEngine {
         fromNode: currentDossier.nodeIndex,
         targetNode: currentDossier.nodeIndex + 1,
       });
-    }
-
-    for (const d of MAP_NODE_DOSSIERS) {
-      if (d.isBranch && !prevBranches.has(d.nodeIndex) && evaluateDepthUnlock(d.unlockRule, this.records)) {
-        this.pendingUnlockQueue.push({
-          routeIndex: -1,
-          fromNode: d.parentNodeIndex ?? 1,
-          targetNode: d.nodeIndex,
-        });
-        this.newlyUnlockedBranchNotice = `${d.nodeName}（深度${formatDepthRoman(d.depth)}）`;
-      }
     }
 
     this.persistRecords();
@@ -925,6 +1012,11 @@ export class GameEngine {
               Sound.magicCast();
             } else {
               this.unlockAnim = null;
+              if (this.pendingWalkAfterUnlock !== null) {
+                const walkTarget = this.pendingWalkAfterUnlock;
+                this.pendingWalkAfterUnlock = null;
+                this.walkToNode(walkTarget);
+              }
             }
             this.emitUiSnapshot();
           }
@@ -1205,6 +1297,9 @@ export class GameEngine {
           return;
         }
         this.endOverlayTimer = 0;
+        if (!this.devBattleConfig) {
+          this.markEncountered(this.boss.id);
+        }
         this.state = 'GAMEOVER';
         S.playTone(130, 52, 0.75, 'triangle', 0.22);
         this.emitUiSnapshot();

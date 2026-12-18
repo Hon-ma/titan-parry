@@ -1271,19 +1271,7 @@ function drawPixelLandmark(
 
   if (!unlocked) {
     if (dossier.isBranch) {
-      // Mist-sealed Depth branch: faintly visible twin crystal monolith silhouette under veil
-      ctx.save();
-      ctx.globalAlpha = 0.42;
-      ctx.fillStyle = '#0c1322';
-      ctx.fillRect(x - 12, y - 16, 24, 18);
-      ctx.fillStyle = '#25425e';
-      ctx.fillRect(x - 11, y - 18, 5, 19);
-      ctx.fillRect(x + 6, y - 18, 5, 19);
-      ctx.fillStyle = '#387b9e';
-      ctx.fillRect(x - 4, y - 13, 8, 12);
-      ctx.restore();
-      ctx.fillStyle = pulse > 0 ? accent : '#335577';
-      ctx.fillRect(x - 2, y - 8, 4, 4);
+      // Unentered Depth branch: completely concealed beneath dense storm fog
       return;
     }
     // Shrouded sealed stone obelisk under dark mist
@@ -1779,20 +1767,7 @@ export function drawContinentMap(
     const edgeColor = edge.accentColor || getNodeDossier(edge.toNode).accentColor || '#66eeff';
 
     if (!isUnlocked && !isAnimatingThis) {
-      // Mist-veiled faint dotted trail leading into the sealed Depth sanctum
-      const steps = 22;
-      for (let s = 2; s < steps - 1; s += 2) {
-        const pt = samplePolyline(edge.points, s / steps);
-        ctx.fillStyle = 'rgba(20, 34, 56, 0.58)';
-        ctx.fillRect(Math.round(pt.x) - 1, Math.round(pt.y) - 1, 2, 2);
-        if (s % 4 === 0) {
-          ctx.save();
-          ctx.globalAlpha = 0.35;
-          ctx.fillStyle = edgeColor;
-          ctx.fillRect(Math.round(pt.x), Math.round(pt.y), 1, 1);
-          ctx.restore();
-        }
-      }
+      // Completely concealed until the player steps into the depths
       continue;
     }
 
@@ -1818,7 +1793,7 @@ export function drawContinentMap(
     }
   }
 
-  // 7. Swirling multi-layered storm fog-of-war over locked regions (translucent mist on branch nodes)
+  // 7. Swirling multi-layered storm fog-of-war over locked regions (dense shroud on unentered branch nodes)
   for (let n = 0; n < CONTINENT_NODES.length; n++) {
     const node = CONTINENT_NODES[n];
     const isUnlockingTarget = Boolean(
@@ -1828,27 +1803,33 @@ export function drawContinentMap(
     if (locked || isUnlockingTarget) {
       const fogAlpha = isUnlockingTarget ? Math.max(0, 1 - unlockAnim!.progress) : 1;
       const isBranchMist = Boolean(node.isBranch);
-      const puffCount = isBranchMist ? 9 : 14;
+      const puffCount = isBranchMist ? 14 : 14;
       ctx.save();
       for (let c = 0; c < puffCount; c++) {
-        const ox = Math.sin(now * 0.0006 + c * 1.45 + n) * (isBranchMist ? 13 : 22) + ((c % 5) - 2) * (isBranchMist ? 8 : 15);
-        const oy = Math.cos(now * 0.0005 + c * 1.9) * (isBranchMist ? 7 : 10) + (Math.floor(c / 5) - 1) * (isBranchMist ? 8 : 13);
-        const fx = Math.round(node.x + ox - (isBranchMist ? 11 : 16));
-        const fy = Math.round(node.y + oy - 6);
-        const cw = (isBranchMist ? 18 : 26) + (c % 3) * (isBranchMist ? 4 : 6);
-        ctx.globalAlpha = fogAlpha * (isBranchMist ? (c % 2 === 0 ? 0.36 : 0.26) : c % 2 === 0 ? 0.64 : 0.48);
+        const ox =
+          Math.sin(now * 0.0006 + c * 1.45 + n) * (isBranchMist ? 14 : 22) +
+          ((c % 5) - 2) * (isBranchMist ? 11 : 15);
+        const oy =
+          Math.cos(now * 0.0005 + c * 1.9) * (isBranchMist ? 8 : 10) +
+          (Math.floor(c / 5) - 1) * (isBranchMist ? 10 : 13);
+        const fx = Math.round(node.x + ox - (isBranchMist ? 15 : 16));
+        const fy = Math.round(node.y + oy - 7);
+        const cw = (isBranchMist ? 24 : 26) + (c % 3) * (isBranchMist ? 5 : 6);
+        ctx.globalAlpha = fogAlpha * (isBranchMist ? (c % 2 === 0 ? 0.9 : 0.74) : c % 2 === 0 ? 0.64 : 0.48);
         ctx.fillStyle = isBranchMist
-          ? c % 2 === 0
-            ? '#132238'
-            : '#223e5c'
+          ? c % 3 === 0
+            ? '#0a0f1c'
+            : c % 3 === 1
+              ? '#111b2e'
+              : '#18253d'
           : c % 3 === 0
             ? '#0b0e1a'
             : c % 3 === 1
               ? '#141a2e'
               : '#1b1d36';
-        ctx.fillRect(fx, fy, cw, isBranchMist ? 9 : 12);
+        ctx.fillRect(fx, fy, cw, isBranchMist ? 12 : 12);
         ctx.fillRect(fx + 4, fy - 3, Math.max(4, cw - 8), 3);
-        ctx.fillRect(fx + 4, fy + (isBranchMist ? 9 : 12), Math.max(4, cw - 8), 3);
+        ctx.fillRect(fx + 4, fy + 12, Math.max(4, cw - 8), 3);
       }
       ctx.restore();
     }

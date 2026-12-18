@@ -80,6 +80,11 @@ export default function App() {
     canvasRef.current?.focus();
   }, []);
 
+  const handleEnterDepthBranch = useCallback((nodeIndex: number) => {
+    engineRef.current?.enterDepthBranch(nodeIndex);
+    canvasRef.current?.focus();
+  }, []);
+
   const handleLaunchBoss = useCallback(() => {
     engineRef.current?.launchSelectedBoss(skipIntro);
     canvasRef.current?.focus();
@@ -201,7 +206,9 @@ export default function App() {
             clearedCount={clearedCount}
             totalBosses={totalBosses}
             depthClearedCount={depthClearedCount}
-            depthTotalBosses={depthTotalBosses}
+            depthTotalBosses={
+              snapshot.unlockedBranchNodes.length > 0 || depthClearedCount > 0 ? depthTotalBosses : 0
+            }
             muted={snapshot.muted}
             onEnterMap={handleEnterMap}
             onOpenGuide={openControls}
@@ -214,6 +221,7 @@ export default function App() {
             snapshot={snapshot}
             skipIntro={skipIntro}
             onWalkToNode={handleWalkToNode}
+            onEnterDepthBranch={handleEnterDepthBranch}
             onLaunchBoss={handleLaunchBoss}
             onUnlockDevBoss={handleUnlockDevBoss}
             onStartTraining={handleStartTraining}
