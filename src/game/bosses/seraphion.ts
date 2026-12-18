@@ -619,6 +619,7 @@ export const SeraphionBoss: BossEntity & {
   partBreaker: PartBreaker | null;
   breathPhase: number;
   hoverPhase: number;
+  walkCycle: number;
   torsoTilt: number;
   armAngleR: number;
   armAngleL: number;
@@ -654,6 +655,7 @@ export const SeraphionBoss: BossEntity & {
   stateTimer: 0,
   breathPhase: 0,
   hoverPhase: 0,
+  walkCycle: 0,
   comboHitsLeft: 0,
   x: 680,
   y: 238,
@@ -711,6 +713,7 @@ export const SeraphionBoss: BossEntity & {
     });
     this.breathPhase = 0;
     this.hoverPhase = 0;
+    this.walkCycle = 0;
     this.torsoTilt = 0.05;
     this.armAngleR = 0.24;
     this.armAngleL = -0.34;
@@ -719,10 +722,18 @@ export const SeraphionBoss: BossEntity & {
     this.hitFlash = 0;
     this.flinchTimer = 0;
     this.ringAngle = 0;
-    this.funnels = Array.from({ length: 5 }, (_, i) => ({
-      x: 680 + (i - 2) * 38,
-      y: GY() - 202,
-      ang: i * 0.65,
+    const initFormOffsets = [
+      [-66, -46],
+      [66, -46],
+      [-98, -24],
+      [98, -24],
+      [-124, 4],
+      [124, 4],
+    ];
+    this.funnels = initFormOffsets.map(([ox, oy], i) => ({
+      x: 680 + ox,
+      y: GY() - 146 + oy,
+      ang: i * 0.72,
       flash: 0,
     }));
     this.updateParts();
@@ -826,10 +837,16 @@ export const SeraphionBoss: BossEntity & {
     const floatBob = Math.sin(this.hoverPhase) * 2.4;
     const baseCenterY = gy - 146 - this.hoverY + floatBob;
 
-    if (this.state === 'IDLE') {
+    if (this.state === 'IDLE' || this.state === 'MOVE') {
       const sway = Math.sin(this.breathPhase * 0.85) * 0.022;
-      this.armAngleR = 0.24 + sway;
-      this.armAngleL = -0.34 - sway;
+      if (this.state === 'MOVE') {
+        const strideSway = Math.sin(this.walkCycle) * 0.036;
+        this.armAngleR = 0.14 + sway + strideSway;
+        this.armAngleL = -0.44 - sway - strideSway;
+      } else {
+        this.armAngleR = 0.24 + sway;
+        this.armAngleL = -0.34 - sway;
+      }
     }
 
     const dir = this.facing;
@@ -873,7 +890,7 @@ export const SeraphionBoss: BossEntity & {
     const bladeLen = 142;
 
     // While body hovers above ground, rest & drag heavy greatsword tips solidly onto the ground line
-    if (this.hoverY < 32 && this.state === 'IDLE') {
+    if (this.hoverY < 32 && (this.state === 'IDLE' || this.state === 'MOVE')) {
       const targetRotR = Math.acos(clamp((gy - this.handRPos.y) / bladeLen, 0.2, 0.99));
       const targetRotL = -Math.acos(clamp((gy - this.handLPos.y) / bladeLen, 0.2, 0.99));
       this.bladeRotR = lerp(this.bladeRotR, targetRotR, 0.25);
@@ -889,16 +906,24 @@ export const SeraphionBoss: BossEntity & {
       y: this.handLPos.y + Math.cos(this.bladeRotL) * bladeLen,
     };
 
-    const funnelCount = this.phase === 2 ? 5 : 3;
+    const funnelSlots: Array<[number, number]> = [
+      [-66, -46],
+      [66, -46],
+      [-98, -24],
+      [98, -24],
+      [-124, 4],
+      [124, 4],
+    ];
+    const funnelCount = this.phase === 2 ? 6 : 4;
     for (let i = 0; i < funnelCount; i++) {
       const f = this.funnels[i];
       if (!f) continue;
       f.ang += 0.032;
-      const spreadIdx = i - (funnelCount - 1) / 2;
-      const tx = this.x + spreadIdx * 46 + Math.cos(f.ang + i) * 6;
-      const ty = baseCenterY - 78 - Math.abs(spreadIdx) * 12 + Math.sin(f.ang * 1.3 + i) * 5;
-      f.x = lerp(f.x, tx, 0.14);
-      f.y = lerp(f.y, ty, 0.14);
+      const [ox, oy] = funnelSlots[i];
+      const tx = this.x + ox + Math.cos(f.ang + i * 0.9) * 3.5;
+      const ty = Math.max(22, baseCenterY + oy + Math.sin(f.ang * 1.25 + i * 0.7) * 4.5);
+      f.x = lerp(f.x, tx, 0.16);
+      f.y = lerp(f.y, ty, 0.16);
       if (f.flash > 0) f.flash = Math.max(0, f.flash - 1);
     }
   },
@@ -1132,13 +1157,49 @@ export const SeraphionBoss: BossEntity & {
       return;
     }
 
-    // Permanent IDLE state (attacks cleared pending full combat rework)
-    this.state = 'IDLE';
-    this.hoverY = lerp(this.hoverY, 0, 0.1 * dt);
-    this.torsoTilt = lerp(this.torsoTilt, 0.05, 0.1 * dt);
-    this.facing = player.x < this.x ? -1 : 1;
-    this.vx *= Math.pow(0.84, dt);
-    this.x = clamp(this.x + this.vx * dt, 68, WW() - 68);
+    // Heavy hover-walk <-> IDLE pacing (attacks cleared pending combat rework)
+    const dx = player.x - this.x;
+    const absDx = Math.abs(dx);
+    if (absDx > 10) {
+      this.facing = dx < 0 ? -1 : 1;
+    }
+
+    if (this.state === 'MOVE') {
+      const moveDir = dx < 0 ? -1 : 1;
+      this.walkCycle += (p2 ? 0.056 : 0.044) * dt;
+      const cadence = 0.62 + 0.52 * Math.pow(Math.max(0, Math.sin(this.walkCycle)), 0.85);
+      const moveSpd = (p2 ? 0.94 : 0.72) * cadence;
+      this.vx = lerp(this.vx, moveDir * moveSpd, Math.min(1, 0.16 * dt));
+      this.x = clamp(this.x + this.vx * dt, 90, WW() - 90);
+      this.torsoTilt = lerp(this.torsoTilt, 0.11 + Math.sin(this.walkCycle) * 0.022, Math.min(1, 0.1 * dt));
+      this.hoverY = lerp(this.hoverY, Math.sin(this.walkCycle) * 2.2, Math.min(1, 0.12 * dt));
+
+      if (Math.abs(this.vx) > 0.35 && this.hoverY < 14 && Math.random() < 0.24 * dt) {
+        const gy = GY();
+        if (this.tipLPos.y >= gy - 6) {
+          Effects.spawnParticles(this.tipLPos.x, gy - 2, '#99f2ff', 1, 1.4, 0.8);
+        }
+        if (this.tipRPos.y >= gy - 6) {
+          Effects.spawnParticles(this.tipRPos.x, gy - 2, '#99f2ff', 1, 1.4, 0.8);
+        }
+      }
+
+      if (absDx <= 116) {
+        this.state = 'IDLE';
+        this.stateTimer = 0;
+      }
+    } else {
+      this.state = 'IDLE';
+      this.hoverY = lerp(this.hoverY, 0, Math.min(1, 0.1 * dt));
+      this.torsoTilt = lerp(this.torsoTilt, 0.05, Math.min(1, 0.1 * dt));
+      this.vx *= Math.pow(0.82, dt);
+      this.x = clamp(this.x + this.vx * dt, 90, WW() - 90);
+      if ((absDx > 148 && t > 18) || absDx > 230) {
+        this.state = 'MOVE';
+        this.stateTimer = 0;
+        this.walkCycle = 0;
+      }
+    }
 
     this.updateParts();
   },
@@ -1232,20 +1293,7 @@ export const SeraphionBoss: BossEntity & {
 
     drawArmAndBlade(this.shoulderLPos, this.handLPos, this.tipLPos, sp.twinBlade, this.armAngleL, -0.34, false, dir > 0);
 
-    // 4. Orbiting Feather-Bit Funnels
-    const funnelCount = p2 ? 5 : 3;
-    for (let i = 0; i < funnelCount; i++) {
-      const f = this.funnels[i];
-      if (!f) continue;
-      ctx.save();
-      ctx.translate(Math.round(f.x), Math.round(f.y));
-      ctx.rotate(Math.sin(f.ang) * 0.18);
-      if (f.flash > 0) ctx.filter = 'brightness(2.0)';
-      ctx.drawImage(sp.crystalShard, -Math.floor(sp.crystalShard.width / 2), -Math.floor(sp.crystalShard.height / 2));
-      ctx.restore();
-    }
-
-    // 5. Lower Crystal Cradle & Twin Blade-Legs locked to the tilted torso waist joint
+    // 4. Lower Crystal Cradle & Twin Blade-Legs locked to the tilted torso waist joint
     const ringWorldX = this.x - 54 * Math.sin(tiltRad);
     const ringWorldY = coreY + 54 * Math.cos(tiltRad);
     const lowerRot = tiltRad * 0.72 + Math.sin(this.hoverPhase - 0.6) * 0.018;
@@ -1256,7 +1304,7 @@ export const SeraphionBoss: BossEntity & {
     ctx.drawImage(sp.lowerChassis, Math.round(-sp.lowerChassis.width / 2), -40);
     ctx.restore();
 
-    // 6. Sculpted Torso & Double-V Gold Waist
+    // 5. Sculpted Torso & Double-V Gold Waist
     ctx.save();
     ctx.translate(Math.round(this.x), Math.round(coreY));
     ctx.rotate(tiltRad);
@@ -1274,7 +1322,7 @@ export const SeraphionBoss: BossEntity & {
     ctx.restore();
     ctx.restore();
 
-    // 7. Upright Target-Locked 3/4 Diamond Head anchored at neck socket (stays level looking at player)
+    // 6. Upright Target-Locked 3/4 Diamond Head anchored at neck socket (stays level looking at player)
     const neckWorldX = this.x + 28 * Math.sin(tiltRad);
     const neckWorldY = coreY - 28 * Math.cos(tiltRad);
     const headPitch =
@@ -1294,5 +1342,19 @@ export const SeraphionBoss: BossEntity & {
     ctx.restore();
 
     drawArmAndBlade(this.shoulderRPos, this.handRPos, this.tipRPos, sp.twinBlade, this.armAngleR, 0.24, true, dir < 0);
+
+    // 7. Flanking Feather-Bit Funnels drawn clearly in front/beside silhouette within viewport
+    const funnelCount = p2 ? 6 : 4;
+    for (let i = 0; i < funnelCount; i++) {
+      const f = this.funnels[i];
+      if (!f) continue;
+      const side = i % 2 === 0 ? -1 : 1;
+      ctx.save();
+      ctx.translate(Math.round(f.x), Math.round(f.y));
+      ctx.rotate(side * 0.16 + Math.sin(f.ang) * 0.12);
+      if (f.flash > 0) ctx.filter = 'brightness(2.0)';
+      ctx.drawImage(sp.crystalShard, -Math.floor(sp.crystalShard.width / 2), -Math.floor(sp.crystalShard.height / 2));
+      ctx.restore();
+    }
   },
 };
