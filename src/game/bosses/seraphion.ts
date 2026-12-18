@@ -459,7 +459,7 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
     armorOpts()
   );
 
-  // 6. Heavier Symmetrical Ring-Cutout Multi-Faceted Crystal Greatsword / Fused Cleaver (hole centered at y=34)
+  // 6. Larger, Heavier Ring-Cutout Multi-Faceted Crystal Greatsword / Fused Cleaver (hole centered at y=34)
   const makeGauntletBlade = (w: number, h: number, flareW: number, bladeBaseW: number, tipY: number) =>
     PixelArt.buildPart(
       w,
@@ -467,7 +467,7 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
       (x, y, bw) => {
         const cx = x - bw / 2;
         const ax = Math.abs(cx);
-        const holeR = w > 80 ? 10.2 : 9.0;
+        const holeR = w > 94 ? 10.6 : 9.2;
         const holeD = Math.hypot(cx, y - 34);
 
         if (holeD < holeR) return null;
@@ -507,7 +507,7 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
             if (y <= 56 && ax <= halfW * 0.65) {
               return { type: 'GOLD', shade: clamp(0.88 - cx / 16, 0.26, 0.98) };
             }
-            if (ax <= (w > 80 ? 2.0 : 1.5) && t < 0.88) {
+            if (ax <= (w > 94 ? 2.1 : 1.65) && t < 0.88) {
               return { type: 'GLOW', bright: t < 0.38 || phase2, alpha: 248 };
             }
             if (t > 0.08 && t < 0.78 && Math.abs(((y - 52 + ax * 1.3) % 24) - 12) <= 0.85) {
@@ -595,8 +595,8 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
     lowerChassis,
     pauldron,
     armSeg,
-    twinBlade: makeGauntletBlade(76, 158, 30.5, 13.5, 148),
-    fusedCleaver: makeGauntletBlade(92, 198, 38.5, 17.5, 192),
+    twinBlade: makeGauntletBlade(88, 186, 36.5, 16.5, 176),
+    fusedCleaver: makeGauntletBlade(104, 224, 44.5, 20.5, 218),
     crystalShard,
     wingCrystalA: makeCrystalWing(88, 26),
     wingCrystalB: makeCrystalWing(66, 20),
@@ -818,10 +818,10 @@ export const SeraphionBoss: BossEntity & {
     this.isPurpleGuardBreak = false;
     this.hitPlayerThisAttack = false;
     this.torsoTilt = 0;
-    this.armAngleR = 0.48;
-    this.armAngleL = -0.46;
-    this.bladeRotR = 0.48;
-    this.bladeRotL = -0.46;
+    this.armAngleR = 0.42;
+    this.armAngleL = -0.42;
+    this.bladeRotR = 0.68;
+    this.bladeRotL = -0.68;
     this.hitFlash = 0;
     this.flinchTimer = 0;
     this.bladesDetached = false;
@@ -990,15 +990,12 @@ export const SeraphionBoss: BossEntity & {
   updateParts() {
     const gy = GY();
     const floatBob = Math.sin(this.hoverPhase) * 3.4;
-    const baseCenterY = gy - 140 - this.hoverY + floatBob;
+    const baseCenterY = gy - 146 - this.hoverY + floatBob;
 
-    if (this.state === 'IDLE' || this.state === 'MOVE') {
-      const sway = Math.sin(this.breathPhase * 0.9) * 0.045;
-      this.armAngleR = 0.48 + sway;
-      this.armAngleL = -0.46 - sway;
-      // Keep twin gauntlet blades strictly aligned with forearm during idle/move
-      this.bladeRotR = this.armAngleR;
-      this.bladeRotL = this.armAngleL;
+    if (this.state === 'IDLE') {
+      const sway = Math.sin(this.breathPhase * 0.9) * 0.04;
+      this.armAngleR = 0.42 + sway;
+      this.armAngleL = -0.42 - sway;
     }
 
     const dir = this.facing;
@@ -1036,8 +1033,22 @@ export const SeraphionBoss: BossEntity & {
       y: this.shoulderLPos.y + Math.cos(this.armAngleL) * armLen,
     };
 
-    const bladeLenR = this.bladesFused ? 158 : 112;
-    const bladeLenL = 112;
+    const bladeLenR = this.bladesFused ? 182 : 140;
+    const bladeLenL = 140;
+
+    // While body hovers low, rest/drag the oversized greatswords directly along the ground line
+    if (!this.bladesDetached && this.hoverY < 32) {
+      if (this.state === 'IDLE') {
+        this.bladeRotR = Math.acos(clamp((gy - this.handRPos.y) / bladeLenR, 0.25, 0.99));
+        this.bladeRotL = -Math.acos(clamp((gy - this.handLPos.y) / bladeLenL, 0.25, 0.99));
+      } else if (this.state === 'MOVE') {
+        const dragBackR = -Math.acos(clamp((gy - this.handRPos.y) / bladeLenR, 0.25, 0.99));
+        const dragBackL = -Math.acos(clamp((gy - this.handLPos.y) / bladeLenL, 0.25, 0.99));
+        this.bladeRotR = lerp(this.bladeRotR, dragBackR, 0.24);
+        this.bladeRotL = lerp(this.bladeRotL, dragBackL, 0.24);
+      }
+    }
+
     this.tipRPos = {
       x: this.handRPos.x + dir * Math.sin(this.bladeRotR) * bladeLenR,
       y: this.handRPos.y + Math.cos(this.bladeRotR) * bladeLenR,
@@ -1763,6 +1774,12 @@ export const SeraphionBoss: BossEntity & {
       this.vx = dir * (p2 ? 4.1 : 3.2);
       this.x = clamp(this.x + this.vx * dt, 68, WW() - 68);
       this.torsoTilt = lerp(this.torsoTilt, 0.16, 0.15 * dt);
+      this.armAngleR = lerp(this.armAngleR, -0.06, 0.14 * dt);
+      this.armAngleL = lerp(this.armAngleL, -0.58, 0.14 * dt);
+      if (!this.bladesDetached && this.hoverY < 24 && Math.random() < 0.55) {
+        Effects.spawnParticles(this.tipRPos.x, gy - 1, '#9ae8ff', 1, 1.4, 1.1);
+        Effects.spawnParticles(this.tipLPos.x, gy - 1, '#ffe078', 1, 1.4, 1.1);
+      }
       if (Math.abs(player.x - this.x) < 145 || t > 38) {
         this.vx = 0;
         this.chooseAttack(player);
@@ -2132,10 +2149,10 @@ export const SeraphionBoss: BossEntity & {
     } else if (this.state === 'RECOVER') {
       this.hoverY = lerp(this.hoverY, 0, 0.14 * dt);
       this.torsoTilt = lerp(this.torsoTilt, 0, 0.14 * dt);
-      this.armAngleR = lerp(this.armAngleR, 0.48, 0.14 * dt);
-      this.armAngleL = lerp(this.armAngleL, -0.46, 0.14 * dt);
-      this.bladeRotR = lerp(this.bladeRotR, 0.48, 0.14 * dt);
-      this.bladeRotL = lerp(this.bladeRotL, -0.46, 0.14 * dt);
+      this.armAngleR = lerp(this.armAngleR, 0.42, 0.14 * dt);
+      this.armAngleL = lerp(this.armAngleL, -0.42, 0.14 * dt);
+      this.bladeRotR = lerp(this.bladeRotR, 0.68, 0.14 * dt);
+      this.bladeRotL = lerp(this.bladeRotL, -0.68, 0.14 * dt);
       this.bladesFused = false;
       this.vx *= Math.pow(0.84, dt);
       this.x = clamp(this.x + this.vx * dt, 68, WW() - 68);
@@ -2312,7 +2329,7 @@ export const SeraphionBoss: BossEntity & {
         ? sp.fusedCleaver
         : sp.twinBlade;
 
-    drawArmAndBlade(this.shoulderLPos, this.handLPos, this.tipLPos, leftBlade, this.armAngleL, -0.46, dir > 0);
+    drawArmAndBlade(this.shoulderLPos, this.handLPos, this.tipLPos, leftBlade, this.armAngleL, -0.42, dir > 0);
 
     // 6. Preserved Orbiting Feather-Bit Funnels
     const funnelCount = p2 ? 5 : 3;
@@ -2373,7 +2390,7 @@ export const SeraphionBoss: BossEntity & {
     ctx.restore();
     ctx.restore();
 
-    drawArmAndBlade(this.shoulderRPos, this.handRPos, this.tipRPos, rightBlade, this.armAngleR, 0.48, dir < 0);
+    drawArmAndBlade(this.shoulderRPos, this.handRPos, this.tipRPos, rightBlade, this.armAngleR, 0.42, dir < 0);
 
     // 9. Upgraded Aegis Crystal Mirror Shield (蒼晶鏡盾)
     if (this.aegisActive && this.state === 'AEGIS_STANCE') {
