@@ -1161,10 +1161,28 @@ export const Player: PlayerInterface & {
       if (this.stateTimer > 20) this.state = this.grounded ? 'IDLE' : 'JUMP';
     }
 
+    const prevPlatX = this.x;
     const prevPlatY = this.y;
     this.x += this.vx * dt;
     this.y += this.vy * dt;
     this.x = Math.max(18, Math.min(WW - 18, this.x));
+
+    const walls = boss?.getWalls?.() ?? [];
+    for (const wall of walls) {
+      const halfW = wall.w * 0.5 + 7;
+      if (this.y > wall.y + 4) {
+        if (prevPlatX <= wall.x - halfW && this.x > wall.x - halfW) {
+          this.x = wall.x - halfW;
+          if (this.vx > 0) this.vx = 0;
+        } else if (prevPlatX >= wall.x + halfW && this.x < wall.x + halfW) {
+          this.x = wall.x + halfW;
+          if (this.vx < 0) this.vx = 0;
+        } else if (this.x > wall.x - halfW && this.x < wall.x + halfW) {
+          this.x = this.x < wall.x ? wall.x - halfW : wall.x + halfW;
+          if (Math.sign(this.vx) === Math.sign(wall.x - this.x)) this.vx = 0;
+        }
+      }
+    }
 
     const platforms = boss?.getPlatforms?.() ?? [];
     const allowPlatformLand =

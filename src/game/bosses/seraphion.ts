@@ -8,6 +8,8 @@ import {
   HitTarget,
   MovieFlags,
   PlayerInterface,
+  StageWall,
+  TelegraphTone,
   WireTarget,
 } from '../types';
 import { BossUtil, PartBreaker } from './baseBoss';
@@ -606,6 +608,83 @@ function buildSeraphionSprites(phase2: boolean): SeraphionSprites {
   };
 }
 
+type SeraphionPattern =
+  | 'ALTERNATING_DUO'
+  | 'SWORD_WALL_DROP'
+  | 'CLOSE_CRYSTAL_PUNISH'
+  | 'DASH_DRAG_SLASH'
+  | 'TWIN_BOOMERANG'
+  | 'DETACHED_MID_CLEAVE'
+  | 'EYE_FUNNEL_BEAMS'
+  | 'SANCTUARY_DISCHARGE'
+  | 'P2_SERAPH_JUDGMENT';
+
+type BladeSide = 'R' | 'L';
+
+interface BoomerangBlade {
+  side: BladeSide;
+  aura: TelegraphTone;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  spin: number;
+  phase: 'OUT' | 'APEX' | 'BACK';
+  timer: number;
+  startX: number;
+  targetX: number;
+  hitOut: boolean;
+  hitBack: boolean;
+  parriedOut: boolean;
+}
+
+interface ActiveBeam {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  tone: TelegraphTone;
+  life: number;
+  maxLife: number;
+  width: number;
+  dmg: number;
+  didHit: boolean;
+  isFunnelBeam: boolean;
+  funnelIdx: number;
+}
+
+interface FunnelUnit {
+  x: number;
+  y: number;
+  ang: number;
+  flash: number;
+  downTimer: number;
+  autoCooldown: number;
+  aimTimer: number;
+  aimX: number;
+  aimY: number;
+  aimLocked: boolean;
+}
+
+function auraHex(tone: TelegraphTone): string {
+  if (tone === 'RED') return '#ff3344';
+  if (tone === 'PURPLE') return '#c855ff';
+  return '#ffe055';
+}
+
+function auraRgb(tone: TelegraphTone): string {
+  if (tone === 'RED') return '255, 51, 68';
+  if (tone === 'PURPLE') return '200, 85, 255';
+  return '255, 224, 85';
+}
+
+function rollToneWeighted(): TelegraphTone {
+  const r = Math.random();
+  if (r < 0.44) return 'YELLOW';
+  if (r < 0.76) return 'RED';
+  return 'PURPLE';
+}
+
 export const SeraphionBoss: BossEntity & {
   x: number;
   y: number;
@@ -621,6 +700,7 @@ export const SeraphionBoss: BossEntity & {
   hoverPhase: number;
   walkCycle: number;
   torsoTilt: number;
+  headPitchOffset: number;
   armAngleR: number;
   armAngleL: number;
   bladeRotR: number;
@@ -634,22 +714,81 @@ export const SeraphionBoss: BossEntity & {
   hitFlash: number;
   flinchTimer: number;
   ringAngle: number;
-  funnels: Array<{ x: number; y: number; ang: number; flash: number }>;
+
+  auraR: TelegraphTone;
+  auraL: TelegraphTone;
+  swordAttackCount: number;
+  shiftDone: boolean;
+  hasBladeR: boolean;
+  hasBladeL: boolean;
+
+  currentPattern: SeraphionPattern | '';
+  lastPattern: SeraphionPattern | '';
+  subPhase: number;
+  windupDur: number;
+  recoverDur: number;
+  attackDidHit: boolean;
+  combatTicks: number;
+  patternCooldowns: Record<SeraphionPattern, number>;
+
+  duoOrder: [BladeSide, BladeSide];
+  duoDelayed: boolean;
+
+  wallSide: BladeSide;
+  wallAura: TelegraphTone;
+  wallState: 'NONE' | 'DROPPING' | 'PLANTED' | 'REBOUND';
+  wallX: number;
+  wallY: number;
+  wallStartX: number;
+  wallStartY: number;
+  wallTimer: number;
+  wallDidHit: boolean;
+  retrieveGrabbed: boolean;
+
+  dragArm: BladeSide;
+  dragActive: boolean;
+
+  detachedArm: BladeSide;
+  detachedX: number;
+  detachedY: number;
+  detachedRot: number;
+  detachedActive: boolean;
+
+  boomerangs: BoomerangBlade[];
+
+  beamTargetX: number;
+  beamTargetY: number;
+  beamAimLocked: boolean;
+  beamFiredEye: boolean;
+  beamFunnelStep: number;
+  beamFunnelTimer: number;
+  beamFunnelLock: Array<{ active: boolean; timer: number; tx: number; ty: number; locked: boolean }>;
+  activeBeams: ActiveBeam[];
+
+  ultTargetX: number;
+  ultSlamDone: boolean;
+
+  funnels: FunnelUnit[];
+
   initSprites(): void;
   updateParts(): void;
+  shiftBladeAuras(): void;
+  recallAllWeapons(): void;
+  chooseAttack(player: PlayerInterface): void;
+  finishAttackToIdle(wasSwordAttack: boolean): void;
 } = {
   id: 'seraphion',
   name: '聖域の双刃機神 セラフィオン',
   subName: 'ANCIENT TWIN-BLADE SERAPH',
   stageTheme: 'ruins',
   phase2Label: '第2形態：蒼晶星翼・開門',
-  desc: '古代聖堂に封じられた双晶大剣の守護機神。巨躯を浮遊させながら重い結晶大剣を地に引きずり、静かに侵入者を見据えている。',
+  desc: '古代聖堂に封じられた双晶大剣の守護機神。左右の刃に宿す三色のオーラと、地形を断つ結晶壁・ファンネル連携で侵入者を試す。',
   color: '#66eeff',
   p2Color: '#ffe078',
 
-  maxHp: 7200,
-  hp: 7200,
-  delayedHp: 7200,
+  maxHp: 7400,
+  hp: 7400,
+  delayedHp: 7400,
   phase: 1,
   state: 'IDLE',
   stateTimer: 0,
@@ -667,22 +806,87 @@ export const SeraphionBoss: BossEntity & {
   postureDelay: 0,
   fatalTaken: false,
   partBreaker: null,
-  corePos: { x: 680, y: 92, r: 24 },
-  headPos: { x: 680, y: 44, r: 24 },
-  torsoTilt: 0.05,
-  armAngleR: -0.18,
-  armAngleL: -0.38,
-  bladeRotR: -0.82,
-  bladeRotL: -0.78,
-  shoulderRPos: { x: 638, y: 76 },
-  shoulderLPos: { x: 722, y: 76 },
-  handRPos: { x: 650, y: 141 },
-  handLPos: { x: 747, y: 138 },
-  tipRPos: { x: 754, y: 238 },
-  tipLPos: { x: 847, y: 238 },
+  corePos: { x: 680, y: 88, r: 24 },
+  headPos: { x: 680, y: 40, r: 24 },
+  torsoTilt: 0.04,
+  headPitchOffset: 0,
+  armAngleR: 0.44,
+  armAngleL: -0.46,
+  bladeRotR: 0.8,
+  bladeRotL: -0.8,
+  shoulderRPos: { x: 638, y: 72 },
+  shoulderLPos: { x: 722, y: 72 },
+  handRPos: { x: 611, y: 130 },
+  handLPos: { x: 750, y: 129 },
+  tipRPos: { x: 509, y: 229 },
+  tipLPos: { x: 852, y: 228 },
   hitFlash: 0,
   flinchTimer: 0,
   ringAngle: 0,
+
+  auraR: 'YELLOW',
+  auraL: 'RED',
+  swordAttackCount: 0,
+  shiftDone: false,
+  hasBladeR: true,
+  hasBladeL: true,
+
+  currentPattern: '',
+  lastPattern: '',
+  subPhase: 0,
+  windupDur: 24,
+  recoverDur: 20,
+  attackDidHit: false,
+  combatTicks: 0,
+  patternCooldowns: {
+    ALTERNATING_DUO: 0,
+    SWORD_WALL_DROP: 0,
+    CLOSE_CRYSTAL_PUNISH: 0,
+    DASH_DRAG_SLASH: 0,
+    TWIN_BOOMERANG: 0,
+    DETACHED_MID_CLEAVE: 0,
+    EYE_FUNNEL_BEAMS: 0,
+    SANCTUARY_DISCHARGE: 0,
+    P2_SERAPH_JUDGMENT: 0,
+  },
+
+  duoOrder: ['R', 'L'],
+  duoDelayed: false,
+
+  wallSide: 'L',
+  wallAura: 'YELLOW',
+  wallState: 'NONE',
+  wallX: 480,
+  wallY: 238,
+  wallStartX: 680,
+  wallStartY: 80,
+  wallTimer: 0,
+  wallDidHit: false,
+  retrieveGrabbed: false,
+
+  dragArm: 'R',
+  dragActive: false,
+
+  detachedArm: 'R',
+  detachedX: 540,
+  detachedY: 160,
+  detachedRot: 0,
+  detachedActive: false,
+
+  boomerangs: [],
+
+  beamTargetX: 220,
+  beamTargetY: 224,
+  beamAimLocked: false,
+  beamFiredEye: false,
+  beamFunnelStep: 0,
+  beamFunnelTimer: 0,
+  beamFunnelLock: [],
+  activeBeams: [],
+
+  ultTargetX: 240,
+  ultSlamDone: false,
+
   funnels: [],
 
   initSprites() {
@@ -714,27 +918,72 @@ export const SeraphionBoss: BossEntity & {
     this.breathPhase = 0;
     this.hoverPhase = 0;
     this.walkCycle = 0;
-    this.torsoTilt = 0.05;
-    this.armAngleR = -0.18;
-    this.armAngleL = -0.38;
-    this.bladeRotR = -0.82;
-    this.bladeRotL = -0.78;
+    this.torsoTilt = 0.04;
+    this.headPitchOffset = 0;
+    this.armAngleR = 0.44;
+    this.armAngleL = -0.46;
+    this.bladeRotR = 0.8;
+    this.bladeRotL = -0.8;
     this.hitFlash = 0;
     this.flinchTimer = 0;
     this.ringAngle = 0;
+
+    this.auraR = 'YELLOW';
+    this.auraL = Math.random() < 0.5 ? 'RED' : 'PURPLE';
+    this.swordAttackCount = 0;
+    this.shiftDone = false;
+    this.hasBladeR = true;
+    this.hasBladeL = true;
+
+    this.currentPattern = '';
+    this.lastPattern = '';
+    this.subPhase = 0;
+    this.windupDur = 24;
+    this.recoverDur = 20;
+    this.attackDidHit = false;
+    this.combatTicks = 0;
+    for (const k of Object.keys(this.patternCooldowns) as SeraphionPattern[]) {
+      this.patternCooldowns[k] = 0;
+    }
+    this.patternCooldowns.SANCTUARY_DISCHARGE = 240;
+
+    this.duoOrder = ['R', 'L'];
+    this.duoDelayed = false;
+
+    this.wallState = 'NONE';
+    this.wallTimer = 0;
+    this.wallDidHit = false;
+    this.retrieveGrabbed = false;
+
+    this.dragActive = false;
+    this.detachedActive = false;
+    this.boomerangs = [];
+    this.activeBeams = [];
+    this.beamFunnelLock = Array.from({ length: 4 }, () => ({
+      active: false,
+      timer: 0,
+      tx: 240,
+      ty: GY() - 12,
+      locked: false,
+    }));
+
     const initFormOffsets = [
       [-54, -50],
       [54, -50],
       [-84, -36],
       [84, -36],
-      [-106, -14],
-      [106, -14],
     ];
     this.funnels = initFormOffsets.map(([ox, oy], i) => ({
       x: 680 + ox,
-      y: GY() - 146 + oy,
+      y: GY() - 150 + oy,
       ang: i * 0.72,
       flash: 0,
+      downTimer: 0,
+      autoCooldown: 110 + i * 95,
+      aimTimer: 0,
+      aimX: 240,
+      aimY: GY() - 12,
+      aimLocked: false,
     }));
     this.updateParts();
   },
@@ -771,8 +1020,10 @@ export const SeraphionBoss: BossEntity & {
       }
     } else if (t < 155) {
       this.hoverY = lerp(this.hoverY, 0, 0.1);
-      this.armAngleR = lerp(this.armAngleR, -0.18, 0.1);
-      this.armAngleL = lerp(this.armAngleL, -0.38, 0.1);
+      this.armAngleR = lerp(this.armAngleR, 0.44, 0.1);
+      this.armAngleL = lerp(this.armAngleL, -0.46, 0.1);
+      this.bladeRotR = lerp(this.bladeRotR, 0.8, 0.1);
+      this.bladeRotL = lerp(this.bladeRotL, -0.8, 0.1);
       if (t >= 110 && !flags.eyeFlashed) {
         flags.eyeFlashed = true;
         Sound.eyeFlash();
@@ -797,9 +1048,11 @@ export const SeraphionBoss: BossEntity & {
 
   skipPhaseChange() {
     this.hoverY = 0;
-    this.torsoTilt = 0.05;
+    this.torsoTilt = 0.04;
+    this.headPitchOffset = 0;
     this.state = 'IDLE';
     this.stateTimer = 0;
+    this.recallAllWeapons();
   },
 
   isDead() {
@@ -812,6 +1065,21 @@ export const SeraphionBoss: BossEntity & {
 
   getFocusX() {
     return this.x;
+  },
+
+  getWalls(): StageWall[] {
+    if (this.wallState === 'PLANTED' && this.state !== 'DEAD') {
+      return [
+        {
+          id: 'seraphion_planted_blade',
+          x: this.wallX,
+          y: GY() - 104,
+          w: 22,
+          h: 104,
+        },
+      ];
+    }
+    return [];
   },
 
   getSpecialHud(): BossSpecialHud | null {
@@ -831,21 +1099,95 @@ export const SeraphionBoss: BossEntity & {
     };
   },
 
+  recallAllWeapons() {
+    if (this.wallState !== 'NONE') {
+      if (this.wallState === 'PLANTED') {
+        Effects.spawnParticles(this.wallX, GY() - 40, auraHex(this.wallAura), 14, 3.2, 2);
+      }
+      this.wallState = 'NONE';
+      this.wallTimer = 0;
+    }
+    this.boomerangs.length = 0;
+    this.detachedActive = false;
+    this.dragActive = false;
+    this.activeBeams.length = 0;
+    for (const fl of this.beamFunnelLock) fl.active = false;
+    for (const f of this.funnels) {
+      f.aimTimer = 0;
+      f.aimLocked = false;
+    }
+    this.hasBladeR = true;
+    this.hasBladeL = true;
+  },
+
+  shiftBladeAuras() {
+    const prevR = this.auraR;
+    const prevL = this.auraL;
+    let nextR: TelegraphTone = prevR;
+    let nextL: TelegraphTone = prevL;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      // Favor ensuring at least one blade rolls YELLOW (~82% chance) so parry opportunities remain reliable
+      if (Math.random() < 0.82) {
+        if (Math.random() < 0.5) {
+          nextR = 'YELLOW';
+          nextL = rollToneWeighted();
+        } else {
+          nextR = rollToneWeighted();
+          nextL = 'YELLOW';
+        }
+      } else {
+        nextR = rollToneWeighted();
+        nextL = rollToneWeighted();
+      }
+      if (nextR !== prevR || nextL !== prevL) break;
+    }
+    this.auraR = nextR;
+    this.auraL = nextL;
+    this.swordAttackCount = 0;
+    Sound.eyeFlash();
+    Effects.addShockwave(this.handRPos.x, this.handRPos.y, auraHex(nextR), 46, 2.5);
+    Effects.addShockwave(this.handLPos.x, this.handLPos.y, auraHex(nextL), 46, 2.5);
+    Effects.spawnParticles(this.handRPos.x, this.handRPos.y, auraHex(nextR), 14, 3.6, 2);
+    Effects.spawnParticles(this.handLPos.x, this.handLPos.y, auraHex(nextL), 14, 3.6, 2);
+  },
+
+  finishAttackToIdle(wasSwordAttack: boolean) {
+    this.currentPattern = '';
+    this.subPhase = 0;
+    this.dragActive = false;
+    this.detachedActive = false;
+    this.attackDidHit = false;
+    if (wasSwordAttack) {
+      this.swordAttackCount++;
+    }
+    if (this.swordAttackCount >= 3 && this.wallState === 'NONE' && this.hasBladeR && this.hasBladeL) {
+      this.state = 'COLOR_SHIFT';
+      this.stateTimer = 0;
+      this.shiftDone = false;
+      return;
+    }
+    this.state = 'IDLE';
+    this.stateTimer = 0;
+  },
+
   updateParts() {
     const gy = GY();
-    // Slower, heavier monolithic levitation bob
-    const floatBob = Math.sin(this.hoverPhase) * 2.4;
-    const baseCenterY = gy - 146 - this.hoverY + floatBob;
+    const floatBob = Math.sin(this.hoverPhase) * 2.2;
+    const baseCenterY = gy - 150 - this.hoverY + floatBob;
 
     if (this.state === 'IDLE' || this.state === 'MOVE') {
-      const sway = Math.sin(this.breathPhase * 0.85) * 0.02;
+      const sway = Math.sin(this.breathPhase * 0.85) * 0.025;
       if (this.state === 'MOVE') {
-        const strideSway = Math.sin(this.walkCycle) * 0.036;
-        this.armAngleR = -0.28 + sway + strideSway;
-        this.armAngleL = -0.46 - sway - strideSway;
+        const strideSway = Math.sin(this.walkCycle) * 0.032;
+        this.armAngleR = lerp(this.armAngleR, 0.42 + sway + strideSway, 0.16);
+        this.armAngleL = lerp(this.armAngleL, -0.46 - sway - strideSway, 0.16);
+        this.bladeRotR = lerp(this.bladeRotR, 0.84 + Math.sin(this.walkCycle) * 0.03, 0.18);
+        this.bladeRotL = lerp(this.bladeRotL, -0.84 - Math.sin(this.walkCycle) * 0.03, 0.18);
       } else {
-        this.armAngleR = -0.18 + sway;
-        this.armAngleL = -0.38 - sway;
+        this.armAngleR = lerp(this.armAngleR, 0.44 + sway, 0.14);
+        this.armAngleL = lerp(this.armAngleL, -0.46 - sway, 0.14);
+        this.bladeRotR = lerp(this.bladeRotR, 0.8, 0.16);
+        this.bladeRotL = lerp(this.bladeRotL, -0.8, 0.16);
       }
     }
 
@@ -854,17 +1196,14 @@ export const SeraphionBoss: BossEntity & {
     const cosT = Math.cos(tiltRad);
     const sinT = Math.sin(tiltRad);
 
-    // Core pivot matches visual chest reactor center (this.x, baseCenterY)
     this.corePos!.x = this.x;
     this.corePos!.y = baseCenterY;
 
-    // Head stays level looking toward player while neck socket rides the tilted torso
     const neckWorldX = this.x + 28 * sinT;
     const neckWorldY = baseCenterY - 28 * cosT;
     this.headPos!.x = neckWorldX;
     this.headPos!.y = neckWorldY - 20;
 
-    // Shoulder sockets sit slightly tucked into the chest top so raised arms never clip above pauldrons
     const oxR = dir * 42;
     const oxL = -dir * 42;
     const oyShoulder = -16;
@@ -877,7 +1216,7 @@ export const SeraphionBoss: BossEntity & {
       y: baseCenterY + oxL * sinT + oyShoulder * cosT,
     };
 
-    const armLen = 66;
+    const armLen = 64;
     this.handRPos = {
       x: this.shoulderRPos.x + dir * Math.sin(this.armAngleR) * armLen,
       y: this.shoulderRPos.y + Math.cos(this.armAngleR) * armLen,
@@ -889,12 +1228,15 @@ export const SeraphionBoss: BossEntity & {
 
     const bladeLen = 142;
 
-    // While body hovers above ground, drag BOTH heavy greatswords trailing backward (-dir) along the ground
-    if (this.hoverY < 32 && (this.state === 'IDLE' || this.state === 'MOVE')) {
-      const targetRotR = -Math.acos(clamp((gy - this.handRPos.y) / bladeLen, 0.2, 0.99));
-      const targetRotL = -Math.acos(clamp((gy - this.handLPos.y) / bladeLen, 0.2, 0.99));
-      this.bladeRotR = lerp(this.bladeRotR, targetRotR, 0.25);
-      this.bladeRotL = lerp(this.bladeRotL, targetRotL, 0.25);
+    // Ground clamp ONLY when dragging sword during Dash Drag attack
+    if (this.dragActive) {
+      if (this.dragArm === 'R' && this.hasBladeR) {
+        const targetDragR = -Math.acos(clamp((gy - this.handRPos.y) / bladeLen, 0.15, 0.99));
+        this.bladeRotR = lerp(this.bladeRotR, targetDragR, 0.45);
+      } else if (this.dragArm === 'L' && this.hasBladeL) {
+        const targetDragL = -Math.acos(clamp((gy - this.handLPos.y) / bladeLen, 0.15, 0.99));
+        this.bladeRotL = lerp(this.bladeRotL, targetDragL, 0.45);
+      }
     }
 
     this.tipRPos = {
@@ -911,17 +1253,15 @@ export const SeraphionBoss: BossEntity & {
       [54, -50],
       [-84, -36],
       [84, -36],
-      [-106, -14],
-      [106, -14],
     ];
-    const funnelCount = this.phase === 2 ? 6 : 4;
-    for (let i = 0; i < funnelCount; i++) {
+    for (let i = 0; i < 4; i++) {
       const f = this.funnels[i];
       if (!f) continue;
-      f.ang += 0.032;
+      f.ang += f.downTimer > 0 ? 0.008 : 0.032;
       const [ox, oy] = funnelSlots[i];
-      const tx = this.x + ox + Math.cos(f.ang + i * 0.9) * 3.5;
-      const ty = Math.max(22, baseCenterY + oy + Math.sin(f.ang * 1.25 + i * 0.7) * 4.5);
+      const downDrop = f.downTimer > 0 ? 28 : 0;
+      const tx = this.x + ox + Math.cos(f.ang + i * 0.9) * (f.downTimer > 0 ? 1.5 : 3.5);
+      const ty = Math.max(22, baseCenterY + oy + downDrop + Math.sin(f.ang * 1.25 + i * 0.7) * (f.downTimer > 0 ? 2 : 4.5));
       f.x = lerp(f.x, tx, 0.16);
       f.y = lerp(f.y, ty, 0.16);
       if (f.flash > 0) f.flash = Math.max(0, f.flash - 1);
@@ -965,7 +1305,7 @@ export const SeraphionBoss: BossEntity & {
       {
         id: 'LOWER',
         x: this.x,
-        y: GY() - 40 - this.hoverY * 0.5,
+        y: GY() - 42 - this.hoverY * 0.5,
         r: 34,
         mult: 0.8,
         crit: false,
@@ -992,12 +1332,15 @@ export const SeraphionBoss: BossEntity & {
       this.fatalTaken = false;
       this.state = 'STAGGER';
       this.stateTimer = 0;
+      this.currentPattern = '';
       this.hoverY = 0;
+      this.headPitchOffset = -0.14;
       this.flinchTimer = 18;
-      this.armAngleR = 2.1;
-      this.armAngleL = 0.55;
-      this.bladeRotR = 2.0;
-      this.bladeRotL = 0.55;
+      this.armAngleR = 2.0;
+      this.armAngleL = 0.45;
+      this.bladeRotR = 1.9;
+      this.bladeRotL = 0.45;
+      this.recallAllWeapons();
       Sound.bossSlam();
       Effects.triggerHitStop(9, 6);
       Effects.triggerZoom(1.08, 14);
@@ -1056,9 +1399,17 @@ export const SeraphionBoss: BossEntity & {
       this.phase = 2;
       this.state = 'PHASE_CHANGE';
       this.stateTimer = 0;
+      this.currentPattern = '';
       this.maxPosture = 240;
       this.posture = 0;
       this.hoverY = 24;
+      this.recallAllWeapons();
+      for (let i = 0; i < 4; i++) {
+        if (this.funnels[i]) {
+          this.funnels[i].downTimer = 0;
+          this.funnels[i].autoCooldown = 95 + i * 95;
+        }
+      }
       Sound.bossSlam();
       Sound.magicCast();
       Effects.triggerHitStop(10, 6);
@@ -1070,7 +1421,9 @@ export const SeraphionBoss: BossEntity & {
     if (this.hp <= 0) {
       this.state = 'DEAD';
       this.stateTimer = 0;
+      this.currentPattern = '';
       this.hoverY = 0;
+      this.recallAllWeapons();
       Effects.triggerSlowMo(48, 0.25);
       Effects.triggerFlash(0.7, '#ffffff');
       Effects.triggerHitStop(14, 8);
@@ -1083,17 +1436,220 @@ export const SeraphionBoss: BossEntity & {
     this.addPosture!(54);
     if (this.state === 'STAGGER') return;
     this.flinchTimer = 14;
-    this.vx = knockDir * 2.0;
+    this.vx = knockDir * 1.6;
+  },
+
+  chooseAttack(player: PlayerInterface) {
+    const p2 = this.phase === 2;
+    const absDx = Math.abs(player.x - this.x);
+    const hasBothBlades = this.hasBladeR && this.hasBladeL;
+    const cds = this.patternCooldowns;
+
+    const candidates: Array<{ pat: SeraphionPattern; w: number }> = [];
+    const add = (pat: SeraphionPattern, w: number) => {
+      if (cds[pat] > 0 || w <= 0) return;
+      const repeatMult = this.lastPattern === pat ? 0.18 : 1;
+      candidates.push({ pat, w: w * repeatMult });
+    };
+
+    // Distance-aware + state-aware weighted selection across P1 8 attacks + P2 Ultimate
+    if (absDx <= 95) {
+      // Extreme close range
+      add('CLOSE_CRYSTAL_PUNISH', 34);
+      add('ALTERNATING_DUO', 30);
+      add('DETACHED_MID_CLEAVE', 12);
+      add('SWORD_WALL_DROP', hasBothBlades && this.wallState === 'NONE' ? 12 : 0);
+      if (this.combatTicks > 180) add('SANCTUARY_DISCHARGE', 10);
+      if (p2 && hasBothBlades) add('P2_SERAPH_JUDGMENT', 16);
+    } else if (absDx <= 185) {
+      // Close-to-mid range
+      add('ALTERNATING_DUO', 30);
+      add('DETACHED_MID_CLEAVE', 26);
+      add('DASH_DRAG_SLASH', 18);
+      add('SWORD_WALL_DROP', hasBothBlades && this.wallState === 'NONE' ? 16 : 0);
+      add('TWIN_BOOMERANG', hasBothBlades ? 16 : 0);
+      add('EYE_FUNNEL_BEAMS', 14);
+      if (this.combatTicks > 180) add('SANCTUARY_DISCHARGE', 12);
+      if (p2 && hasBothBlades) add('P2_SERAPH_JUDGMENT', 20);
+    } else if (absDx <= 285) {
+      // Mid-to-far range
+      add('DASH_DRAG_SLASH', 28);
+      add('TWIN_BOOMERANG', hasBothBlades ? 24 : 0);
+      add('EYE_FUNNEL_BEAMS', 24);
+      add('DETACHED_MID_CLEAVE', 18);
+      add('SWORD_WALL_DROP', hasBothBlades && this.wallState === 'NONE' ? 18 : 0);
+      if (this.combatTicks > 180) add('SANCTUARY_DISCHARGE', 14);
+      if (p2 && hasBothBlades) add('P2_SERAPH_JUDGMENT', 22);
+    } else {
+      // Far range
+      add('DASH_DRAG_SLASH', 32);
+      add('EYE_FUNNEL_BEAMS', 28);
+      add('TWIN_BOOMERANG', hasBothBlades ? 24 : 0);
+      add('SWORD_WALL_DROP', hasBothBlades && this.wallState === 'NONE' ? 20 : 0);
+      if (this.combatTicks > 180) add('SANCTUARY_DISCHARGE', 16);
+      if (p2 && hasBothBlades) add('P2_SERAPH_JUDGMENT', 24);
+    }
+
+    if (candidates.length === 0) {
+      add('ALTERNATING_DUO', 10);
+      if (candidates.length === 0) {
+        this.state = 'MOVE';
+        this.stateTimer = 0;
+        return;
+      }
+    }
+
+    let totalW = 0;
+    for (const c of candidates) totalW += c.w;
+    let pick = Math.random() * totalW;
+    let chosen: SeraphionPattern = candidates[0].pat;
+    for (const c of candidates) {
+      pick -= c.w;
+      if (pick <= 0) {
+        chosen = c.pat;
+        break;
+      }
+    }
+
+    this.currentPattern = chosen;
+    this.lastPattern = chosen;
+    this.state = 'WINDUP';
+    this.stateTimer = 0;
+    this.subPhase = 0;
+    this.attackDidHit = false;
+    this.dragActive = false;
+    this.detachedActive = false;
+    this.facing = player.x < this.x ? -1 : 1;
+
+    const firstArm = (): BladeSide => {
+      if (this.hasBladeR && !this.hasBladeL) return 'R';
+      if (!this.hasBladeR && this.hasBladeL) return 'L';
+      return Math.random() < 0.5 ? 'R' : 'L';
+    };
+
+    switch (chosen) {
+      case 'ALTERNATING_DUO': {
+        const a = firstArm();
+        this.duoOrder = a === 'R' ? ['R', 'L'] : ['L', 'R'];
+        this.duoDelayed = false;
+        this.windupDur = p2 ? 20 : 24;
+        this.recoverDur = p2 ? 18 : 22;
+        cds.ALTERNATING_DUO = 45;
+        const tone = a === 'R' ? this.auraR : this.auraL;
+        Sound.bossWarn(tone !== 'YELLOW');
+        break;
+      }
+      case 'SWORD_WALL_DROP': {
+        this.wallSide =
+          this.auraR === 'YELLOW' && this.auraL !== 'YELLOW' && Math.random() < 0.65
+            ? 'R'
+            : this.auraL === 'YELLOW' && this.auraR !== 'YELLOW' && Math.random() < 0.65
+              ? 'L'
+              : firstArm();
+        this.wallAura = this.wallSide === 'R' ? this.auraR : this.auraL;
+        this.wallX = clamp(player.x, 76, WW() - 76);
+        this.wallY = GY();
+        this.wallDidHit = false;
+        this.windupDur = p2 ? 26 : 30;
+        this.recoverDur = 16;
+        cds.SWORD_WALL_DROP = 310;
+        Sound.bossWarn(this.wallAura !== 'YELLOW');
+        break;
+      }
+      case 'CLOSE_CRYSTAL_PUNISH': {
+        this.windupDur = p2 ? 25 : 30;
+        this.recoverDur = 26;
+        cds.CLOSE_CRYSTAL_PUNISH = 230;
+        Sound.bossWarn(true);
+        break;
+      }
+      case 'DASH_DRAG_SLASH': {
+        this.dragArm = firstArm();
+        this.windupDur = p2 ? 22 : 26;
+        this.recoverDur = 24;
+        cds.DASH_DRAG_SLASH = 180;
+        const tone = this.dragArm === 'R' ? this.auraR : this.auraL;
+        Sound.bossWarn(tone !== 'YELLOW');
+        break;
+      }
+      case 'TWIN_BOOMERANG': {
+        this.windupDur = p2 ? 18 : 22;
+        this.recoverDur = 24;
+        cds.TWIN_BOOMERANG = 220;
+        Sound.bossWarn(this.auraR !== 'YELLOW' && this.auraL !== 'YELLOW');
+        break;
+      }
+      case 'DETACHED_MID_CLEAVE': {
+        this.detachedArm = firstArm();
+        this.windupDur = p2 ? 23 : 28;
+        this.recoverDur = 22;
+        cds.DETACHED_MID_CLEAVE = 175;
+        const tone = this.detachedArm === 'R' ? this.auraR : this.auraL;
+        Sound.bossWarn(tone !== 'YELLOW');
+        break;
+      }
+      case 'EYE_FUNNEL_BEAMS': {
+        this.windupDur = p2 ? 24 : 28;
+        this.recoverDur = 24;
+        this.beamTargetX = player.x;
+        this.beamTargetY = GY() - 12;
+        this.beamAimLocked = false;
+        this.beamFiredEye = false;
+        this.beamFunnelStep = 0;
+        this.beamFunnelTimer = 0;
+        for (const fl of this.beamFunnelLock) fl.active = false;
+        cds.EYE_FUNNEL_BEAMS = 250;
+        Sound.bossWarn(true);
+        break;
+      }
+      case 'SANCTUARY_DISCHARGE': {
+        this.windupDur = p2 ? 48 : 56;
+        this.recoverDur = 34;
+        cds.SANCTUARY_DISCHARGE = 440;
+        Sound.bossWarn(true);
+        Sound.magicCast();
+        break;
+      }
+      case 'P2_SERAPH_JUDGMENT': {
+        this.dragArm = 'R';
+        this.detachedArm = 'L';
+        this.windupDur = 22;
+        this.recoverDur = 42;
+        this.ultTargetX = player.x;
+        this.ultSlamDone = false;
+        cds.P2_SERAPH_JUDGMENT = 460;
+        Sound.ultimate(false);
+        break;
+      }
+    }
   },
 
   update(dt: number, player: PlayerInterface) {
     const p2 = this.phase === 2;
+    const gy = GY();
     this.breathPhase += 0.028 * dt;
-    this.hoverPhase += (p2 ? 0.042 : 0.032) * dt;
+    this.hoverPhase += (p2 ? 0.04 : 0.032) * dt;
     this.ringAngle += (p2 ? 0.045 : 0.03) * dt;
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
     if (this.flinchTimer > 0) this.flinchTimer = Math.max(0, this.flinchTimer - dt);
     if (this.delayedHp > this.hp) this.delayedHp = Math.max(this.hp, this.delayedHp - 5.5 * dt);
+
+    const applySwordHit = (
+      dmg: number,
+      knockDir: number,
+      ax: number,
+      ay: number,
+      aura: TelegraphTone,
+      onParryCb?: () => void
+    ) => {
+      if (aura === 'YELLOW') {
+        player.receiveAttack(dmg, knockDir, ax, ay, true, this, onParryCb ?? null);
+      } else if (aura === 'PURPLE') {
+        player.receiveAttack(dmg, knockDir, ax, ay, false, this, null, { purpleGuardBreak: true });
+      } else {
+        player.receiveAttack(dmg, knockDir, ax, ay, false, this);
+      }
+    };
 
     if (this.state === 'DEAD') {
       const prevT = this.stateTimer ?? 0;
@@ -1101,6 +1657,7 @@ export const SeraphionBoss: BossEntity & {
       const curT = this.stateTimer;
       this.hoverY = Math.max(-28, this.hoverY - 0.3 * dt);
       this.torsoTilt = lerp(this.torsoTilt, 0.38, 0.06);
+      this.headPitchOffset = -0.18;
       this.armAngleR = lerp(this.armAngleR, 2.35, 0.06);
       this.armAngleL = lerp(this.armAngleL, 0.6, 0.06);
       this.bladeRotR = lerp(this.bladeRotR, 2.35, 0.06);
@@ -1124,6 +1681,7 @@ export const SeraphionBoss: BossEntity & {
 
     if (this.state === 'PHASE_CHANGE') {
       this.hoverY = lerp(this.hoverY, 24, 0.08 * dt);
+      this.headPitchOffset = lerp(this.headPitchOffset, -0.12, 0.1 * dt);
       this.armAngleR = lerp(this.armAngleR, 2.15, 0.08 * dt);
       this.armAngleL = lerp(this.armAngleL, -2.15, 0.08 * dt);
       this.bladeRotR = lerp(this.bladeRotR, 2.25, 0.08 * dt);
@@ -1133,6 +1691,7 @@ export const SeraphionBoss: BossEntity & {
       }
       if (t >= 48) {
         this.hoverY = 0;
+        this.headPitchOffset = 0;
         this.state = 'IDLE';
         this.stateTimer = 0;
       }
@@ -1143,72 +1702,1035 @@ export const SeraphionBoss: BossEntity & {
     if (this.state === 'STAGGER') {
       this.hoverY = lerp(this.hoverY, 0, 0.15 * dt);
       this.torsoTilt = lerp(this.torsoTilt, 0.34, 0.12 * dt);
-      this.armAngleR = lerp(this.armAngleR, 2.1, 0.1 * dt);
-      this.armAngleL = lerp(this.armAngleL, 0.55, 0.1 * dt);
-      this.bladeRotR = lerp(this.bladeRotR, 2.0, 0.1 * dt);
-      this.bladeRotL = lerp(this.bladeRotL, 0.55, 0.1 * dt);
+      this.headPitchOffset = -0.16;
+      this.armAngleR = lerp(this.armAngleR, 2.0, 0.1 * dt);
+      this.armAngleL = lerp(this.armAngleL, 0.45, 0.1 * dt);
+      this.bladeRotR = lerp(this.bladeRotR, 1.9, 0.1 * dt);
+      this.bladeRotL = lerp(this.bladeRotL, 0.45, 0.1 * dt);
+      this.vx *= Math.pow(0.84, dt);
+      this.x = clamp(this.x + this.vx * dt, 90, WW() - 90);
       if (t >= 140) {
         this.state = 'IDLE';
         this.stateTimer = 0;
         this.posture = 0;
-        this.torsoTilt = 0.05;
+        this.torsoTilt = 0.04;
+        this.headPitchOffset = 0;
       }
       this.updateParts();
       return;
     }
 
-    // Heavy hover-walk <-> IDLE pacing (attacks cleared pending combat rework)
+    // Tick cooldowns & planted sword wall timer
+    this.combatTicks += dt;
+    for (const k of Object.keys(this.patternCooldowns) as SeraphionPattern[]) {
+      if (this.patternCooldowns[k] > 0) this.patternCooldowns[k] = Math.max(0, this.patternCooldowns[k] - dt);
+    }
+
+    if (this.wallState === 'PLANTED') {
+      this.wallTimer -= dt;
+    } else if (this.wallState === 'REBOUND') {
+      this.wallTimer -= dt;
+      const hand = this.wallSide === 'R' ? this.handRPos : this.handLPos;
+      const prog = clamp(1 - this.wallTimer / 14, 0, 1);
+      this.wallX = lerp(this.wallStartX, hand.x, prog);
+      this.wallY = lerp(this.wallStartY, hand.y, prog);
+      if (this.wallTimer <= 0) {
+        this.wallState = 'NONE';
+        if (this.wallSide === 'R') this.hasBladeR = true;
+        else this.hasBladeL = true;
+        Sound.slash(2);
+        Effects.spawnParticles(hand.x, hand.y, auraHex(this.wallAura), 10, 2.8, 2);
+      }
+    }
+
+    // Update flying boomerangs independently so combat stays fluid
+    for (let i = this.boomerangs.length - 1; i >= 0; i--) {
+      const b = this.boomerangs[i];
+      b.timer += dt;
+      b.spin += 0.42 * dt;
+      const hand = b.side === 'R' ? this.handRPos : this.handLPos;
+      if (b.phase === 'OUT') {
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        if (Math.random() < 0.55) {
+          Effects.spawnParticles(b.x, b.y, auraHex(b.aura), 1, 1.8, 1.5);
+        }
+        if (!b.hitOut && Math.hypot(player.x - b.x, player.y - 12 - b.y) < 34) {
+          b.hitOut = true;
+          const kDir = b.vx >= 0 ? 1 : -1;
+          applySwordHit(18, kDir, b.x, b.y, b.aura, () => {
+            b.parriedOut = true;
+            b.phase = 'BACK';
+            b.timer = 0;
+            this.addPosture!(38);
+            this.flinchTimer = 10;
+          });
+        }
+        const traveled = Math.abs(b.x - b.startX);
+        if (traveled >= Math.abs(b.targetX - b.startX) || b.x < 40 || b.x > WW() - 40) {
+          b.phase = 'APEX';
+          b.timer = 0;
+        }
+      } else if (b.phase === 'APEX') {
+        if (b.timer >= 9) {
+          b.phase = 'BACK';
+          b.timer = 0;
+        }
+      } else {
+        const ang = Math.atan2(hand.y - b.y, hand.x - b.x);
+        const retSpd = b.parriedOut ? 11.5 : 8.4;
+        b.vx = Math.cos(ang) * retSpd;
+        b.vy = Math.sin(ang) * retSpd;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        if (Math.random() < 0.5) {
+          Effects.spawnParticles(b.x, b.y, auraHex(b.aura), 1, 1.6, 1.4);
+        }
+        if (!b.parriedOut && !b.hitBack && Math.hypot(player.x - b.x, player.y - 12 - b.y) < 32) {
+          b.hitBack = true;
+          const kDir = b.vx >= 0 ? 1 : -1;
+          applySwordHit(16, kDir, b.x, b.y, b.aura, () => {
+            b.parriedOut = true;
+            this.addPosture!(34);
+          });
+        }
+        if (Math.hypot(hand.x - b.x, hand.y - b.y) < 24 || b.timer > 110) {
+          if (b.side === 'R') this.hasBladeR = true;
+          else this.hasBladeL = true;
+          Sound.slash(1);
+          Effects.spawnParticles(hand.x, hand.y, auraHex(b.aura), 8, 2.5, 1.8);
+          this.boomerangs.splice(i, 1);
+        }
+      }
+    }
+
+    // Update active laser beams (Eye beam + Funnel beams)
+    for (let i = this.activeBeams.length - 1; i >= 0; i--) {
+      const bm = this.activeBeams[i];
+      bm.life += dt;
+      if (!bm.didHit && bm.life <= bm.maxLife * 0.72) {
+        const d = BossUtil.pointToSeg(player.x, player.y - 12, bm.x1, bm.y1, bm.x2, bm.y2);
+        if (d <= bm.width * 0.5 + 9) {
+          bm.didHit = true;
+          const kDir = player.x < bm.x1 ? -1 : 1;
+          if (bm.tone === 'YELLOW') {
+            player.receiveAttack(bm.dmg, kDir, player.x, player.y - 12, true, this, () => {
+              if (bm.isFunnelBeam && bm.funnelIdx >= 0 && this.funnels[bm.funnelIdx]) {
+                // P2 autonomous funnel reflect downs ONLY that funnel for ~8 seconds (NO damage to boss)
+                if (this.phase === 2 && this.currentPattern !== 'EYE_FUNNEL_BEAMS') {
+                  const f = this.funnels[bm.funnelIdx];
+                  f.downTimer = 480;
+                  f.aimTimer = 0;
+                  f.aimLocked = false;
+                  f.flash = 16;
+                  Effects.addShockwave(f.x, f.y, '#ffe055', 42, 2);
+                  Effects.spawnParticles(f.x, f.y, '#ffe055', 16, 3.6, 2);
+                  Effects.spawnFloatingText(f.x, f.y - 14, 'FUNNEL DOWN!', '#ffe055', 17);
+                } else {
+                  // During boss beam combo (EYE_FUNNEL_BEAMS), parrying funnel follow-up beam adds posture
+                  this.addPosture!(28);
+                  if (this.funnels[bm.funnelIdx]) this.funnels[bm.funnelIdx].flash = 12;
+                }
+              }
+            });
+          } else {
+            player.receiveAttack(bm.dmg, kDir, player.x, player.y - 12, false, this);
+          }
+        }
+      }
+      if (bm.life >= bm.maxLife) {
+        this.activeBeams.splice(i, 1);
+      }
+    }
+
+    // P2 Passive: 4 funnels periodically fire yellow beams in sequence independently of boss attacks
+    if (p2 && this.currentPattern !== 'EYE_FUNNEL_BEAMS') {
+      for (let i = 0; i < 4; i++) {
+        const f = this.funnels[i];
+        if (!f) continue;
+        if (f.downTimer > 0) {
+          f.downTimer = Math.max(0, f.downTimer - dt);
+          if (Math.random() < 0.08 * dt) {
+            Effects.spawnParticles(f.x, f.y, '#64748b', 1, 1.0, 1.3);
+          }
+          if (f.downTimer === 0) {
+            f.autoCooldown = 140 + i * 45;
+            f.flash = 10;
+            Effects.spawnParticles(f.x, f.y, '#ffe078', 8, 2.2, 1.6);
+          }
+          continue;
+        }
+        if (f.aimTimer > 0) {
+          f.aimTimer -= dt;
+          if (f.aimTimer > 10) {
+            f.aimX = lerp(f.aimX, player.x, 0.25);
+            f.aimY = lerp(f.aimY, player.y - 12, 0.25);
+          } else {
+            f.aimLocked = true;
+          }
+          if (f.aimTimer <= 0) {
+            const ang = Math.atan2(f.aimY - f.y, f.aimX - f.x);
+            this.activeBeams.push({
+              x1: f.x,
+              y1: f.y,
+              x2: f.x + Math.cos(ang) * 760,
+              y2: f.y + Math.sin(ang) * 760,
+              tone: 'YELLOW',
+              life: 0,
+              maxLife: 11,
+              width: 10,
+              dmg: 15,
+              didHit: false,
+              isFunnelBeam: true,
+              funnelIdx: i,
+            });
+            f.flash = 10;
+            f.aimLocked = false;
+            f.autoCooldown = 360;
+            Sound.slash(2);
+          }
+        } else {
+          f.autoCooldown -= dt;
+          if (f.autoCooldown <= 0) {
+            f.aimTimer = 28;
+            f.aimX = player.x;
+            f.aimY = player.y - 12;
+            f.aimLocked = false;
+            f.flash = 8;
+          }
+        }
+      }
+    }
+
+    // === STATE MACHINE ===
+    if (this.state === 'COLOR_SHIFT') {
+      if (t < 14) {
+        this.hoverY = lerp(this.hoverY, 10, 0.18 * dt);
+        this.torsoTilt = lerp(this.torsoTilt, -0.06, 0.16 * dt);
+        this.headPitchOffset = lerp(this.headPitchOffset, -0.06, 0.16 * dt);
+        this.armAngleR = lerp(this.armAngleR, 1.18, 0.22 * dt);
+        this.armAngleL = lerp(this.armAngleL, -1.18, 0.22 * dt);
+        this.bladeRotR = lerp(this.bladeRotR, 1.38, 0.22 * dt);
+        this.bladeRotL = lerp(this.bladeRotL, -1.38, 0.22 * dt);
+      } else {
+        if (!this.shiftDone) {
+          this.shiftDone = true;
+          this.shiftBladeAuras();
+        }
+        this.hoverY = lerp(this.hoverY, 0, 0.18 * dt);
+        this.torsoTilt = lerp(this.torsoTilt, 0.04, 0.16 * dt);
+        this.headPitchOffset = lerp(this.headPitchOffset, 0, 0.16 * dt);
+        this.armAngleR = lerp(this.armAngleR, 0.44, 0.18 * dt);
+        this.armAngleL = lerp(this.armAngleL, -0.46, 0.18 * dt);
+        this.bladeRotR = lerp(this.bladeRotR, 0.8, 0.18 * dt);
+        this.bladeRotL = lerp(this.bladeRotL, -0.8, 0.18 * dt);
+      }
+      if (t >= 28) {
+        this.state = 'IDLE';
+        this.stateTimer = 0;
+        this.hoverY = 0;
+        this.headPitchOffset = 0;
+      }
+      this.updateParts();
+      return;
+    }
+
+    if (this.state === 'RETRIEVE_SWORD') {
+      const distWall = this.wallX - this.x;
+      this.facing = distWall < 0 ? -1 : 1;
+      const stopX = this.wallX - this.facing * 42;
+      if (this.subPhase === 0) {
+        const diff = stopX - this.x;
+        if (Math.abs(diff) > 10) {
+          const spd = Math.sign(diff) * Math.min(Math.abs(diff), 6.2);
+          this.vx = lerp(this.vx, spd, 0.24 * dt);
+          this.x = clamp(this.x + this.vx * dt, 80, WW() - 80);
+          this.torsoTilt = lerp(this.torsoTilt, 0.14, 0.16 * dt);
+        } else {
+          this.vx = 0;
+          this.subPhase = 1;
+          this.stateTimer = 0;
+          this.retrieveGrabbed = false;
+        }
+      } else {
+        const grabT = this.stateTimer;
+        if (grabT < 12) {
+          this.hoverY = lerp(this.hoverY, -6, 0.2 * dt);
+          this.torsoTilt = lerp(this.torsoTilt, 0.22, 0.2 * dt);
+          if (this.wallSide === 'R') this.armAngleR = lerp(this.armAngleR, 0.65, 0.24 * dt);
+          else this.armAngleL = lerp(this.armAngleL, 0.65, 0.24 * dt);
+        } else {
+          if (!this.retrieveGrabbed) {
+            this.retrieveGrabbed = true;
+            this.wallState = 'NONE';
+            if (this.wallSide === 'R') this.hasBladeR = true;
+            else this.hasBladeL = true;
+            Sound.slash(2);
+            Effects.addShockwave(this.wallX, gy - 20, auraHex(this.wallAura), 44, 2);
+            Effects.spawnParticles(this.wallX, gy - 16, auraHex(this.wallAura), 14, 3.2, 2);
+          }
+          this.hoverY = lerp(this.hoverY, 6, 0.2 * dt);
+          this.torsoTilt = lerp(this.torsoTilt, -0.05, 0.18 * dt);
+          if (this.wallSide === 'R') {
+            this.armAngleR = lerp(this.armAngleR, 0.44, 0.2 * dt);
+            this.bladeRotR = lerp(this.bladeRotR, 0.8, 0.2 * dt);
+          } else {
+            this.armAngleL = lerp(this.armAngleL, -0.46, 0.2 * dt);
+            this.bladeRotL = lerp(this.bladeRotL, -0.8, 0.2 * dt);
+          }
+          if (grabT >= 24) {
+            this.hoverY = 0;
+            this.state = 'IDLE';
+            this.stateTimer = 0;
+          }
+        }
+      }
+      this.updateParts();
+      return;
+    }
+
+    if (this.state === 'WINDUP') {
+      const pat = this.currentPattern;
+      const wd = this.windupDur;
+      const prog = clamp(t / wd, 0, 1);
+
+      if (pat === 'ALTERNATING_DUO') {
+        const arm = this.duoOrder[this.subPhase] ?? 'R';
+        this.torsoTilt = lerp(this.torsoTilt, this.duoDelayed ? -0.24 : -0.15, 0.16 * dt);
+        this.headPitchOffset = lerp(this.headPitchOffset, -0.06, 0.16 * dt);
+        if (arm === 'R') {
+          this.armAngleR = lerp(this.armAngleR, this.duoDelayed ? 2.15 : 1.85, 0.2 * dt);
+          this.bladeRotR = lerp(this.bladeRotR, this.duoDelayed ? -1.05 : -0.75, 0.2 * dt);
+          this.armAngleL = lerp(this.armAngleL, -0.58, 0.14 * dt);
+          this.bladeRotL = lerp(this.bladeRotL, -0.95, 0.14 * dt);
+          if (this.duoDelayed && Math.random() < 0.45 * dt) {
+            Effects.spawnParticles(this.tipRPos.x, this.tipRPos.y, auraHex(this.auraR), 1, 2.2, 1.8);
+          }
+        } else {
+          this.armAngleL = lerp(this.armAngleL, this.duoDelayed ? -2.15 : -1.85, 0.2 * dt);
+          this.bladeRotL = lerp(this.bladeRotL, this.duoDelayed ? 1.05 : 0.75, 0.2 * dt);
+          this.armAngleR = lerp(this.armAngleR, 0.58, 0.14 * dt);
+          this.bladeRotR = lerp(this.bladeRotR, 0.95, 0.14 * dt);
+          if (this.duoDelayed && Math.random() < 0.45 * dt) {
+            Effects.spawnParticles(this.tipLPos.x, this.tipLPos.y, auraHex(this.auraL), 1, 2.2, 1.8);
+          }
+        }
+        if (t >= wd) {
+          this.state = 'ATTACK';
+          this.stateTimer = 0;
+          this.attackDidHit = false;
+          this.vx = this.facing * 4.8;
+          Sound.swordSwing();
+        }
+      } else if (pat === 'SWORD_WALL_DROP') {
+        this.hoverY = lerp(this.hoverY, 12, 0.16 * dt);
+        this.torsoTilt = lerp(this.torsoTilt, -0.1, 0.15 * dt);
+        if (this.wallSide === 'R') {
+          this.armAngleR = lerp(this.armAngleR, 2.52, 0.22 * dt);
+          this.bladeRotR = lerp(this.bladeRotR, 0.12, 0.22 * dt);
+        } else {
+          this.armAngleL = lerp(this.armAngleL, -2.52, 0.22 * dt);
+          this.bladeRotL = lerp(this.bladeRotL, -0.12, 0.22 * dt);
+        }
+        if (t < wd * 0.55) {
+          this.wallX = lerp(this.wallX, clamp(player.x, 76, WW() - 76), 0.18 * dt);
+        }
+        if (t >= wd) {
+          this.state = 'ATTACK';
+          this.stateTimer = 0;
+          this.wallState = 'DROPPING';
+          this.wallDidHit = false;
+          if (this.wallSide === 'R') {
+            this.hasBladeR = false;
+            this.wallStartX = this.handRPos.x;
+            this.wallStartY = this.handRPos.y;
+          } else {
+            this.hasBladeL = false;
+            this.wallStartX = this.handLPos.x;
+            this.wallStartY = this.handLPos.y;
+          }
+          this.wallY = this.wallStartY;
+          Sound.slash(2);
+        }
+      } else if (pat === 'CLOSE_CRYSTAL_PUNISH') {
+        this.hoverY = lerp(this.hoverY, 20, 0.16 * dt);
+        this.torsoTilt = lerp(this.torsoTilt, -0.14, 0.16 * dt);
+        this.armAngleR = lerp(this.armAngleR, 1.15, 0.18 * dt);
+        this.armAngleL = lerp(this.armAngleL, -1.15, 0.18 * dt);
+        this.bladeRotR = lerp(this.bladeRotR, 1.25, 0.18 * dt);
+        this.bladeRotL = lerp(this.bladeRotL, -1.25, 0.18 * dt);
+        if (Math.random() < 0.45 * dt) {
+          Effects.spawnParticles(this.x + (Math.random() - 0.5) * 32, gy - 40, '#ff4455', 1, 2.2, 1.8);
+        }
+        if (t >= wd) {
+          this.state = 'ATTACK';
+          this.stateTimer = 0;
+          this.attackDidHit = false;
+          this.hoverY = -10;
+          Sound.bossSlam();
+          Effects.shakeMag = 7.5;
+          Effects.addShockwave(this.x, gy - 6, '#ff3344', 105, 3.2);
+          Effects.spawnParticles(this.x, gy - 8, '#ff5566', 24, 4.8, 2.2);
+          Effects.spawnParticles(this.x, gy - 6, '#99f6ff', 14, 3.8, 2.0);
+        }
+      } else if (pat === 'DASH_DRAG_SLASH') {
+        this.hoverY = lerp(this.hoverY, -10, 0.2 * dt);
+        this.torsoTilt = lerp(this.torsoTilt, 0.26, 0.2 * dt);
+        this.headPitchOffset = lerp(this.headPitchOffset, 0.08, 0.18 * dt);
+        this.dragActive = true;
+        if (this.dragArm === 'R') {
+          this.armAngleR = lerp(this.armAngleR, -0.32, 0.22 * dt);
+          this.armAngleL = lerp(this.armAngleL, -0.64, 0.18 * dt);
+        } else {
+          this.armAngleL = lerp(this.armAngleL, -0.52, 0.22 * dt);
+          this.armAngleR = lerp(this.armAngleR, 0.56, 0.18 * dt);
+        }
+        const tip = this.dragArm === 'R' ? this.tipRPos : this.tipLPos;
+        const aura = this.dragArm === 'R' ? this.auraR : this.auraL;
+        if (Math.random() < 0.55 * dt) {
+          Effects.spawnParticles(tip.x, gy - 2, auraHex(aura), 1, 2.5, 1.8);
+        }
+        if (t >= wd) {
+          this.state = 'ATTACK';
+          this.stateTimer = 0;
+          this.subPhase = 0; // 0: Dash drag, 1: Upward sweep
+          this.attackDidHit = false;
+          Sound.dash();
+        }
+      } else if (pat === 'TWIN_BOOMERANG') {
+        this.torsoTilt = lerp(this.torsoTilt, -0.14, 0.18 * dt);
+        this.armAngleR = lerp(this.armAngleR, 1.95, 0.22 * dt);
+        this.bladeRotR = lerp(this.bladeRotR, -0.9, 0.22 * dt);
+        this.armAngleL = lerp(this.armAngleL, -1.65, 0.18 * dt);
+        this.bladeRotL = lerp(this.bladeRotL, 0.7, 0.18 * dt);
+        if (t >= wd) {
+          this.state = 'ATTACK';
+          this.stateTimer = 0;
+          this.subPhase = 0;
+        }
+      } else if (pat === 'DETACHED_MID_CLEAVE') {
+        this.torsoTilt = lerp(this.torsoTilt, 0.12, 0.18 * dt);
+        const dir = this.facing;
+        if (this.detachedArm === 'R') {
+          this.armAngleR = lerp(this.armAngleR, 1.32, 0.22 * dt);
+        } else {
+          this.armAngleL = lerp(this.armAngleL, 1.25, 0.22 * dt);
+        }
+        this.detachedActive = true;
+        this.detachedX = lerp(this.detachedX, this.x + dir * 116, prog > 0.2 ? 0.26 : 1);
+        this.detachedY = lerp(this.detachedY, gy - 68, 0.24);
+        this.detachedRot = lerp(this.detachedRot, -dir * 1.15, 0.24);
+        if (t < 2) {
+          const hand = this.detachedArm === 'R' ? this.handRPos : this.handLPos;
+          this.detachedX = hand.x;
+          this.detachedY = hand.y;
+        }
+        if (t >= wd) {
+          this.state = 'ATTACK';
+          this.stateTimer = 0;
+          this.attackDidHit = false;
+          Sound.swordSwing();
+        }
+      } else if (pat === 'EYE_FUNNEL_BEAMS') {
+        this.hoverY = lerp(this.hoverY, 14, 0.16 * dt);
+        this.torsoTilt = lerp(this.torsoTilt, -0.08, 0.16 * dt);
+        this.armAngleR = lerp(this.armAngleR, 0.72, 0.16 * dt);
+        this.armAngleL = lerp(this.armAngleL, -0.72, 0.16 * dt);
+        if (t < wd * 0.64) {
+          this.beamTargetX = lerp(this.beamTargetX, player.x, 0.24);
+          this.beamTargetY = lerp(this.beamTargetY, player.y - 12, 0.24);
+        } else {
+          this.beamAimLocked = true;
+        }
+        if (Math.random() < 0.45 * dt) {
+          Effects.spawnParticles(this.headPos!.x, this.headPos!.y, '#ff4455', 1, 2.2, 1.6);
+        }
+        if (t >= wd) {
+          this.state = 'ATTACK';
+          this.stateTimer = 0;
+          this.beamFiredEye = false;
+          this.beamFunnelStep = 0;
+          this.beamFunnelTimer = 0;
+        }
+      } else if (pat === 'SANCTUARY_DISCHARGE') {
+        this.hoverY = lerp(this.hoverY, -6, 0.14 * dt);
+        this.torsoTilt = lerp(this.torsoTilt, 0.08, 0.14 * dt);
+        this.headPitchOffset = lerp(this.headPitchOffset, -0.1, 0.14 * dt);
+        this.armAngleR = lerp(this.armAngleR, 1.05, 0.16 * dt);
+        this.armAngleL = lerp(this.armAngleL, -1.05, 0.16 * dt);
+        this.bladeRotR = lerp(this.bladeRotR, 0.9, 0.16 * dt);
+        this.bladeRotL = lerp(this.bladeRotL, -0.9, 0.16 * dt);
+        if (Math.random() < 0.85 * dt) {
+          Effects.spawnParticles(Math.random() * WW(), gy - 4, prog > 0.7 ? '#ff4455' : '#66eeff', 2, 2.8, 2);
+        }
+        if (t >= wd) {
+          this.state = 'ATTACK';
+          this.stateTimer = 0;
+          this.attackDidHit = false;
+          Sound.bossSlam();
+          Sound.ultimate(false);
+          Effects.shakeMag = 9;
+          Effects.triggerFlash(0.32, '#ff3344');
+          for (let px = 60; px < WW(); px += 110) {
+            Effects.addShockwave(px, gy - 6, '#ff3344', 86, 2.8);
+            Effects.spawnParticles(px, gy - 14, '#ff5566', 10, 4.5, 2.4);
+          }
+        }
+      } else if (pat === 'P2_SERAPH_JUDGMENT') {
+        // Stage 0 preparation: low dash drag stance
+        this.hoverY = lerp(this.hoverY, -10, 0.22 * dt);
+        this.torsoTilt = lerp(this.torsoTilt, 0.28, 0.22 * dt);
+        this.dragActive = true;
+        this.armAngleR = lerp(this.armAngleR, -0.32, 0.22 * dt);
+        this.armAngleL = lerp(this.armAngleL, -0.58, 0.18 * dt);
+        if (t >= wd) {
+          this.state = 'ATTACK';
+          this.stateTimer = 0;
+          this.subPhase = 0; // 0: Drag dash, 1: Drag uppercut, 2: Detached mid cleave windup, 3: Detached cleave active, 4: Ascend slam windup, 5: Plunge slam
+          this.attackDidHit = false;
+          Sound.dash();
+        }
+      }
+      this.updateParts();
+      return;
+    }
+
+    if (this.state === 'ATTACK') {
+      const pat = this.currentPattern;
+      const dir = this.facing;
+
+      if (pat === 'ALTERNATING_DUO') {
+        const arm = this.duoOrder[this.subPhase] ?? 'R';
+        const aura = arm === 'R' ? this.auraR : this.auraL;
+        this.vx *= Math.pow(0.84, dt);
+        this.x = clamp(this.x + this.vx * dt, 80, WW() - 80);
+        this.torsoTilt = lerp(this.torsoTilt, 0.22, 0.28 * dt);
+        this.headPitchOffset = lerp(this.headPitchOffset, 0.05, 0.22 * dt);
+        if (arm === 'R') {
+          this.armAngleR = lerp(this.armAngleR, -0.52, 0.36 * dt);
+          this.bladeRotR = lerp(this.bladeRotR, 1.45, 0.36 * dt);
+        } else {
+          this.armAngleL = lerp(this.armAngleL, 0.52, 0.36 * dt);
+          this.bladeRotL = lerp(this.bladeRotL, -1.45, 0.36 * dt);
+        }
+
+        if (t >= 2 && t <= 8 && !this.attackDidHit) {
+          if (t < 3.5) {
+            Effects.addSlash(
+              this.x + dir * 56,
+              gy - 52,
+              dir > 0 ? (arm === 'R' ? 0.35 : -0.35) : Math.PI + (arm === 'R' ? -0.35 : 0.35),
+              74,
+              2.3,
+              auraHex(aura),
+              true
+            );
+          }
+          const hand = arm === 'R' ? this.handRPos : this.handLPos;
+          const tip = arm === 'R' ? this.tipRPos : this.tipLPos;
+          const dSeg = BossUtil.pointToSeg(player.x, player.y - 12, hand.x, hand.y, tip.x, tip.y);
+          const inSwing =
+            (player.x - this.x) * dir > -24 &&
+            Math.abs(player.x - this.x) <= 138 &&
+            player.y >= gy - 110;
+          if (dSeg < 30 || inSwing) {
+            this.attackDidHit = true;
+            const dmg = this.subPhase === 0 ? 18 : 20;
+            applySwordHit(dmg, dir, tip.x, tip.y, aura);
+          }
+        }
+
+        if (t >= 11) {
+          const canChainSecond = this.subPhase === 0 && this.hasBladeR && this.hasBladeL;
+          if (canChainSecond) {
+            this.subPhase = 1;
+            this.state = 'WINDUP';
+            this.stateTimer = 0;
+            this.facing = player.x < this.x ? -1 : 1;
+            // Low probability delay on Hit 2 to catch early parries
+            this.duoDelayed = Math.random() < 0.26;
+            this.windupDur = this.duoDelayed ? (p2 ? 30 : 34) : p2 ? 16 : 19;
+            const nextArm = this.duoOrder[1];
+            const nextTone = nextArm === 'R' ? this.auraR : this.auraL;
+            Sound.bossWarn(nextTone !== 'YELLOW');
+          } else {
+            this.state = 'RECOVER';
+            this.stateTimer = 0;
+          }
+        }
+      } else if (pat === 'SWORD_WALL_DROP') {
+        const dropDur = 11;
+        const prog = clamp(t / dropDur, 0, 1);
+        this.wallX = lerp(this.wallStartX, this.wallX, 0.2);
+        this.wallY = lerp(this.wallStartY, gy, prog * prog);
+        if (this.wallSide === 'R') this.armAngleR = lerp(this.armAngleR, 0.5, 0.25 * dt);
+        else this.armAngleL = lerp(this.armAngleL, -0.5, 0.25 * dt);
+
+        if (!this.wallDidHit && prog >= 0.55) {
+          if (Math.abs(player.x - this.wallX) <= 30 && player.y >= gy - 78) {
+            this.wallDidHit = true;
+            const kDir = player.x < this.wallX ? -1 : 1;
+            applySwordHit(22, kDir, this.wallX, gy - 20, this.wallAura, () => {
+              this.wallState = 'REBOUND';
+              this.wallTimer = 14;
+              this.wallStartX = this.wallX;
+              this.wallStartY = this.wallY;
+              this.addPosture!(54);
+              this.flinchTimer = 14;
+            });
+          }
+        }
+
+        if (this.wallState === 'REBOUND') {
+          this.state = 'RECOVER';
+          this.stateTimer = 0;
+        } else if (t >= dropDur) {
+          this.wallState = 'PLANTED';
+          this.wallY = gy;
+          this.wallTimer = 600; // 10 seconds physical wall
+          Sound.bossSlam();
+          Effects.shakeMag = 6;
+          Effects.addShockwave(this.wallX, gy - 4, auraHex(this.wallAura), 78, 2.5);
+          Effects.spawnParticles(this.wallX, gy - 8, auraHex(this.wallAura), 22, 4.2, 2.2);
+          this.state = 'RECOVER';
+          this.stateTimer = 0;
+        }
+      } else if (pat === 'CLOSE_CRYSTAL_PUNISH') {
+        this.hoverY = lerp(this.hoverY, -8, 0.25 * dt);
+        this.torsoTilt = lerp(this.torsoTilt, 0.16, 0.25 * dt);
+        if (!this.attackDidHit && t <= 6) {
+          if (Math.abs(player.x - this.x) <= 92 && player.y >= gy - 78) {
+            this.attackDidHit = true;
+            const kDir = player.x < this.x ? -1 : 1;
+            player.receiveAttack(26, kDir, this.x, gy - 18, false, this, null, {
+              knockSpeedX: 7.4,
+              knockSpeedY: -4.2,
+            });
+          }
+        }
+        if (t >= 14) {
+          this.state = 'RECOVER';
+          this.stateTimer = 0;
+        }
+      } else if (pat === 'DASH_DRAG_SLASH') {
+        const aura = this.dragArm === 'R' ? this.auraR : this.auraL;
+        if (this.subPhase === 0) {
+          // High-speed low drag dash with abundant floor friction sparks
+          this.dragActive = true;
+          this.hoverY = lerp(this.hoverY, -10, 0.25 * dt);
+          this.torsoTilt = lerp(this.torsoTilt, 0.28, 0.22 * dt);
+          const dashSpd = p2 ? 10.6 : 8.6;
+          this.vx = dir * dashSpd;
+          this.x = clamp(this.x + this.vx * dt, 80, WW() - 80);
+          const tip = this.dragArm === 'R' ? this.tipRPos : this.tipLPos;
+          if (Math.random() < 0.9 * dt) {
+            const sparkAng = dir < 0 ? -0.14 - Math.random() * 0.65 : Math.PI + 0.14 + Math.random() * 0.65;
+            Effects.addSparkLine(tip.x, gy - 2, sparkAng, 14 + Math.random() * 18, auraHex(aura));
+            Effects.spawnParticles(tip.x, gy - 2, '#ffffff', 2, 3.4, 2, 0.08);
+            Effects.spawnParticles(tip.x, gy - 1, '#99f6ff', 2, 3.0, 2.2, 0.07);
+          }
+          const distAhead = (player.x - this.x) * dir;
+          if (distAhead <= 82 || t >= 24) {
+            this.subPhase = 1;
+            this.stateTimer = 0;
+            this.dragActive = false;
+            this.attackDidHit = false;
+            Sound.swordSwing();
+          }
+        } else {
+          // Violent upward sweep from ground!
+          this.vx *= Math.pow(0.82, dt);
+          this.x = clamp(this.x + this.vx * dt, 80, WW() - 80);
+          this.hoverY = lerp(this.hoverY, 10, 0.28 * dt);
+          this.torsoTilt = lerp(this.torsoTilt, -0.22, 0.3 * dt);
+          this.headPitchOffset = lerp(this.headPitchOffset, -0.1, 0.25 * dt);
+          if (this.dragArm === 'R') {
+            this.armAngleR = lerp(this.armAngleR, 2.15, 0.36 * dt);
+            this.bladeRotR = lerp(this.bladeRotR, 1.05, 0.36 * dt);
+          } else {
+            this.armAngleL = lerp(this.armAngleL, -2.15, 0.36 * dt);
+            this.bladeRotL = lerp(this.bladeRotL, -1.05, 0.36 * dt);
+          }
+          if (t >= 1 && t <= 7 && !this.attackDidHit) {
+            if (t < 2.5) {
+              Effects.addSlash(this.x + dir * 58, gy - 68, dir > 0 ? -0.45 : Math.PI + 0.45, 86, 2.4, auraHex(aura), true);
+            }
+            const hand = this.dragArm === 'R' ? this.handRPos : this.handLPos;
+            const tip = this.dragArm === 'R' ? this.tipRPos : this.tipLPos;
+            const dSeg = BossUtil.pointToSeg(player.x, player.y - 12, hand.x, hand.y, tip.x, tip.y);
+            const inArc =
+              (player.x - this.x) * dir > -22 &&
+              Math.abs(player.x - this.x) <= 135 &&
+              player.y >= gy - 125;
+            if (dSeg < 32 || inArc) {
+              this.attackDidHit = true;
+              applySwordHit(26, dir, tip.x, tip.y, aura);
+            }
+          }
+          if (t >= 12) {
+            this.state = 'RECOVER';
+            this.stateTimer = 0;
+          }
+        }
+      } else if (pat === 'TWIN_BOOMERANG') {
+        const spawnBoom = (side: BladeSide) => {
+          const hand = side === 'R' ? this.handRPos : this.handLPos;
+          const aura = side === 'R' ? this.auraR : this.auraL;
+          if (side === 'R') this.hasBladeR = false;
+          else this.hasBladeL = false;
+          const range = clamp(Math.abs(player.x - this.x) + 85, 220, 340);
+          const targetX = clamp(this.x + dir * range, 55, WW() - 55);
+          this.boomerangs.push({
+            side,
+            aura,
+            x: hand.x,
+            y: gy - 26,
+            vx: dir * (p2 ? 8.6 : 7.6),
+            vy: 0,
+            spin: 0,
+            phase: 'OUT',
+            timer: 0,
+            startX: hand.x,
+            targetX,
+            hitOut: false,
+            hitBack: false,
+            parriedOut: false,
+          });
+          Sound.slash(2);
+          Effects.spawnParticles(hand.x, hand.y, auraHex(aura), 10, 3.0, 2);
+        };
+        if (this.subPhase === 0) {
+          this.subPhase = 1;
+          this.torsoTilt = 0.16;
+          this.armAngleR = -0.35;
+          spawnBoom('R');
+        }
+        if (this.subPhase === 1) {
+          this.armAngleL = lerp(this.armAngleL, -1.95, 0.24 * dt);
+          if (t >= 16) {
+            this.subPhase = 2;
+            this.armAngleL = 0.35;
+            spawnBoom('L');
+          }
+        }
+        if (t >= 26) {
+          this.state = 'RECOVER';
+          this.stateTimer = 0;
+        }
+      } else if (pat === 'DETACHED_MID_CLEAVE') {
+        const aura = this.detachedArm === 'R' ? this.auraR : this.auraL;
+        const spinP = clamp(t / 11, 0, 1);
+        this.detachedX = this.x + dir * (132 + Math.sin(spinP * Math.PI) * 26);
+        this.detachedY = gy - 44 + Math.cos(spinP * Math.PI) * 14;
+        this.detachedRot += dir * 0.58 * dt;
+        if (t >= 1 && t <= 9 && !this.attackDidHit) {
+          if (t < 2.5) {
+            Effects.addSlash(this.x + dir * 138, gy - 48, dir > 0 ? 0 : Math.PI, 78, 2.7, auraHex(aura), true);
+          }
+          // Safe pocket (< 66px) directly hugging Seraphion; dangerous in mid-range [66..218]
+          const forwardDist = (player.x - this.x) * dir;
+          if (forwardDist >= 66 && forwardDist <= 218 && player.y >= gy - 110) {
+            this.attackDidHit = true;
+            applySwordHit(24, dir, this.detachedX, this.detachedY, aura);
+          }
+        }
+        if (t >= 12) {
+          this.detachedActive = false;
+          this.state = 'RECOVER';
+          this.stateTimer = 0;
+        }
+      } else if (pat === 'EYE_FUNNEL_BEAMS') {
+        if (!this.beamFiredEye) {
+          this.beamFiredEye = true;
+          const ang = Math.atan2(this.beamTargetY - this.headPos!.y, this.beamTargetX - this.headPos!.x);
+          this.activeBeams.push({
+            x1: this.headPos!.x,
+            y1: this.headPos!.y,
+            x2: this.headPos!.x + Math.cos(ang) * 860,
+            y2: this.headPos!.y + Math.sin(ang) * 860,
+            tone: 'RED',
+            life: 0,
+            maxLife: 15,
+            width: 18,
+            dmg: 24,
+            didHit: false,
+            isFunnelBeam: false,
+            funnelIdx: -1,
+          });
+          Sound.magicCast();
+          Effects.shakeMag = 4.5;
+          Effects.spawnParticles(this.headPos!.x, this.headPos!.y, '#ff4455', 18, 4.2, 2);
+        }
+
+        this.beamFunnelTimer += dt;
+        const stepInterval = p2 ? 9 : 11;
+        if (this.beamFunnelStep < 4 && this.beamFunnelTimer >= 6 + this.beamFunnelStep * stepInterval) {
+          const idx = this.beamFunnelStep;
+          this.beamFunnelStep++;
+          const fl = this.beamFunnelLock[idx];
+          if (fl && this.funnels[idx] && this.funnels[idx].downTimer <= 0) {
+            fl.active = true;
+            fl.timer = 0;
+            fl.tx = player.x;
+            fl.ty = player.y - 12;
+            fl.locked = false;
+            this.funnels[idx].flash = 8;
+          }
+        }
+
+        for (let idx = 0; idx < 4; idx++) {
+          const fl = this.beamFunnelLock[idx];
+          const f = this.funnels[idx];
+          if (!fl || !fl.active || !f) continue;
+          fl.timer += dt;
+          if (fl.timer < 7) {
+            fl.tx = lerp(fl.tx, player.x, 0.28);
+            fl.ty = lerp(fl.ty, player.y - 12, 0.28);
+          } else {
+            fl.locked = true;
+          }
+          if (fl.timer >= 14) {
+            fl.active = false;
+            const ang = Math.atan2(fl.ty - f.y, fl.tx - f.x);
+            this.activeBeams.push({
+              x1: f.x,
+              y1: f.y,
+              x2: f.x + Math.cos(ang) * 760,
+              y2: f.y + Math.sin(ang) * 760,
+              tone: 'YELLOW',
+              life: 0,
+              maxLife: 11,
+              width: 11,
+              dmg: 14,
+              didHit: false,
+              isFunnelBeam: true,
+              funnelIdx: idx,
+            });
+            f.flash = 10;
+            Sound.slash(2);
+          }
+        }
+
+        const allLocksDone = this.beamFunnelStep >= 4 && this.beamFunnelLock.every((l) => !l.active);
+        if (allLocksDone && t >= 30) {
+          this.state = 'RECOVER';
+          this.stateTimer = 0;
+        }
+      } else if (pat === 'SANCTUARY_DISCHARGE') {
+        this.hoverY = lerp(this.hoverY, -6, 0.2 * dt);
+        if (!this.attackDidHit && t <= 10) {
+          if (player.y > gy - 125) {
+            this.attackDidHit = true;
+            const kDir = player.x < this.x ? -1 : 1;
+            player.receiveAttack(34, kDir, player.x, gy - 32, false, this);
+          }
+        }
+        if (t >= 16) {
+          this.state = 'RECOVER';
+          this.stateTimer = 0;
+        }
+      } else if (pat === 'P2_SERAPH_JUDGMENT') {
+        // 3-part signature P2 Ultimate: (0) Drag Rush -> (1) Drag Sweep -> (2) Mid Cleave Prep -> (3) Mid Cleave -> (4) Wing Ascend -> (5) Heaven Cross Slam
+        if (this.subPhase === 0) {
+          this.dragActive = true;
+          this.hoverY = lerp(this.hoverY, -10, 0.25 * dt);
+          this.torsoTilt = lerp(this.torsoTilt, 0.28, 0.22 * dt);
+          this.vx = dir * 11.0;
+          this.x = clamp(this.x + this.vx * dt, 80, WW() - 80);
+          if (Math.random() < 0.9 * dt) {
+            Effects.addSparkLine(this.tipRPos.x, gy - 2, dir < 0 ? -0.35 : Math.PI + 0.35, 16, auraHex(this.auraR));
+            Effects.spawnParticles(this.tipRPos.x, gy - 2, '#ffffff', 2, 3.2, 2);
+          }
+          if ((player.x - this.x) * dir <= 80 || t >= 22) {
+            this.subPhase = 1;
+            this.stateTimer = 0;
+            this.dragActive = false;
+            this.attackDidHit = false;
+            Sound.swordSwing();
+          }
+        } else if (this.subPhase === 1) {
+          this.vx *= Math.pow(0.82, dt);
+          this.x = clamp(this.x + this.vx * dt, 80, WW() - 80);
+          this.hoverY = lerp(this.hoverY, 10, 0.28 * dt);
+          this.torsoTilt = lerp(this.torsoTilt, -0.2, 0.28 * dt);
+          this.armAngleR = lerp(this.armAngleR, 2.1, 0.38 * dt);
+          this.bladeRotR = lerp(this.bladeRotR, 1.0, 0.38 * dt);
+          if (t >= 1 && t <= 7 && !this.attackDidHit) {
+            if (t < 2.5) Effects.addSlash(this.x + dir * 58, gy - 68, dir > 0 ? -0.45 : Math.PI + 0.45, 86, 2.4, auraHex(this.auraR), true);
+            if ((player.x - this.x) * dir > -20 && Math.abs(player.x - this.x) <= 136 && player.y >= gy - 120) {
+              this.attackDidHit = true;
+              applySwordHit(22, dir, this.tipRPos.x, this.tipRPos.y, this.auraR);
+            }
+          }
+          if (t >= 11) {
+            this.subPhase = 2;
+            this.stateTimer = 0;
+            this.facing = player.x < this.x ? -1 : 1;
+            this.detachedActive = true;
+            this.detachedArm = 'L';
+            this.detachedX = this.handLPos.x;
+            this.detachedY = this.handLPos.y;
+            Sound.bossWarn(this.auraL !== 'YELLOW');
+          }
+        } else if (this.subPhase === 2) {
+          // Stage 2 Prep: Detached Mid-Range Cleave
+          this.torsoTilt = lerp(this.torsoTilt, 0.14, 0.22 * dt);
+          this.armAngleL = lerp(this.armAngleL, 1.25, 0.26 * dt);
+          this.detachedX = lerp(this.detachedX, this.x + dir * 116, 0.28);
+          this.detachedY = lerp(this.detachedY, gy - 64, 0.28);
+          this.detachedRot = lerp(this.detachedRot, -dir * 1.15, 0.28);
+          if (t >= 18) {
+            this.subPhase = 3;
+            this.stateTimer = 0;
+            this.attackDidHit = false;
+            Sound.swordSwing();
+          }
+        } else if (this.subPhase === 3) {
+          // Stage 2 Active: Detached Mid-Range Cleave
+          const spinP = clamp(t / 10, 0, 1);
+          this.detachedX = this.x + dir * (132 + Math.sin(spinP * Math.PI) * 26);
+          this.detachedY = gy - 44 + Math.cos(spinP * Math.PI) * 14;
+          this.detachedRot += dir * 0.62 * dt;
+          if (t >= 1 && t <= 8 && !this.attackDidHit) {
+            if (t < 2.5) Effects.addSlash(this.x + dir * 138, gy - 48, dir > 0 ? 0 : Math.PI, 78, 2.7, auraHex(this.auraL), true);
+            const forwardDist = (player.x - this.x) * dir;
+            if (forwardDist >= 64 && forwardDist <= 218 && player.y >= gy - 110) {
+              this.attackDidHit = true;
+              applySwordHit(22, dir, this.detachedX, this.detachedY, this.auraL);
+            }
+          }
+          if (t >= 11) {
+            this.detachedActive = false;
+            this.subPhase = 4;
+            this.stateTimer = 0;
+            this.ultTargetX = clamp(player.x, 110, WW() - 110);
+            Sound.bossWarn(true);
+            Sound.magicCast();
+          }
+        } else if (this.subPhase === 4) {
+          // Stage 3 Ascend: Wings flare, rises above target X with wide RED slam zone
+          this.hoverY = lerp(this.hoverY, 92, 0.18 * dt);
+          this.x = lerp(this.x, this.ultTargetX, 0.16 * dt);
+          this.torsoTilt = lerp(this.torsoTilt, -0.18, 0.18 * dt);
+          this.armAngleR = lerp(this.armAngleR, 2.35, 0.2 * dt);
+          this.armAngleL = lerp(this.armAngleL, -2.35, 0.2 * dt);
+          this.bladeRotR = lerp(this.bladeRotR, -0.45, 0.2 * dt);
+          this.bladeRotL = lerp(this.bladeRotL, 0.45, 0.2 * dt);
+          if (t < 15) {
+            this.ultTargetX = lerp(this.ultTargetX, clamp(player.x, 110, WW() - 110), 0.18 * dt);
+          }
+          if (t >= 28) {
+            this.subPhase = 5;
+            this.stateTimer = 0;
+            this.attackDidHit = false;
+            this.ultSlamDone = false;
+            Sound.swordSwing();
+          }
+        } else {
+          // Stage 3 Plunge: Heaven-splitting cross slam
+          this.hoverY = lerp(this.hoverY, -10, 0.42 * dt);
+          this.torsoTilt = lerp(this.torsoTilt, 0.3, 0.35 * dt);
+          this.armAngleR = lerp(this.armAngleR, 0.2, 0.42 * dt);
+          this.armAngleL = lerp(this.armAngleL, -0.2, 0.42 * dt);
+          this.bladeRotR = lerp(this.bladeRotR, 0.25, 0.42 * dt);
+          this.bladeRotL = lerp(this.bladeRotL, -0.25, 0.42 * dt);
+          if (!this.ultSlamDone && this.hoverY <= 8) {
+            this.ultSlamDone = true;
+            Sound.bossSlam();
+            Effects.shakeMag = 10;
+            Effects.triggerHitStop(6, 7);
+            Effects.addShockwave(this.x, gy - 6, '#ffe078', 150, 3.8);
+            Effects.addShockwave(this.x, gy - 6, '#ff3344', 105, 3);
+            Effects.spawnHeavyImpact(this.x, gy - 8, 1, '#ffe078');
+          }
+          if (this.ultSlamDone && !this.attackDidHit && t <= 12) {
+            if (Math.abs(player.x - this.x) <= 98 && player.y >= gy - 90) {
+              this.attackDidHit = true;
+              const kDir = player.x < this.x ? -1 : 1;
+              player.receiveAttack(34, kDir, this.x, gy - 20, false, this, null, {
+                knockSpeedX: 7.2,
+                knockSpeedY: -3.8,
+              });
+            }
+          }
+          if (t >= 16) {
+            this.state = 'RECOVER';
+            this.stateTimer = 0;
+          }
+        }
+      }
+      this.updateParts();
+      return;
+    }
+
+    if (this.state === 'RECOVER') {
+      this.vx *= Math.pow(0.82, dt);
+      this.x = clamp(this.x + this.vx * dt, 80, WW() - 80);
+      this.hoverY = lerp(this.hoverY, 0, 0.14 * dt);
+      this.torsoTilt = lerp(this.torsoTilt, 0.04, 0.14 * dt);
+      this.headPitchOffset = lerp(this.headPitchOffset, 0, 0.16 * dt);
+      this.armAngleR = lerp(this.armAngleR, 0.44, 0.14 * dt);
+      this.armAngleL = lerp(this.armAngleL, -0.46, 0.14 * dt);
+      this.bladeRotR = lerp(this.bladeRotR, 0.8, 0.14 * dt);
+      this.bladeRotL = lerp(this.bladeRotL, -0.8, 0.14 * dt);
+      if (t >= this.recoverDur) {
+        const swordPat =
+          this.currentPattern === 'ALTERNATING_DUO' ||
+          this.currentPattern === 'SWORD_WALL_DROP' ||
+          this.currentPattern === 'DASH_DRAG_SLASH' ||
+          this.currentPattern === 'TWIN_BOOMERANG' ||
+          this.currentPattern === 'DETACHED_MID_CLEAVE' ||
+          this.currentPattern === 'P2_SERAPH_JUDGMENT';
+        this.finishAttackToIdle(swordPat);
+      }
+      this.updateParts();
+      return;
+    }
+
+    // === IDLE & MOVE (smooth hover, swords poised clear of floor) ===
     const dx = player.x - this.x;
     const absDx = Math.abs(dx);
     if (absDx > 10) {
       this.facing = dx < 0 ? -1 : 1;
     }
 
+    // Check if planted sword duration (10s) expired -> boss walks/glides over to retrieve it
+    if (this.wallState === 'PLANTED' && this.wallTimer <= 0) {
+      this.state = 'RETRIEVE_SWORD';
+      this.stateTimer = 0;
+      this.subPhase = 0;
+      this.updateParts();
+      return;
+    }
+
     if (this.state === 'MOVE') {
       const moveDir = dx < 0 ? -1 : 1;
       this.walkCycle += (p2 ? 0.056 : 0.044) * dt;
-      const cadence = 0.62 + 0.52 * Math.pow(Math.max(0, Math.sin(this.walkCycle)), 0.85);
-      const moveSpd = (p2 ? 0.94 : 0.72) * cadence;
+      const cadence = 0.68 + 0.42 * Math.pow(Math.max(0, Math.sin(this.walkCycle)), 0.85);
+      const moveSpd = (p2 ? 1.12 : 0.88) * cadence;
       this.vx = lerp(this.vx, moveDir * moveSpd, Math.min(1, 0.16 * dt));
       this.x = clamp(this.x + this.vx * dt, 90, WW() - 90);
-      this.torsoTilt = lerp(this.torsoTilt, 0.11 + Math.sin(this.walkCycle) * 0.022, Math.min(1, 0.1 * dt));
+      this.torsoTilt = lerp(this.torsoTilt, 0.08 + Math.sin(this.walkCycle) * 0.018, Math.min(1, 0.1 * dt));
       this.hoverY = lerp(this.hoverY, Math.sin(this.walkCycle) * 2.2, Math.min(1, 0.12 * dt));
 
-      if (Math.abs(this.vx) > 0.22 && this.hoverY < 14) {
-        const gy = GY();
-        const emitDragFx = (tip: { x: number; y: number }) => {
-          if (tip.y < gy - 6) return;
-          if (Math.random() < 0.78 * dt) {
-            const sparkAng =
-              moveDir < 0
-                ? -0.14 - Math.random() * 0.62
-                : Math.PI + 0.14 + Math.random() * 0.62;
-            const sparkCol = Math.random() < 0.45 ? '#ffe88a' : Math.random() < 0.6 ? '#8cf4ff' : '#ffffff';
-            Effects.addSparkLine(tip.x, gy - 2, sparkAng, 11 + Math.random() * 15, sparkCol);
-          }
-          if (Math.random() < 0.65 * dt) {
-            Effects.spawnParticles(tip.x, gy - 2, '#99f6ff', 2, 2.9, 2, 0.08);
-            Effects.spawnParticles(tip.x, gy - 1, '#98a6bd', 1, 2.2, 2.2, 0.06);
-          }
-        };
-        emitDragFx(this.tipLPos);
-        emitDragFx(this.tipRPos);
-      }
-
-      if (absDx <= 116) {
-        this.state = 'IDLE';
-        this.stateTimer = 0;
+      if (t >= (p2 ? 24 : 34) || absDx <= 118) {
+        this.chooseAttack(player);
       }
     } else {
       this.state = 'IDLE';
-      this.hoverY = lerp(this.hoverY, 0, Math.min(1, 0.1 * dt));
-      this.torsoTilt = lerp(this.torsoTilt, 0.05, Math.min(1, 0.1 * dt));
+      this.hoverY = lerp(this.hoverY, 0, Math.min(1, 0.12 * dt));
+      this.torsoTilt = lerp(this.torsoTilt, 0.04, Math.min(1, 0.12 * dt));
+      this.headPitchOffset = lerp(this.headPitchOffset, 0, Math.min(1, 0.14 * dt));
       this.vx *= Math.pow(0.82, dt);
       this.x = clamp(this.x + this.vx * dt, 90, WW() - 90);
-      if ((absDx > 148 && t > 18) || absDx > 230) {
-        this.state = 'MOVE';
-        this.stateTimer = 0;
-        this.walkCycle = 0;
+      if (t >= (p2 ? 16 : 24)) {
+        if (absDx > 240 && Math.random() < 0.42) {
+          this.state = 'MOVE';
+          this.stateTimer = 0;
+          this.walkCycle = 0;
+        } else {
+          this.chooseAttack(player);
+        }
       }
     }
 
@@ -1223,35 +2745,117 @@ export const SeraphionBoss: BossEntity & {
     const dir = this.facing;
     const coreY = this.corePos!.y;
 
-    // 1. Ground shadow under hovering body + blade-tip contact shadows + drag-friction ground glow
+    const drawBladeWithAura = (bladeSpr: HTMLCanvasElement, aura: TelegraphTone) => {
+      const col = auraHex(aura);
+      const rgb = auraRgb(aura);
+      const auraPulse = 0.28 + Math.sin(this.hoverPhase * 2.8) * 0.12;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(${rgb}, ${auraPulse.toFixed(2)})`;
+      ctx.fillRect(-10, -2, 20, 128);
+      ctx.fillStyle = `rgba(${rgb}, ${(auraPulse + 0.18).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
+      ctx.drawImage(bladeSpr, Math.round(-bladeSpr.width / 2), -34);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = col;
+      ctx.fillRect(-2, 18, 4, 108);
+      ctx.restore();
+    };
+
+    // 1. Ground shadow under hovering body + active drag-scrape ground glow during Dash Drag
     const shadowScale = clamp(1 - this.hoverY / 240, 0.38, 1);
     ctx.fillStyle = `rgba(6, 12, 24, ${(0.48 * shadowScale).toFixed(2)})`;
     ctx.fillRect(Math.round(this.x - 48 * shadowScale), gy - 2, Math.round(96 * shadowScale), 4);
-    const drawTipContact = (tip: { x: number; y: number }) => {
-      if (tip.y < gy - 5) return;
-      ctx.fillStyle = 'rgba(6, 12, 24, 0.54)';
-      ctx.fillRect(Math.round(tip.x - 9), gy - 1, 18, 3);
-      if (this.state === 'MOVE' && Math.abs(this.vx) > 0.2) {
-        const trailDir = -Math.sign(this.vx || dir);
+    if (this.dragActive) {
+      const tip = this.dragArm === 'R' ? this.tipRPos : this.tipLPos;
+      if (tip.y >= gy - 8) {
         const sx = Math.round(tip.x);
+        const aura = this.dragArm === 'R' ? this.auraR : this.auraL;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = 'rgba(130, 242, 255, 0.62)';
-        ctx.fillRect(trailDir > 0 ? sx - 2 : sx - 16, gy - 2, 18, 2);
-        ctx.fillStyle = 'rgba(255, 236, 145, 0.82)';
+        ctx.fillStyle = `rgba(${auraRgb(aura)}, 0.72)`;
+        ctx.fillRect(dir < 0 ? sx - 2 : sx - 20, gy - 2, 22, 2);
+        ctx.fillStyle = '#ffffff';
         ctx.fillRect(sx - 3, gy - 3, 6, 3);
         ctx.restore();
       }
-    };
-    drawTipContact(this.tipRPos);
-    drawTipContact(this.tipLPos);
+    }
 
-    // 2. Phase 2 Modest Crystal Wings behind shoulders (Phase 1 has no back ornaments)
+    // 1b. Telegraph Danger Zones & Aiming Lines (behind boss/player for crisp readability)
+    if (this.state === 'WINDUP') {
+      const pat = this.currentPattern;
+      const prog = clamp((this.stateTimer ?? 0) / Math.max(1, this.windupDur), 0, 1);
+      if (pat === 'SWORD_WALL_DROP') {
+        BossUtil.drawDangerZone(ctx, this.wallX, gy, 34, 118, prog, this.wallAura);
+        BossUtil.drawTelegraphRing(ctx, this.wallX, gy - 68, prog, this.wallAura);
+      } else if (pat === 'CLOSE_CRYSTAL_PUNISH') {
+        BossUtil.drawDangerZone(ctx, this.x, gy, 184, 78, prog, 'RED');
+        BossUtil.drawTelegraphRing(ctx, this.x, gy - 36, prog, 'RED');
+      } else if (pat === 'DETACHED_MID_CLEAVE') {
+        const aura = this.detachedArm === 'R' ? this.auraR : this.auraL;
+        BossUtil.drawDangerZone(ctx, this.x + dir * 142, gy, 152, 108, prog, aura);
+        BossUtil.drawTelegraphRing(ctx, this.detachedX, this.detachedY, prog, aura);
+      } else if (pat === 'EYE_FUNNEL_BEAMS') {
+        ctx.save();
+        ctx.strokeStyle = this.beamAimLocked ? '#ff3344' : 'rgba(255, 68, 85, 0.55)';
+        ctx.lineWidth = this.beamAimLocked ? 2 : 1;
+        ctx.setLineDash(this.beamAimLocked ? [] : [6, 5]);
+        ctx.beginPath();
+        ctx.moveTo(this.headPos!.x, this.headPos!.y);
+        ctx.lineTo(this.beamTargetX, this.beamTargetY);
+        ctx.stroke();
+        ctx.restore();
+        BossUtil.drawTelegraphRing(ctx, this.headPos!.x, this.headPos!.y, prog, 'RED');
+      } else if (pat === 'SANCTUARY_DISCHARGE') {
+        BossUtil.drawDangerZone(ctx, WW() / 2, gy, WW(), 125, prog, 'RED');
+        for (const a of Const.ANCHORS) {
+          ctx.save();
+          ctx.strokeStyle = `rgba(102, 238, 255, ${(0.45 + 0.45 * Math.sin(performance.now() * 0.015)).toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(a.x, a.y, 12, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    } else if (this.state === 'ATTACK') {
+      const pat = this.currentPattern;
+      if (pat === 'SANCTUARY_DISCHARGE') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(255, 50, 75, 0.42)';
+        ctx.fillRect(0, gy - 125, WW(), 125);
+        ctx.fillStyle = 'rgba(140, 245, 255, 0.48)';
+        for (let px = 16; px < WW(); px += 38) {
+          const h = 95 + Math.sin(px + (this.stateTimer ?? 0) * 0.6) * 28;
+          ctx.fillRect(px, gy - h, 8, h);
+        }
+        ctx.restore();
+      } else if (pat === 'P2_SERAPH_JUDGMENT') {
+        if (this.subPhase === 2) {
+          const prog = clamp((this.stateTimer ?? 0) / 18, 0, 1);
+          BossUtil.drawDangerZone(ctx, this.x + dir * 141, gy, 154, 108, prog, this.auraL);
+        } else if (this.subPhase === 4) {
+          const prog = clamp((this.stateTimer ?? 0) / 28, 0, 1);
+          BossUtil.drawDangerZone(ctx, this.ultTargetX, gy, 196, 110, prog, 'RED');
+          BossUtil.drawTelegraphRing(ctx, this.ultTargetX, gy - 60, prog, 'RED');
+        }
+      }
+    }
+
+    // 2. Phase 2 Modest Crystal Wings behind shoulders
     if (p2) {
       ctx.save();
       ctx.translate(Math.round(this.x), Math.round(coreY - 14));
       ctx.rotate(this.torsoTilt * dir * 0.7);
-      const spreadBoost = this.state === 'PHASE_CHANGE' ? 0.16 : 0;
+      const spreadBoost = this.state === 'PHASE_CHANGE' || (this.currentPattern === 'P2_SERAPH_JUDGMENT' && this.subPhase >= 4) ? 0.2 : 0;
       const wingAngles = [-0.46, -0.14];
       const wingOffsetsY = [-10, 4];
       for (const side of [-1, 1]) {
@@ -1271,24 +2875,26 @@ export const SeraphionBoss: BossEntity & {
 
     const tiltRad = this.torsoTilt * dir;
 
-    // 3. Blade -> Rounded-Cap Forearm tucked inside Pauldron -> Articulated Pauldron
     const drawArmAndBlade = (
       shoulder: { x: number; y: number },
       hand: { x: number; y: number },
       tip: { x: number; y: number },
+      hasBlade: boolean,
+      aura: TelegraphTone,
       bladeSpr: HTMLCanvasElement,
       armAngle: number,
       restAngle: number,
       isRightArm: boolean,
       isLeftOnScreen: boolean
     ) => {
-      const bAng = Math.atan2(tip.y - hand.y, tip.x - hand.x) - Math.PI / 2;
-      ctx.save();
-      ctx.translate(Math.round(hand.x), Math.round(hand.y));
-      ctx.rotate(bAng);
-      if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
-      ctx.drawImage(bladeSpr, Math.round(-bladeSpr.width / 2), -34);
-      ctx.restore();
+      if (hasBlade) {
+        const bAng = Math.atan2(tip.y - hand.y, tip.x - hand.x) - Math.PI / 2;
+        ctx.save();
+        ctx.translate(Math.round(hand.x), Math.round(hand.y));
+        ctx.rotate(bAng);
+        drawBladeWithAura(bladeSpr, aura);
+        ctx.restore();
+      }
 
       const armAng = Math.atan2(hand.y - shoulder.y, hand.x - shoulder.x) - Math.PI / 2;
       ctx.save();
@@ -1296,9 +2902,14 @@ export const SeraphionBoss: BossEntity & {
       ctx.rotate(armAng);
       if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
       ctx.drawImage(sp.armSeg, Math.round(-sp.armSeg.width / 2), -4);
+      // Colored wrist sigil orb matching this arm's aura
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = auraHex(aura);
+      ctx.beginPath();
+      ctx.arc(0, 64, 4.2, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
 
-      // Track upward/outward arm lifts strongly so raised arms never poke above the pauldron
       const armDelta = armAngle - restAngle;
       const outwardLift = isRightArm ? armDelta : -armDelta;
       const pauldronDelta = outwardLift > 0 ? outwardLift * 0.8 : outwardLift * 0.16;
@@ -1312,10 +2923,21 @@ export const SeraphionBoss: BossEntity & {
       ctx.restore();
     };
 
-    // Player-side shoulder/arm/sword is the far side in 3/4 view -> drawn BEHIND torso
-    drawArmAndBlade(this.shoulderRPos, this.handRPos, this.tipRPos, sp.twinBlade, this.armAngleR, -0.18, true, dir < 0);
+    // 3. Far (player-side) Shoulder/Arm/Blade behind torso
+    drawArmAndBlade(
+      this.shoulderRPos,
+      this.handRPos,
+      this.tipRPos,
+      this.hasBladeR,
+      this.auraR,
+      sp.twinBlade,
+      this.armAngleR,
+      0.44,
+      true,
+      dir < 0
+    );
 
-    // 4. Lower Crystal Cradle & Twin Blade-Legs locked to the tilted torso waist joint
+    // 4. Lower Crystal Cradle & Twin Blade-Legs
     const ringWorldX = this.x - 54 * Math.sin(tiltRad);
     const ringWorldY = coreY + 54 * Math.cos(tiltRad);
     const lowerRot = tiltRad * 0.72 + Math.sin(this.hoverPhase - 0.6) * 0.018;
@@ -1326,7 +2948,7 @@ export const SeraphionBoss: BossEntity & {
     ctx.drawImage(sp.lowerChassis, Math.round(-sp.lowerChassis.width / 2), -40);
     ctx.restore();
 
-    // 5. Sculpted Torso & Double-V Gold Waist
+    // 5. Sculpted Torso & Chest Core
     ctx.save();
     ctx.translate(Math.round(this.x), Math.round(coreY));
     ctx.rotate(tiltRad);
@@ -1344,12 +2966,10 @@ export const SeraphionBoss: BossEntity & {
     ctx.restore();
     ctx.restore();
 
-    // 6. Upright Target-Locked 3/4 Diamond Head anchored at neck socket (stays level looking at player)
+    // 6. Upright Target-Locked 3/4 Diamond Head
     const neckWorldX = this.x + 28 * Math.sin(tiltRad);
     const neckWorldY = coreY - 28 * Math.cos(tiltRad);
-    const headPitch =
-      (this.state === 'STAGGER' || this.state === 'DEAD' ? -0.14 : 0) +
-      Math.sin(this.hoverPhase * 1.1) * 0.015;
+    const headPitch = this.headPitchOffset + Math.sin(this.hoverPhase * 1.1) * 0.015;
     ctx.save();
     ctx.translate(Math.round(neckWorldX), Math.round(neckWorldY));
     ctx.scale(dir < 0 ? 1 : -1, 1);
@@ -1363,21 +2983,162 @@ export const SeraphionBoss: BossEntity & {
     ctx.fillRect(-7, -24, 4, 8);
     ctx.restore();
 
-    // Camera-side (non-player-side) shoulder/arm/sword is the near side in 3/4 view -> drawn IN FRONT OF torso
-    drawArmAndBlade(this.shoulderLPos, this.handLPos, this.tipLPos, sp.twinBlade, this.armAngleL, -0.38, false, dir > 0);
+    // 7. Near (camera-side) Shoulder/Arm/Blade in front of torso
+    drawArmAndBlade(
+      this.shoulderLPos,
+      this.handLPos,
+      this.tipLPos,
+      this.hasBladeL,
+      this.auraL,
+      sp.twinBlade,
+      this.armAngleL,
+      -0.46,
+      false,
+      dir > 0
+    );
 
-    // 7. Flanking Feather-Bit Funnels drawn clearly in front/beside silhouette within viewport
-    const funnelCount = p2 ? 6 : 4;
-    for (let i = 0; i < funnelCount; i++) {
+    // 8. Windup Telegraph Cross on active swinging hand
+    if (this.state === 'WINDUP') {
+      const pat = this.currentPattern;
+      const prog = clamp((this.stateTimer ?? 0) / Math.max(1, this.windupDur), 0, 1);
+      if (pat === 'ALTERNATING_DUO') {
+        const arm = this.duoOrder[this.subPhase] ?? 'R';
+        const aura = arm === 'R' ? this.auraR : this.auraL;
+        const pos = arm === 'R' ? this.handRPos : this.handLPos;
+        BossUtil.drawTelegraphRing(ctx, pos.x, pos.y, prog, aura);
+        if (prog > 0.45) BossUtil.drawWindupCross(ctx, pos.x, pos.y, aura);
+      } else if (pat === 'DASH_DRAG_SLASH' || (pat === 'P2_SERAPH_JUDGMENT' && this.subPhase === 0)) {
+        const aura = this.dragArm === 'R' ? this.auraR : this.auraL;
+        const pos = this.dragArm === 'R' ? this.handRPos : this.handLPos;
+        BossUtil.drawTelegraphRing(ctx, pos.x, pos.y, prog, aura);
+        if (prog > 0.5) BossUtil.drawWindupCross(ctx, pos.x, pos.y, aura);
+      } else if (pat === 'TWIN_BOOMERANG') {
+        BossUtil.drawTelegraphRing(ctx, this.handRPos.x, this.handRPos.y, prog, this.auraR);
+      }
+    }
+
+    // 9. Detached Mid-Range Floating Sword + Telekinetic Tether
+    if (this.detachedActive) {
+      const aura = this.detachedArm === 'R' ? this.auraR : this.auraL;
+      const hand = this.detachedArm === 'R' ? this.handRPos : this.handLPos;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = auraHex(aura);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(hand.x, hand.y);
+      ctx.lineTo(this.detachedX, this.detachedY);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(Math.round(this.detachedX), Math.round(this.detachedY));
+      ctx.rotate(this.detachedRot);
+      drawBladeWithAura(sp.twinBlade, aura);
+      ctx.restore();
+    }
+
+    // 10. Planted Physical Wall Sword (or Dropping / Rebounding Sword)
+    if (this.wallState !== 'NONE') {
+      if (this.wallState === 'PLANTED') {
+        const fadeWarn = this.wallTimer < 90 && Math.floor(this.wallTimer / 6) % 2 === 0;
+        ctx.save();
+        ctx.translate(Math.round(this.wallX), Math.round(gy - 104));
+        if (fadeWarn) ctx.globalAlpha = 0.55;
+        // Ground fracture base
+        ctx.fillStyle = 'rgba(10, 16, 28, 0.8)';
+        ctx.fillRect(-16, 99, 32, 6);
+        // Upright barrier glow aura
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = `rgba(${auraRgb(this.wallAura)}, 0.28)`;
+        ctx.fillRect(-12, 0, 24, 104);
+        ctx.restore();
+        ctx.drawImage(sp.twinBlade, Math.round(-sp.twinBlade.width / 2), -24);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.translate(Math.round(this.wallX), Math.round(this.wallY - 40));
+        if (this.wallState === 'REBOUND') ctx.rotate(this.wallTimer * 0.6);
+        drawBladeWithAura(sp.twinBlade, this.wallAura);
+        ctx.restore();
+      }
+    }
+
+    // 11. Flying Boomerang Swords
+    for (const b of this.boomerangs) {
+      ctx.save();
+      ctx.translate(Math.round(b.x), Math.round(b.y));
+      ctx.rotate(b.spin);
+      drawBladeWithAura(sp.twinBlade, b.aura);
+      ctx.restore();
+    }
+
+    // 12. 4 Feather-Bit Funnels + Aiming Sight Lines
+    for (let i = 0; i < 4; i++) {
       const f = this.funnels[i];
       if (!f) continue;
       const side = i % 2 === 0 ? -1 : 1;
+
+      // Aiming sight during P1 Beam Combo or P2 Autonomous Periodic Fire
+      const fl = this.beamFunnelLock[i];
+      if (fl && fl.active) {
+        ctx.save();
+        ctx.strokeStyle = fl.locked ? '#ffe055' : 'rgba(255, 224, 85, 0.55)';
+        ctx.lineWidth = fl.locked ? 2 : 1;
+        ctx.setLineDash(fl.locked ? [] : [5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(f.x, f.y);
+        ctx.lineTo(fl.tx, fl.ty);
+        ctx.stroke();
+        ctx.restore();
+      } else if (p2 && f.aimTimer > 0 && f.downTimer <= 0) {
+        ctx.save();
+        ctx.strokeStyle = f.aimLocked ? '#ffe055' : 'rgba(255, 224, 85, 0.5)';
+        ctx.lineWidth = f.aimLocked ? 2 : 1;
+        ctx.setLineDash(f.aimLocked ? [] : [5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(f.x, f.y);
+        ctx.lineTo(f.aimX, f.aimY);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.save();
       ctx.translate(Math.round(f.x), Math.round(f.y));
-      ctx.rotate(side * 0.16 + Math.sin(f.ang) * 0.12);
-      if (f.flash > 0) ctx.filter = 'brightness(2.0)';
+      ctx.rotate(f.downTimer > 0 ? side * 0.55 : side * 0.16 + Math.sin(f.ang) * 0.12);
+      if (f.downTimer > 0) {
+        ctx.filter = 'brightness(0.45) grayscale(0.75)';
+      } else if (f.flash > 0) {
+        ctx.filter = 'brightness(2.0)';
+      }
       ctx.drawImage(sp.crystalShard, -Math.floor(sp.crystalShard.width / 2), -Math.floor(sp.crystalShard.height / 2));
+      ctx.restore();
+    }
+
+    // 13. Active Laser Beams (Eye & Funnel Beams)
+    for (const bm of this.activeBeams) {
+      const fade = clamp(1 - bm.life / bm.maxLife, 0, 1);
+      const col = auraHex(bm.tone);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.6 * fade;
+      ctx.lineWidth = bm.width;
+      ctx.beginPath();
+      ctx.moveTo(bm.x1, bm.y1);
+      ctx.lineTo(bm.x2, bm.y2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.globalAlpha = 0.9 * fade;
+      ctx.lineWidth = Math.max(2, bm.width * 0.38);
+      ctx.beginPath();
+      ctx.moveTo(bm.x1, bm.y1);
+      ctx.lineTo(bm.x2, bm.y2);
+      ctx.stroke();
       ctx.restore();
     }
   },
 };
+

@@ -36,6 +36,14 @@ export interface StagePlatform {
   glowColor?: string;
 }
 
+export interface StageWall {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface BossSpecialHud {
   label: string;
   detail: string;
@@ -239,6 +247,7 @@ export interface BossEntity {
   getFocusX(px: number): number;
   getHudInfo(): HudInfo;
   getPlatforms?(): StagePlatform[];
+  getWalls?(): StageWall[];
   getSpecialHud?(): BossSpecialHud | null;
   getWireTargets(): WireTarget[];
   getHitTargets(): HitTarget[];
