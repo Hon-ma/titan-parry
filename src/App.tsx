@@ -8,7 +8,7 @@ import { ContinentMapUI } from './components/ContinentMapUI';
 import { ControlsModal } from './components/ControlsModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TrainingHUD } from './components/TrainingHUD';
-import { isDepthBossDiscovered, MAP_NODE_DOSSIERS } from './game/bossDossierData';
+import { MAP_NODE_DOSSIERS } from './game/bossDossierData';
 import { GameEngine } from './game/engine';
 import { EngineUISnapshot, TrainingSandboxOptions } from './game/types';
 
@@ -168,9 +168,7 @@ export default function App() {
   }, []);
 
   const mainBosses = MAP_NODE_DOSSIERS.filter((d) => d.kind === 'BOSS' && !d.isBranch);
-  const branchBosses = MAP_NODE_DOSSIERS.filter(
-    (d) => d.kind === 'BOSS' && d.isBranch && isDepthBossDiscovered(d, snapshot.records)
-  );
+  const branchBosses = MAP_NODE_DOSSIERS.filter((d) => d.kind === 'BOSS' && d.isBranch);
   const clearedCount = mainBosses.filter(
     (d) => d.bossId && snapshot.records[d.bossId]?.cleared
   ).length;
