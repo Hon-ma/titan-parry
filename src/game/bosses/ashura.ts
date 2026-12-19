@@ -2780,8 +2780,8 @@ export const AshuraBoss: BossEntity & {
     this._posture = 0;
     if (this.phase === 2) {
       this.p2StaggerEngaged = true;
-      this.p2StaggerEngageTimer = Math.max(this.p2StaggerEngageTimer, 225);
-      this.stateTimer = Math.min(this.stateTimer ?? 0, 445);
+      this.p2StaggerEngageTimer = Math.max(this.p2StaggerEngageTimer, 150);
+      this.stateTimer = Math.min(this.stateTimer ?? 0, 297);
     } else {
       this.stateTimer = Math.max(this.stateTimer ?? 0, 255);
     }
@@ -3919,7 +3919,7 @@ export const AshuraBoss: BossEntity & {
           this.p2StaggerEngageTimer += dt;
         }
       }
-      if (p2 ? this.p2StaggerEngageTimer >= 300 || t >= 520 : t > 330) {
+      if (p2 ? this.p2StaggerEngageTimer >= 200 || t >= 347 : t > 330) {
         this.staggerSwords = [];
         this.p2StaggerEngaged = false;
         this.p2StaggerEngageTimer = 0;

@@ -1207,6 +1207,7 @@ export const VolcanosBoss: BossEntity & {
 
     if (pick === 'SHOCK_BURST') this.closeTicks = 0;
     if (pick === 'METEOR_DROP') {
+      if (p2) this.windupDur *= 2;
       this.meteorTargetX = Math.max(85, Math.min(WW() - 85, player.x));
     }
     if (pick === 'THRUST_CHARGE') {
