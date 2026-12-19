@@ -465,6 +465,12 @@ export const TrainingAutomaton: BossEntity & {
     Effects.spawnFloatingText(this.x, this.y - 84, `FATAL ${totalDmg}!!`, '#ffbb33', 24);
   },
 
+  getStaggerRatio() {
+    if (this.state !== 'STAGGER') return 0;
+    const dur = this.rule === 'YELLOW_POSTURE_DRILL' ? 320 : 195;
+    return Math.max(0, Math.min(1, (dur - (this.stateTimer ?? 0)) / dur));
+  },
+
   update(dt: number, player: PlayerInterface) {
     ensureSprites();
     this.breathPhase += 0.045 * dt;

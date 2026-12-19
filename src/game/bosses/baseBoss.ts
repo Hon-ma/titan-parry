@@ -188,6 +188,15 @@ export const BossUtil = {
     return false;
   },
 
+  getStaggerRatio(boss: BossEntity | null): number {
+    if (!boss || !this.isBossStaggered(boss)) return 0;
+    if (boss.getStaggerRatio) {
+      const r = boss.getStaggerRatio();
+      return Number.isFinite(r) ? Math.max(0, Math.min(1, r)) : 0;
+    }
+    return 1;
+  },
+
   isFatalReady(boss: BossEntity | null): boolean {
     if (!boss || boss.isDead()) return false;
     if (boss.isFatalReady) return boss.isFatalReady();

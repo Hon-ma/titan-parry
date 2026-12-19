@@ -850,6 +850,12 @@ export const SandwormBoss: BossEntity & {
     }
   },
 
+  getStaggerRatio() {
+    if (this.state !== 'STAGGER') return 0;
+    const maxT = this.phase === 2 ? 74 : 88;
+    return Math.max(0, Math.min(1, (maxT - (this.stateTimer ?? 0)) / maxT));
+  },
+
   spawnGroundImpact(impactX, chunkCount = 14, col) {
     const gy = GY();
     const x = clamp(impactX, 24, WW() - 24);

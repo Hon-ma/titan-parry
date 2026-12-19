@@ -1330,6 +1330,12 @@ export const NatureBoss: NatureBossEntity = {
     }
   },
 
+  getStaggerRatio() {
+    if (this.state !== 'STAGGER') return 0;
+    const rem = this.fatalResetTimer > 0 ? this.fatalResetTimer : (this.stateTimer ?? 0);
+    return Math.max(0, Math.min(1, rem / 142));
+  },
+
   enterStagger() {
     this.state = 'STAGGER';
     this.stateTimer = 142;

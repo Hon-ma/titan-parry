@@ -2787,6 +2787,16 @@ export const AshuraBoss: BossEntity & {
     }
   },
 
+  getStaggerRatio() {
+    if (this.state !== 'STAGGER') return 0;
+    if (this.phase === 2) {
+      const remT = Math.max(0, 347 - (this.stateTimer ?? 0));
+      const remE = this.p2StaggerEngaged ? Math.max(0, 200 - this.p2StaggerEngageTimer) : 200;
+      return Math.max(0, Math.min(1, Math.min(remT / 347, remE / 200)));
+    }
+    return Math.max(0, Math.min(1, (330 - (this.stateTimer ?? 0)) / 330));
+  },
+
   onHit(dmg, hitX, hitY, isCrit, label, targetRef, partId) {
     if (this.state === 'DEAD') return;
 

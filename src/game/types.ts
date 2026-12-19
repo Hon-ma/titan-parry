@@ -267,6 +267,7 @@ export interface BossEntity {
   addPosture?(amount: number): void;
   updatePosture?(dt: number): void;
   onFatalHit?(totalDmg: number): void;
+  getStaggerRatio?(): number;
   getEngulfTarget?(player: PlayerInterface): { x: number; y: number };
   onEngulfStruggle?(): void;
   onEngulfDrainTick?(dmg: number, player: PlayerInterface): void;

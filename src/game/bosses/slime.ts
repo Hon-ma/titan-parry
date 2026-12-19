@@ -588,6 +588,12 @@ export const SlimeBoss: BossEntity & {
     }
   },
 
+  getStaggerRatio() {
+    if (this.state !== 'STAGGER') return 0;
+    const maxT = this.phase === 2 ? 154 : 118;
+    return Math.max(0, Math.min(1, (maxT - (this.stateTimer ?? 0)) / maxT));
+  },
+
   spawnGroundCrackAndChunks(impactX, chunkCount = 14, col) {
     const gy = GY();
     const x = clamp(impactX, 24, WW() - 24);

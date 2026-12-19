@@ -5,6 +5,7 @@ import { Sound } from '../sound';
 import {
   BossEntity,
   BossSpecialHud,
+  GameState,
   HitTarget,
   MovieFlags,
   PlayerInterface,
@@ -729,6 +730,27 @@ export const SeraphionBoss: BossEntity & {
   lowerAimAngle: number;
   lowerAimActive: boolean;
   closeCampTimer: number;
+  headLookAngle: number;
+  introPillarAlpha: number;
+  introWingOpen: number;
+  introEyeStage: number;
+  deathBladesShattered: boolean;
+  deathWingsScattered: boolean;
+  deathAlpha: number;
+  deathPillarAlpha: number;
+  deathShards: Array<{
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    rot: number;
+    vRot: number;
+    w: number;
+    h: number;
+    color: string;
+    life: number;
+    maxLife: number;
+  }>;
 
   currentPattern: SeraphionPattern | '';
   lastPattern: SeraphionPattern | '';
@@ -875,6 +897,15 @@ export const SeraphionBoss: BossEntity & {
   lowerAimAngle: 0,
   lowerAimActive: false,
   closeCampTimer: 0,
+  headLookAngle: 0,
+  introPillarAlpha: 0,
+  introWingOpen: 0,
+  introEyeStage: 0,
+  deathBladesShattered: false,
+  deathWingsScattered: false,
+  deathAlpha: 1,
+  deathPillarAlpha: 0,
+  deathShards: [],
 
   currentPattern: '',
   lastPattern: '',
@@ -1119,6 +1150,15 @@ export const SeraphionBoss: BossEntity & {
     this.lowerAimAngle = 0;
     this.lowerAimActive = false;
     this.closeCampTimer = 0;
+    this.headLookAngle = 0;
+    this.introPillarAlpha = 0;
+    this.introWingOpen = 0;
+    this.introEyeStage = 0;
+    this.deathBladesShattered = false;
+    this.deathWingsScattered = false;
+    this.deathAlpha = 1;
+    this.deathPillarAlpha = 0;
+    this.deathShards = [];
 
     this.currentPattern = '';
     this.lastPattern = '';
@@ -1195,55 +1235,170 @@ export const SeraphionBoss: BossEntity & {
   setupMovie() {
     this.reset();
     this.x = 696;
-    this.hoverY = 190;
-    this.armAngleR = 0.56;
-    this.armAngleL = -0.56;
-    this.bladeRotR = 0.62;
-    this.bladeRotL = -0.62;
+    this.hoverY = 215;
+    this.torsoTilt = -0.06;
+    this.headPitchOffset = -0.18;
+    this.armAngleR = 0.12;
+    this.armAngleL = -0.12;
+    this.bladeRotR = 0.08;
+    this.bladeRotL = -0.08;
+    this.introPillarAlpha = 0;
+    this.introWingOpen = 0;
+    this.introEyeStage = 0;
+    // Gather funnels close behind shoulders before unfolding
+    const tightOffsets = [
+      [-18, -32],
+      [18, -32],
+      [-28, -20],
+      [28, -20],
+    ];
+    for (let i = 0; i < 4; i++) {
+      const f = this.funnels[i];
+      if (!f) continue;
+      f.x = this.x + tightOffsets[i][0];
+      f.y = GY() - 150 - this.hoverY + tightOffsets[i][1];
+    }
     this.updateParts();
   },
 
   updateMovie(t: number, flags: MovieFlags): boolean {
     this.breathPhase += 0.028;
     this.hoverPhase += 0.032;
-    this.ringAngle += 0.03;
-    if (t < 35) {
-      Effects.camX = lerp(Effects.camX, 420, 0.08);
-      if (t % 3 === 0) {
-        Effects.spawnParticles(this.x + (Math.random() - 0.5) * 44, GY() - this.hoverY - 80, '#66eeff', 2, 2.2, 1.5);
-      }
-    } else if (t < 85) {
-      Effects.camX = lerp(Effects.camX, 420, 0.1);
-      this.hoverY = lerp(this.hoverY, 4, 0.075);
-      if (t >= 64 && !flags.landed) {
+    this.ringAngle += 0.036;
+
+    const formOffsets = [
+      [-64, -56],
+      [64, -56],
+      [-98, -36],
+      [98, -36],
+    ];
+
+    if (t < 72) {
+      // Act 1: 天光降臨 — Descending serenely inside a celestial pillar of light
+      const p = clamp(t / 72, 0, 1);
+      const ease = 1 - Math.pow(1 - p, 3);
+      Effects.camX = lerp(Effects.camX, 420, 0.09);
+      this.introPillarAlpha = clamp(t / 18, 0, 1);
+      this.hoverY = lerp(215, 8, ease);
+      this.torsoTilt = lerp(-0.06, 0.0, ease);
+      this.headPitchOffset = lerp(-0.18, -0.12, ease);
+      this.armAngleR = lerp(this.armAngleR, 0.14, 0.12);
+      this.armAngleL = lerp(this.armAngleL, -0.14, 0.12);
+      this.bladeRotR = lerp(this.bladeRotR, 0.12, 0.12);
+      this.bladeRotL = lerp(this.bladeRotL, -0.12, 0.12);
+
+      if (t >= 8 && !flags.landed) {
         flags.landed = true;
-        Sound.bossStep();
-        Effects.shakeMag = 6.5;
-        Effects.addShockwave(this.x, GY(), '#66eeff', 175, 3);
-        Effects.spawnParticles(this.x, GY() - 12, '#99f6ff', 28, 4.4, 2.2);
+        Sound.magicCast();
+        Effects.addShockwave(this.x, GY() - 4, '#66eeff', 140, 2.4);
       }
-    } else if (t < 155) {
-      this.hoverY = lerp(this.hoverY, 0, 0.1);
+      if (t % 3 === 0) {
+        Effects.spawnParticles(
+          this.x + (Math.random() - 0.5) * 68,
+          GY() - Math.random() * 250,
+          Math.random() < 0.45 ? '#ffe078' : '#8ef6ff',
+          2,
+          1.4,
+          1.6,
+          -0.06
+        );
+      }
+      const tightOffsets = [
+        [-20, -30],
+        [20, -30],
+        [-30, -16],
+        [30, -16],
+      ];
+      for (let i = 0; i < 4; i++) {
+        const f = this.funnels[i];
+        if (!f) continue;
+        f.x = lerp(f.x, this.x + tightOffsets[i][0], 0.14);
+        f.y = lerp(f.y, this.corePos!.y + tightOffsets[i][1], 0.14);
+      }
+    } else if (t < 134) {
+      // Act 2: 双剣・星環展開 — Blades, halo sigil, and 4 crystal funnels unfurl outward
+      const p = clamp((t - 72) / 62, 0, 1);
+      const ease = 1 - Math.pow(1 - p, 2.6);
+      Effects.camX = lerp(Effects.camX, 420, 0.1);
+      this.hoverY = lerp(8, 0, ease);
+      this.introWingOpen = ease;
+      this.introPillarAlpha = lerp(1, 0.52, ease);
+      this.armAngleR = lerp(0.14, 0.58, ease);
+      this.armAngleL = lerp(-0.14, -0.58, ease);
+      this.bladeRotR = lerp(0.12, 0.78, ease);
+      this.bladeRotL = lerp(-0.12, -0.78, ease);
+      this.headPitchOffset = lerp(-0.12, -0.05, ease);
+
+      if (t >= 76 && !flags.roared) {
+        flags.roared = true;
+        Sound.slash(2);
+        Effects.shakeMag = Math.max(Effects.shakeMag, 4.5);
+        Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#ffe078', 180, 2.8);
+        Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#66eeff', 220, 2.2);
+      }
+      for (let i = 0; i < 4; i++) {
+        const f = this.funnels[i];
+        if (!f) continue;
+        f.x = lerp(f.x, this.x + formOffsets[i][0], 0.11);
+        f.y = lerp(f.y, this.corePos!.y + formOffsets[i][1] + Math.sin(this.hoverPhase + i) * 3, 0.11);
+      }
+      if (t % 4 === 0) {
+        Effects.spawnParticles(this.midRPos.x, this.midRPos.y, '#66eeff', 1, 1.8, 1.4);
+        Effects.spawnParticles(this.midLPos.x, this.midLPos.y, '#ffe078', 1, 1.8, 1.4);
+      }
+    } else if (t < 200) {
+      // Act 3: 4眼開眼・威圧 — Sequential 4-eye ignition followed by central eye awakening
+      this.hoverY = lerp(this.hoverY, 0, 0.12);
+      this.introWingOpen = lerp(this.introWingOpen, 0.15, 0.05);
       this.armAngleR = lerp(this.armAngleR, 0.54, 0.1);
       this.armAngleL = lerp(this.armAngleL, -0.54, 0.1);
       this.bladeRotR = lerp(this.bladeRotR, 0.72, 0.1);
       this.bladeRotL = lerp(this.bladeRotL, -0.72, 0.1);
-      if (t >= 110 && !flags.eyeFlashed) {
+      this.headPitchOffset = lerp(this.headPitchOffset, -0.14, 0.08);
+      for (let i = 0; i < 4; i++) {
+        const f = this.funnels[i];
+        if (!f) continue;
+        f.x = lerp(f.x, this.x + formOffsets[i][0], 0.14);
+        f.y = lerp(f.y, this.corePos!.y + formOffsets[i][1] + Math.sin(this.hoverPhase + i) * 3, 0.14);
+      }
+
+      const eyeTicks = [138, 148, 158, 168];
+      for (let i = 0; i < 4; i++) {
+        if (t >= eyeTicks[i] && this.introEyeStage <= i) {
+          this.introEyeStage = i + 1;
+          const f = this.funnels[i];
+          if (f) {
+            f.flash = 16;
+            Effects.addShockwave(f.x, f.y, i % 2 === 0 ? '#66eeff' : '#ffe078', 48, 2.2);
+            Effects.spawnParticles(f.x, f.y, '#ffffff', 8, 2.8, 1.5);
+          }
+          Sound.eyeFlash();
+        }
+      }
+
+      if (t >= 178 && !flags.eyeFlashed) {
         flags.eyeFlashed = true;
         Sound.eyeFlash();
-        Effects.spawnParticles(this.headPos!.x, this.headPos!.y, '#99ffff', 22, 4.2, 2);
-      }
-      if (t >= 132 && !flags.roared) {
-        flags.roared = true;
-        Sound.magicCast();
         Sound.bossRoar();
-        Effects.triggerZoom(1.07, 18);
-        Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#66eeff', 200, 3.2);
+        Effects.triggerZoom(1.07, 22);
+        Effects.shakeMag = Math.max(Effects.shakeMag, 6.5);
+        Effects.triggerFlash(0.28, '#ccffff');
+        Effects.addShockwave(this.headPos!.x, this.headPos!.y, '#99ffff', 175, 3.2);
+        Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#ffe078', 240, 2.8);
+        Effects.spawnParticles(this.headPos!.x, this.headPos!.y, '#ffffff', 24, 4.4, 2.0);
       }
-    } else if (t < 205) {
+      if (t >= 178) {
+        this.introPillarAlpha = Math.max(0, 1 - (t - 178) / 22);
+      }
+    } else if (t < 236) {
+      this.introPillarAlpha = 0;
+      this.introWingOpen = 0;
       const targetCam = clamp(220 * 0.55 + this.x * 0.45 - Const.PW / 2, 0, WW() - Const.PW);
       Effects.camX = lerp(Effects.camX, targetCam, 0.12);
     } else {
+      this.introPillarAlpha = 0;
+      this.introWingOpen = 0;
+      this.introEyeStage = 0;
       return true;
     }
     this.updateParts();
@@ -1265,7 +1420,7 @@ export const SeraphionBoss: BossEntity & {
   },
 
   isDeathDone() {
-    return this.state === 'DEAD' && (this.stateTimer ?? 0) > 125;
+    return this.state === 'DEAD' && (this.stateTimer ?? 0) > 195;
   },
 
   getFocusX() {
@@ -1631,6 +1786,11 @@ export const SeraphionBoss: BossEntity & {
     this.stateTimer = Math.max(this.stateTimer ?? 0, 110);
   },
 
+  getStaggerRatio() {
+    if (this.state !== 'STAGGER') return 0;
+    return clamp((140 - (this.stateTimer ?? 0)) / 140, 0, 1);
+  },
+
   onHit(dmg, hitX, hitY, isCrit, label, _targetRef, partId) {
     if (this.state === 'DEAD') return;
 
@@ -1954,6 +2114,15 @@ export const SeraphionBoss: BossEntity & {
     if (this.delayedHp > this.hp) this.delayedHp = Math.max(this.hp, this.delayedHp - 5.5 * dt);
 
     this.lowerDropOffset = lerp(this.lowerDropOffset, this.hasLowerCrystal ? 0 : 34, Math.min(1, 0.14 * dt));
+    const dyLook = player.y - 16 - (this.headPos?.y ?? gy - 190);
+    const dxLook = Math.max(48, Math.abs(player.x - (this.headPos?.x ?? this.x)));
+    const rawLook = clamp(-Math.atan2(dyLook, dxLook) * 0.48, -0.36, 0.24);
+    const allowLook =
+      this.state === 'IDLE' ||
+      this.state === 'MOVE' ||
+      this.state === 'RECOVER' ||
+      (this.state === 'WINDUP' && this.currentPattern !== 'EYE_FUNNEL_BEAMS');
+    this.headLookAngle = lerp(this.headLookAngle, allowLook ? rawLook : 0, Math.min(1, 0.14 * dt));
     this.updateVisualEffects(dt);
 
     const applySwordHit = (
@@ -1977,22 +2146,146 @@ export const SeraphionBoss: BossEntity & {
       const prevT = this.stateTimer ?? 0;
       this.stateTimer = prevT + dt;
       const curT = this.stateTimer;
-      this.hoverY = Math.max(-28, this.hoverY - 0.3 * dt);
-      this.torsoTilt = lerp(this.torsoTilt, 0.38, 0.06);
-      this.headPitchOffset = -0.18;
-      this.armAngleR = lerp(this.armAngleR, 1.4, 0.06);
-      this.armAngleL = lerp(this.armAngleL, -1.4, 0.06);
-      this.bladeRotR = lerp(this.bladeRotR, 1.6, 0.06);
-      this.bladeRotL = lerp(this.bladeRotL, -1.6, 0.06);
-      if (Math.random() < 0.7) {
-        Effects.spawnParticles(this.x + (Math.random() - 0.5) * 76, this.corePos!.y + (Math.random() - 0.5) * 70, '#66eeff', 3, 3.2, 2);
+
+      // Update shattering crystalline shards
+      for (let i = this.deathShards.length - 1; i >= 0; i--) {
+        const sh = this.deathShards[i];
+        sh.x += sh.vx * dt;
+        sh.y += sh.vy * dt;
+        sh.vy += (curT >= 64 ? -0.025 : 0.14) * dt;
+        sh.vx *= Math.pow(0.985, dt);
+        sh.rot += sh.vRot * dt;
+        sh.life += dt;
+        if (sh.life >= sh.maxLife) this.deathShards.splice(i, 1);
       }
-      if ((prevT < 45 && curT >= 45) || (prevT < 92 && curT >= 92)) {
-        const isFinal = curT >= 92;
-        Sound.bossSlam();
-        Effects.shakeMag = isFinal ? 10 : 5;
-        Effects.addShockwave(this.corePos!.x, this.corePos!.y, isFinal ? '#ffe078' : '#66eeff', isFinal ? 210 : 120, isFinal ? 4 : 2.5);
-        if (isFinal) Effects.triggerFlash(0.45, '#ffffff');
+
+      if (curT < 58) {
+        // Act 1: 双剣が亀裂閃光とともに砕け散る
+        const shakeAmp = curT < 38 ? 0.015 + (curT / 38) * 0.03 : 0.0;
+        this.hoverY = Math.max(-18, this.hoverY - 0.12 * dt);
+        this.torsoTilt = lerp(this.torsoTilt, 0.22, 0.08 * dt) + Math.sin(curT * 1.9) * shakeAmp;
+        this.headPitchOffset = lerp(this.headPitchOffset, -0.26, 0.1 * dt);
+        this.armAngleR = lerp(this.armAngleR, 0.92, 0.08 * dt);
+        this.armAngleL = lerp(this.armAngleL, -0.92, 0.08 * dt);
+        this.bladeRotR = lerp(this.bladeRotR, 1.05, 0.08 * dt);
+        this.bladeRotL = lerp(this.bladeRotL, -1.05, 0.08 * dt);
+
+        if (curT < 38 && Math.random() < 0.55 * dt) {
+          if (this.hasBladeR) {
+            Effects.spawnParticles(lerp(this.handRPos.x, this.tipRPos.x, Math.random()), lerp(this.handRPos.y, this.tipRPos.y, Math.random()), auraHex(this.auraR), 1, 2.2, 1.4);
+          }
+          if (this.hasBladeL) {
+            Effects.spawnParticles(lerp(this.handLPos.x, this.tipLPos.x, Math.random()), lerp(this.handLPos.y, this.tipLPos.y, Math.random()), auraHex(this.auraL), 1, 2.2, 1.4);
+          }
+        }
+        if (!this.deathBladesShattered && curT >= 38) {
+          this.deathBladesShattered = true;
+          this.hasBladeR = false;
+          this.hasBladeL = false;
+          Sound.bossSlam();
+          Effects.shakeMag = Math.max(Effects.shakeMag, 8);
+          Effects.triggerFlash(0.24, '#e0fbff');
+          const spawnBladeShards = (hand: { x: number; y: number }, tip: { x: number; y: number }, col: string) => {
+            for (let k = 0; k < 18; k++) {
+              const u = Math.random();
+              const sx = lerp(hand.x, tip.x, u);
+              const sy = lerp(hand.y, tip.y, u);
+              const ang = Math.random() * Math.PI * 2;
+              const spd = 1.6 + Math.random() * 4.4;
+              this.deathShards.push({
+                x: sx,
+                y: sy,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd - 1.8,
+                rot: Math.random() * Math.PI * 2,
+                vRot: (Math.random() - 0.5) * 0.34,
+                w: 4 + Math.random() * 9,
+                h: 3 + Math.random() * 5,
+                color: k % 3 === 0 ? '#ffffff' : col,
+                life: 0,
+                maxLife: 55 + Math.random() * 45,
+              });
+            }
+          };
+          spawnBladeShards(this.handRPos, this.tipRPos, auraHex(this.auraR));
+          spawnBladeShards(this.handLPos, this.tipLPos, auraHex(this.auraL));
+          Effects.addShockwave(this.midRPos.x, this.midRPos.y, auraHex(this.auraR), 95, 2.5);
+          Effects.addShockwave(this.midLPos.x, this.midLPos.y, auraHex(this.auraL), 95, 2.5);
+        }
+      } else if (curT < 118) {
+        // Act 2: 背面の結晶翼・ファンネル・外装片が蒼金に光り舞い散る
+        this.hoverY = lerp(this.hoverY, 18, 0.04 * dt);
+        this.torsoTilt = lerp(this.torsoTilt, -0.08, 0.06 * dt);
+        this.headPitchOffset = lerp(this.headPitchOffset, 0.08, 0.06 * dt);
+        this.armAngleR = lerp(this.armAngleR, 1.48, 0.06 * dt);
+        this.armAngleL = lerp(this.armAngleL, -1.48, 0.06 * dt);
+
+        if (!this.deathWingsScattered && curT >= 64) {
+          this.deathWingsScattered = true;
+          Sound.magicCast();
+          Effects.shakeMag = Math.max(Effects.shakeMag, 6);
+          Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#ffe078', 170, 3.0);
+          Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#66eeff', 210, 2.4);
+          for (let k = 0; k < 32; k++) {
+            const side = k % 2 === 0 ? 1 : -1;
+            const ang = (side > 0 ? -0.9 : Math.PI - 0.9) + (Math.random() - 0.5) * 1.4;
+            const spd = 1.2 + Math.random() * 3.8;
+            this.deathShards.push({
+              x: this.x + side * (22 + Math.random() * 34),
+              y: this.corePos!.y - 12 + (Math.random() - 0.5) * 44,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 1.2,
+              rot: Math.random() * Math.PI * 2,
+              vRot: (Math.random() - 0.5) * 0.2,
+              w: 6 + Math.random() * 14,
+              h: 3 + Math.random() * 6,
+              color: k % 3 === 0 ? '#ffe078' : k % 3 === 1 ? '#80f4ff' : '#e8f6ff',
+              life: 0,
+              maxLife: 75 + Math.random() * 55,
+            });
+          }
+          for (const f of this.funnels) {
+            if (f) f.downTimer = 999;
+          }
+        }
+        if (Math.random() < 0.75 * dt) {
+          Effects.spawnParticles(
+            this.x + (Math.random() - 0.5) * 86,
+            this.corePos!.y + (Math.random() - 0.5) * 80,
+            Math.random() < 0.5 ? '#ffe078' : '#88f6ff',
+            2,
+            2.2,
+            1.8,
+            -0.06
+          );
+        }
+      } else {
+        // Act 3: コアから天空への光柱が開き、本体が上昇しながら粒子となって消える
+        const p = clamp((curT - 118) / 77, 0, 1);
+        this.deathPillarAlpha = p < 0.22 ? p / 0.22 : Math.max(0, 1 - (p - 0.22) / 0.78);
+        this.deathAlpha = Math.max(0, 1 - Math.pow(p, 1.35));
+        this.hoverY += 0.52 * dt;
+        this.torsoTilt = lerp(this.torsoTilt, 0, 0.08 * dt);
+        this.headPitchOffset = lerp(this.headPitchOffset, 0.14, 0.08 * dt);
+        if (prevT < 118 && curT >= 118) {
+          Sound.bossRoar();
+          Sound.ultimate(true);
+          Effects.shakeMag = 9;
+          Effects.triggerFlash(0.55, '#ffffff');
+          Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#ffe078', 250, 4);
+          Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#88f6ff', 300, 3);
+        }
+        if (Math.random() < 0.9 * dt) {
+          Effects.spawnParticles(
+            this.x + (Math.random() - 0.5) * 56,
+            this.corePos!.y + (Math.random() - 0.5) * 90,
+            Math.random() < 0.45 ? '#ffe078' : '#ffffff',
+            2,
+            2.6,
+            1.8,
+            -0.12
+          );
+        }
       }
       this.updateParts();
       return;
@@ -2022,9 +2315,10 @@ export const SeraphionBoss: BossEntity & {
     }
 
     if (this.state === 'STAGGER') {
-      const groundHoverY = this.hasLowerCrystal ? -36 : -62;
+      // Lower Seraphion decisively whether or not the lower crystal is attached so fatal strikes are always reachable
+      const groundHoverY = this.hasLowerCrystal ? -86 : -62;
       if (!this.staggerLanded) {
-        this.hoverVelY += 0.72 * dt;
+        this.hoverVelY += 0.85 * dt;
         this.hoverY -= this.hoverVelY * dt;
         if (this.hoverY <= groundHoverY) {
           const impactSpd = this.hoverVelY;
@@ -2032,20 +2326,32 @@ export const SeraphionBoss: BossEntity & {
           this.hoverVelY = 0;
           this.staggerLanded = true;
           Sound.bossSlam();
-          Effects.shakeMag = Math.max(Effects.shakeMag, impactSpd > 6 ? 8.5 : 4.5);
-          Effects.addShockwave(this.x, gy - 4, '#ffe055', impactSpd > 6 ? 120 : 78, 2.6);
-          Effects.spawnParticles(this.x, gy - 8, '#94a3b8', 16, 3.6, 2.0);
+          Effects.shakeMag = Math.max(Effects.shakeMag, impactSpd > 6 ? 9.0 : 5.0);
+          Effects.addShockwave(this.x, gy - 4, '#ffe055', impactSpd > 6 ? 132 : 84, 2.8);
+          Effects.spawnParticles(this.x, gy - 8, '#94a3b8', 18, 3.8, 2.1);
         }
       } else {
-        this.hoverY = lerp(this.hoverY, groundHoverY, 0.25 * dt);
+        this.hoverY = lerp(this.hoverY, groundHoverY + Math.sin(t * 0.14) * 1.4, 0.25 * dt);
       }
-      this.torsoTilt = lerp(this.torsoTilt, 0.34, 0.12 * dt);
-      this.lowerTilt = lerp(this.lowerTilt, this.hasLowerCrystal ? 0.2 : 0, 0.12 * dt);
-      this.headPitchOffset = -0.16;
-      this.armAngleR = lerp(this.armAngleR, 0.92, 0.1 * dt);
-      this.armAngleL = lerp(this.armAngleL, -0.92, 0.1 * dt);
-      this.bladeRotR = lerp(this.bladeRotR, 1.12, 0.1 * dt);
-      this.bladeRotL = lerp(this.bladeRotL, -1.12, 0.1 * dt);
+      // Heavy defeated slump: bowed head, deeply tilted torso, obliquely stabbed crystal, drooping blades
+      this.torsoTilt = lerp(this.torsoTilt, 0.52 + Math.sin(t * 0.16) * 0.015, 0.13 * dt);
+      this.lowerTilt = lerp(this.lowerTilt, this.hasLowerCrystal ? 0.68 : 0, 0.14 * dt);
+      this.headPitchOffset = lerp(this.headPitchOffset, -0.34, 0.16 * dt);
+      this.armAngleR = lerp(this.armAngleR, 0.44, 0.12 * dt);
+      this.armAngleL = lerp(this.armAngleL, -0.44, 0.12 * dt);
+      this.bladeRotR = lerp(this.bladeRotR, 1.18, 0.12 * dt);
+      this.bladeRotL = lerp(this.bladeRotL, -1.18, 0.12 * dt);
+      if (this.staggerLanded && Math.random() < 0.28 * dt) {
+        Effects.spawnParticles(
+          this.corePos!.x + (Math.random() - 0.5) * 44,
+          this.corePos!.y + (Math.random() - 0.5) * 28,
+          Math.random() < 0.5 ? '#ffe055' : '#66eeff',
+          1,
+          2.0,
+          1.4,
+          0.08
+        );
+      }
       this.vx *= Math.pow(0.84, dt);
       this.x = clamp(this.x + this.vx * dt, 90, WW() - 90);
       if (t >= 140) {
@@ -2054,7 +2360,6 @@ export const SeraphionBoss: BossEntity & {
         this.staggerLanded = false;
         this.hoverVelY = 0;
         if (this.wallState === 'PLANTED') {
-          // Immediately retrieve the planted lower crystal after recovering from stagger
           this.state = 'RETRIEVE_SWORD';
           this.stateTimer = 0;
           this.subPhase = 0;
@@ -2950,15 +3255,16 @@ export const SeraphionBoss: BossEntity & {
           this.hoverY = -26;
           this.torsoTilt = 0.36;
           this.lowerTilt = 0.56;
-          const dashSpd = p2 ? 10.6 : 9.0;
+          const dashSpd = p2 ? 16.0 : 13.8;
           this.vx = dir * dashSpd;
           this.x = clamp(this.x + this.vx * dt, 80, WW() - 80);
           const tip = this.dragArm === 'R' ? this.tipRPos : this.tipLPos;
-          if (Math.random() < 1.2 * dt) {
-            const sparkAng = dir < 0 ? -0.14 - Math.random() * 0.72 : Math.PI + 0.14 + Math.random() * 0.72;
-            Effects.addSparkLine(tip.x, gy - 2, sparkAng, 22 + Math.random() * 24, col);
-            Effects.spawnParticles(tip.x, gy - 2, '#ffffff', 3, 4.2, 2.2, 0.08);
-            Effects.spawnParticles(tip.x, gy - 1, col, 3, 3.6, 2.4, 0.07);
+          if (Math.random() < 1.6 * dt) {
+            const sparkAng = dir < 0 ? -0.12 - Math.random() * 0.65 : Math.PI + 0.12 + Math.random() * 0.65;
+            Effects.addSparkLine(tip.x, gy - 2, sparkAng, 28 + Math.random() * 30, col);
+            Effects.addSparkLine(this.x - dir * 24, this.corePos!.y + (Math.random() - 0.5) * 76, dir < 0 ? 0 : Math.PI, 36 + Math.random() * 28, '#99f6ff');
+            Effects.spawnParticles(tip.x, gy - 2, '#ffffff', 3, 4.8, 2.2, 0.08);
+            Effects.spawnParticles(tip.x, gy - 1, col, 3, 4.0, 2.4, 0.07);
           }
           const distAhead = (player.x - this.x) * dir;
           const hitEdge = (dir < 0 && this.x <= 84) || (dir > 0 && this.x >= WW() - 84);
@@ -3258,19 +3564,29 @@ export const SeraphionBoss: BossEntity & {
           player.applyExternalForce(pushDir * pushForce, 0);
         }
 
-        // Large fast backstep toward the wider open side of the arena
-        const backSpd = (1 - p * 0.52) * 16.0;
+        // Stylish flat low-hover backward glide — no jump hop!
+        const backSpd = (1 - p * 0.46) * 18.2;
         this.vx = this.repulseDir * backSpd;
         this.x = clamp(this.x + this.vx * dt, 86, WW() - 86);
-        this.hoverY = Math.sin(p * Math.PI) * 28;
-        this.torsoTilt = lerp(-0.14, 0.22, Math.sin(p * Math.PI));
-        this.armAngleR = lerp(-0.25, 1.45, waveE);
-        this.bladeRotR = lerp(0.35, 1.75, waveE);
-        this.armAngleL = lerp(0.25, -1.45, waveE);
-        this.bladeRotL = lerp(-0.35, -1.75, waveE);
+        this.hoverY = lerp(this.hoverY, 6, 0.24 * dt);
+        this.torsoTilt = lerp(this.torsoTilt, -0.34, 0.24 * dt);
+        this.lowerTilt = lerp(this.lowerTilt, -0.44, 0.22 * dt);
+        this.headPitchOffset = lerp(this.headPitchOffset, -0.06, 0.18 * dt);
+        this.armAngleR = lerp(this.armAngleR, 1.56, 0.22 * dt);
+        this.bladeRotR = lerp(this.bladeRotR, 1.98, 0.22 * dt);
+        this.armAngleL = lerp(this.armAngleL, -1.56, 0.22 * dt);
+        this.bladeRotL = lerp(this.bladeRotL, -1.98, 0.22 * dt);
 
-        if (Math.random() < 0.8 * dt) {
-          Effects.spawnParticles(this.x, gy - 12, '#88f6ff', 1, 2.8, 1.8);
+        if (Math.random() < 1.3 * dt) {
+          const streakAng = this.repulseDir > 0 ? Math.PI : 0;
+          Effects.addSparkLine(
+            this.x - this.repulseDir * 12,
+            this.corePos!.y + (Math.random() - 0.5) * 90,
+            streakAng,
+            34 + Math.random() * 26,
+            '#88f6ff'
+          );
+          Effects.spawnParticles(this.x - this.repulseDir * 18, this.corePos!.y + (Math.random() - 0.5) * 58, '#c8fbff', 1, 2.4, 1.5);
         }
         if (t >= backDur) {
           this.repulseWaveActive = false;
@@ -3372,23 +3688,28 @@ export const SeraphionBoss: BossEntity & {
           this.captureStartPose();
         }
       } else if (pat === 'SANCTUARY_DISCHARGE') {
-        const e = easeOutCubic(clamp(t / 10, 0, 1));
-        this.hoverY = lerp(-36, 22, e);
+        const e = easeOutCubic(clamp(t / 12, 0, 1));
+        this.hoverY = lerp(-36, 26, e);
         this.torsoTilt = lerp(0.08, -0.06, e);
         this.lowerTilt = lerp(0.02, -0.02, e);
-        this.headPitchOffset = lerp(-0.08, -0.08, e);
-        this.armAngleR = lerp(1.05, 2.35, e);
-        this.armAngleL = lerp(-1.05, -2.35, e);
-        this.bladeRotR = lerp(0.9, 2.65, e);
-        this.bladeRotL = lerp(-0.9, -2.65, e);
-        if (!this.attackDidHit && t <= 10) {
+        this.headPitchOffset = lerp(-0.08, -0.1, e);
+        this.armAngleR = lerp(1.05, 2.38, e);
+        this.armAngleL = lerp(-1.05, -2.38, e);
+        this.bladeRotR = lerp(0.9, 2.68, e);
+        this.bladeRotL = lerp(-0.9, -2.68, e);
+        // Sustained 36-frame floor eruption forces overhead wire escape rather than single dash i-frames
+        if (!this.attackDidHit && t <= 36) {
           if (player.y > gy - 125) {
             this.attackDidHit = true;
             const kDir = player.x < this.x ? -1 : 1;
             player.receiveAttack(40, kDir, player.x, gy - 32, false, this);
           }
         }
-        if (t >= 24) {
+        if (t <= 36 && Math.random() < 1.5 * dt) {
+          const rx = Math.random() * WW();
+          Effects.spawnParticles(rx, gy - 6 - Math.random() * 68, Math.random() < 0.55 ? '#ff4455' : '#99f6ff', 1, 2.6, 1.5, -0.1);
+        }
+        if (t >= 48) {
           this.state = 'RECOVER';
           this.stateTimer = 0;
           this.captureStartPose();
@@ -3482,11 +3803,12 @@ export const SeraphionBoss: BossEntity & {
           this.hoverY = -24;
           this.torsoTilt = 0.36;
           this.lowerTilt = 0.56;
-          this.vx = dir * 11.4;
+          this.vx = dir * 16.4;
           this.x = clamp(this.x + this.vx * dt, 80, WW() - 80);
-          if (Math.random() < 1.2 * dt) {
-            Effects.addSparkLine(this.tipRPos.x, gy - 2, dir < 0 ? -0.35 : Math.PI + 0.35, 22, auraHex(this.auraR));
-            Effects.spawnParticles(this.tipRPos.x, gy - 2, '#ffffff', 3, 4.0, 2.2);
+          if (Math.random() < 1.5 * dt) {
+            Effects.addSparkLine(this.tipRPos.x, gy - 2, dir < 0 ? -0.35 : Math.PI + 0.35, 28, auraHex(this.auraR));
+            Effects.addSparkLine(this.x - dir * 24, this.corePos!.y + (Math.random() - 0.5) * 76, dir < 0 ? 0 : Math.PI, 36, '#ffe078');
+            Effects.spawnParticles(this.tipRPos.x, gy - 2, '#ffffff', 3, 4.6, 2.2);
           }
           const distAhead = (player.x - this.x) * dir;
           const hitEdge = (dir < 0 && this.x <= 84) || (dir > 0 && this.x >= WW() - 84);
@@ -3711,7 +4033,7 @@ export const SeraphionBoss: BossEntity & {
     this.updateParts();
   },
 
-  draw(ctx: CanvasRenderingContext2D) {
+  draw(ctx: CanvasRenderingContext2D, gameState: GameState) {
     this.initSprites();
     const p2 = this.phase === 2;
     const sp = p2 ? spritesP2! : spritesP1!;
@@ -3721,6 +4043,64 @@ export const SeraphionBoss: BossEntity & {
     const st = this.stateTimer ?? 0;
     const isShiftPreBurst = this.state === 'COLOR_SHIFT' && st < 18;
     const shiftBoost = this.state === 'COLOR_SHIFT' ? 1 : clamp(this.colorShiftFlash / 32, 0, 1);
+
+    // 0. Celestial Intro / Ascension Light Pillar behind boss
+    const pillarAlpha = gameState === 'MOVIE' ? this.introPillarAlpha : this.state === 'DEAD' ? this.deathPillarAlpha : 0;
+    if (pillarAlpha > 0.01) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const beamW = 86 + Math.sin(this.hoverPhase * 3.1) * 8;
+      const beamGrad = ctx.createLinearGradient(this.x - beamW, 0, this.x + beamW, 0);
+      beamGrad.addColorStop(0, 'rgba(102, 238, 255, 0)');
+      beamGrad.addColorStop(0.24, `rgba(102, 238, 255, ${(0.22 * pillarAlpha).toFixed(2)})`);
+      beamGrad.addColorStop(0.45, `rgba(255, 228, 138, ${(0.38 * pillarAlpha).toFixed(2)})`);
+      beamGrad.addColorStop(0.5, `rgba(255, 255, 255, ${(0.68 * pillarAlpha).toFixed(2)})`);
+      beamGrad.addColorStop(0.55, `rgba(255, 228, 138, ${(0.38 * pillarAlpha).toFixed(2)})`);
+      beamGrad.addColorStop(0.76, `rgba(102, 238, 255, ${(0.22 * pillarAlpha).toFixed(2)})`);
+      beamGrad.addColorStop(1, 'rgba(102, 238, 255, 0)');
+      ctx.fillStyle = beamGrad;
+      ctx.fillRect(Math.round(this.x - beamW), 0, Math.round(beamW * 2), gy + 2);
+
+      // Subtle crisp floor sanctuary sigil halo
+      ctx.strokeStyle = `rgba(255, 224, 120, ${(0.62 * pillarAlpha).toFixed(2)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(this.x, gy - 2, 74, 9, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(128, 244, 255, ${(0.58 * pillarAlpha).toFixed(2)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(this.x, gy - 2, 108, 13, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 0b. Intro Expanding Geometric Star-Ring Halo
+    if (gameState === 'MOVIE' && this.introWingOpen > 0.02) {
+      const rHalo = 36 + this.introWingOpen * 54;
+      ctx.save();
+      ctx.translate(Math.round(this.x), Math.round(coreY - 8));
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = clamp(this.introWingOpen * 0.72, 0, 0.72);
+      ctx.strokeStyle = '#ffe078';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, rHalo, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#66eeff';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, rHalo * 0.78, 0, Math.PI * 2);
+      ctx.stroke();
+      // Rotating diamond star lattice
+      ctx.rotate(this.ringAngle);
+      ctx.strokeStyle = 'rgba(255, 244, 200, 0.65)';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(-rHalo * 0.56, -rHalo * 0.56, rHalo * 1.12, rHalo * 1.12);
+      ctx.rotate(Math.PI / 4);
+      ctx.strokeRect(-rHalo * 0.56, -rHalo * 0.56, rHalo * 1.12, rHalo * 1.12);
+      ctx.restore();
+    }
 
     const drawRibbonList = (nodes: RibbonNode[]) => {
       if (nodes.length < 2) return;
@@ -4030,14 +4410,109 @@ export const SeraphionBoss: BossEntity & {
         ctx.restore();
         BossUtil.drawDangerZone(ctx, px, gy, 144, 14, prog, fAura);
       } else if (pat === 'SANCTUARY_DISCHARGE') {
-        const pulse = clamp(1 - st / 18, 0, 1);
+        // High-craft sustained sanctuary eruption (crimson crystal spears + atmospheric gradient veil to exact safe ceiling gy - 125)
+        const rise = clamp(st / 5, 0, 1);
+        const sustain = st <= 36 ? 1 : clamp(1 - (st - 36) / 12, 0, 1);
+        const intensity = rise * sustain;
+        const ceilingH = 125;
+
         ctx.save();
+        // 1. Dark scorched ground rim for crisp contrast
+        ctx.fillStyle = `rgba(10, 8, 18, ${(0.82 * sustain).toFixed(2)})`;
+        ctx.fillRect(0, gy - 3, WW(), 10);
+
+        // 2. Smooth vertical atmospheric energy veil (NOT a flat opaque block)
         ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = `rgba(255, 50, 75, ${(0.42 * pulse).toFixed(2)})`;
-        ctx.fillRect(0, gy - 26, WW(), 26);
-        ctx.fillStyle = `rgba(140, 244, 255, ${(0.35 * pulse).toFixed(2)})`;
-        ctx.fillRect(0, gy - 8, WW(), 8);
+        const veilGrad = ctx.createLinearGradient(0, gy, 0, gy - ceilingH - 12);
+        veilGrad.addColorStop(0, `rgba(255, 58, 72, ${(0.48 * intensity).toFixed(2)})`);
+        veilGrad.addColorStop(0.28, `rgba(218, 36, 62, ${(0.28 * intensity).toFixed(2)})`);
+        veilGrad.addColorStop(0.7, `rgba(90, 210, 245, ${(0.14 * intensity).toFixed(2)})`);
+        veilGrad.addColorStop(1, 'rgba(102, 238, 255, 0)');
+        ctx.fillStyle = veilGrad;
+        ctx.fillRect(0, gy - ceilingH - 12, WW(), ceilingH + 12);
+
+        // 3. Undulating faceted crimson-and-white crystal spears erupting along the floor
+        const spearSpacing = 44;
+        for (let sx = 22; sx < WW(); sx += spearSpacing) {
+          const dist = Math.abs(sx - this.x);
+          const wave = 0.55 + 0.45 * Math.sin(st * 0.42 - dist * 0.025 + sx * 0.13);
+          const h = Math.max(8, ceilingH * (0.64 + 0.34 * wave) * intensity);
+          const hw = 10 + ((sx * 7) % 5);
+
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.fillStyle = `rgba(14, 12, 26, ${(0.65 * sustain).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.moveTo(sx - hw - 1.5, gy);
+          ctx.lineTo(sx - hw * 0.28, gy - h * 0.62);
+          ctx.lineTo(sx, gy - h - 2);
+          ctx.lineTo(sx + hw * 0.28, gy - h * 0.62);
+          ctx.lineTo(sx + hw + 1.5, gy);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.globalCompositeOperation = 'lighter';
+          const spGrad = ctx.createLinearGradient(sx, gy, sx, gy - h);
+          spGrad.addColorStop(0, `rgba(255, 58, 78, ${(0.86 * intensity).toFixed(2)})`);
+          spGrad.addColorStop(0.55, `rgba(255, 118, 92, ${(0.62 * intensity).toFixed(2)})`);
+          spGrad.addColorStop(1, `rgba(155, 246, 255, ${(0.42 * intensity).toFixed(2)})`);
+          ctx.fillStyle = spGrad;
+          ctx.beginPath();
+          ctx.moveTo(sx - hw, gy);
+          ctx.lineTo(sx - hw * 0.24, gy - h * 0.62);
+          ctx.lineTo(sx, gy - h);
+          ctx.lineTo(sx + hw * 0.24, gy - h * 0.62);
+          ctx.lineTo(sx + hw, gy);
+          ctx.closePath();
+          ctx.fill();
+
+          // White crystalline inner spine
+          ctx.strokeStyle = `rgba(255, 248, 240, ${(0.78 * intensity).toFixed(2)})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(sx, gy);
+          ctx.lineTo(sx, gy - h * 0.94);
+          ctx.stroke();
+        }
+
+        // 4. Razor-crisp glowing floor fissure seam & subtle altitude ceiling sheen line (gy - 125)
+        ctx.fillStyle = `rgba(255, 232, 210, ${(0.92 * intensity).toFixed(2)})`;
+        ctx.fillRect(0, gy - 3, WW(), 3);
+        ctx.strokeStyle = `rgba(136, 244, 255, ${(0.52 * intensity).toFixed(2)})`;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath();
+        ctx.moveTo(0, gy - ceilingH);
+        ctx.lineTo(WW(), gy - ceilingH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 5. Delicate downward arcs from outstretched dual blades to ground seam
+        if (st <= 36) {
+          const arcFrom = [this.midRPos, this.midLPos];
+          for (const src of arcFrom) {
+            const gxEnd = clamp(src.x + (Math.random() - 0.5) * 90, 24, WW() - 24);
+            ctx.strokeStyle = `rgba(166, 248, 255, ${(0.72 * sustain).toFixed(2)})`;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(src.x, src.y);
+            ctx.lineTo((src.x + gxEnd) / 2 + (Math.random() - 0.5) * 24, (src.y + gy) / 2);
+            ctx.lineTo(gxEnd, gy - 2);
+            ctx.stroke();
+          }
+        }
         ctx.restore();
+
+        // Soft pulsing beacons on safe overhead wire anchors during discharge
+        for (const a of Const.ANCHORS) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = `rgba(118, 242, 255, ${(0.62 * sustain).toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(a.x, a.y, 13 + Math.sin(st * 0.5) * 2.5, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
       } else if (pat === 'TWIN_BOOMERANG' && this.subPhase === 1) {
         // Sequential telegraph for 2nd blade (L) during its windup beat
         const windL = p2 ? 18 : 22;
@@ -4198,8 +4673,13 @@ export const SeraphionBoss: BossEntity & {
     const flinchShake = this.flinchTimer > 0 ? Math.round(Math.sin(this.flinchTimer * 2.2) * 2.5) : 0;
     const shakeX = delayShake + flinchShake;
 
-    // 2. Phase 2 Modest Crystal Wings behind shoulders
-    if (p2) {
+    // Apply smooth fade-out during Act 3 ascension death sequence
+    const bodyAlpha = this.state === 'DEAD' ? this.deathAlpha : 1;
+    ctx.save();
+    ctx.globalAlpha = bodyAlpha;
+
+    // 2. Phase 2 Modest Crystal Wings behind shoulders (hidden once scattered in death Act 2)
+    if (p2 && !this.deathWingsScattered) {
       ctx.save();
       ctx.translate(Math.round(this.x + shakeX), Math.round(coreY - 14));
       ctx.rotate(this.torsoTilt * dir * 0.7);
@@ -4238,10 +4718,11 @@ export const SeraphionBoss: BossEntity & {
     ) => {
       if (hasBlade) {
         const isPlungeBlade =
-          this.currentPattern === 'DASH_DRAG_SLASH' &&
-          this.state === 'ATTACK' &&
-          this.subPhase === 3 &&
-          ((isRightArm && this.dragFollowArm === 'R') || (!isRightArm && this.dragFollowArm === 'L'));
+          (this.currentPattern === 'DASH_DRAG_SLASH' &&
+            this.state === 'ATTACK' &&
+            this.subPhase === 3 &&
+            ((isRightArm && this.dragFollowArm === 'R') || (!isRightArm && this.dragFollowArm === 'L'))) ||
+          this.state === 'STAGGER';
         const bAng = Math.atan2(tip.y - hand.y, tip.x - hand.x) - Math.PI / 2;
         ctx.save();
         if (isPlungeBlade && tip.y > gy + 1) {
@@ -4360,7 +4841,8 @@ export const SeraphionBoss: BossEntity & {
     const isStabbedIntoFloor =
       this.hasLowerCrystal &&
       ((this.currentPattern === 'CLOSE_CRYSTAL_PUNISH' && this.state === 'ATTACK' && st >= 4) ||
-        (this.currentPattern === 'SANCTUARY_DISCHARGE' && this.dischargeStabbed));
+        (this.currentPattern === 'SANCTUARY_DISCHARGE' && this.dischargeStabbed) ||
+        (this.state === 'STAGGER' && this.staggerLanded));
 
     if (this.hasLowerCrystal) {
       ctx.save();
@@ -4416,10 +4898,10 @@ export const SeraphionBoss: BossEntity & {
     ctx.restore();
     ctx.restore();
 
-    // 6. Upright Target-Locked 3/4 Diamond Head
+    // 6. Upright Target-Locked 3/4 Diamond Head with smooth player gaze tracking
     const neckWorldX = this.x + shakeX + 28 * Math.sin(tiltRad);
     const neckWorldY = coreY - 28 * Math.cos(tiltRad);
-    const headPitch = this.headPitchOffset + Math.sin(this.hoverPhase * 1.1) * 0.015;
+    const headPitch = this.headPitchOffset + this.headLookAngle + Math.sin(this.hoverPhase * 1.1) * 0.015;
     ctx.save();
     ctx.translate(Math.round(neckWorldX), Math.round(neckWorldY));
     ctx.scale(dir < 0 ? 1 : -1, 1);
@@ -4429,13 +4911,23 @@ export const SeraphionBoss: BossEntity & {
     const headSpr = crownBroken ? sp.headBroken : sp.head;
     ctx.drawImage(headSpr, Math.round(-headSpr.width / 2), -82);
     ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle =
-      this.currentPattern === 'EYE_FUNNEL_BEAMS' && (this.state === 'WINDUP' || this.state === 'ATTACK')
-        ? '#ff4455'
-        : p2
-          ? `rgba(140, 242, 255, ${pulse.toFixed(2)})`
-          : `rgba(102, 232, 255, ${pulse.toFixed(2)})`;
-    ctx.fillRect(-7, -24, 4, 8);
+    const eyeDim = this.state === 'DEAD' && st >= 118;
+    if (!eyeDim) {
+      const eyeShiftY = clamp(-this.headLookAngle * 4.5, -1.5, 2.2);
+      ctx.fillStyle =
+        this.currentPattern === 'EYE_FUNNEL_BEAMS' && (this.state === 'WINDUP' || this.state === 'ATTACK')
+          ? '#ff4455'
+          : p2
+            ? `rgba(140, 242, 255, ${Math.min(0.95, pulse + 0.35).toFixed(2)})`
+            : `rgba(102, 232, 255, ${Math.min(0.95, pulse + 0.3).toFixed(2)})`;
+      ctx.fillRect(-7, Math.round(-24 + eyeShiftY), 4, 8);
+      // Central eye flare on intro ignition
+      if (gameState === 'MOVIE' && this.introEyeStage >= 4) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-14, -21, 18, 2);
+        ctx.fillRect(-6, -29, 2, 18);
+      }
+    }
     ctx.restore();
 
     // 7. Near (camera-side) Shoulder/Arm/Blade in front of torso
@@ -4451,6 +4943,28 @@ export const SeraphionBoss: BossEntity & {
       false,
       dir > 0
     );
+
+    // End body fade-out wrapper (death Act 3 ascension)
+    ctx.restore();
+
+    // Render shattering blade / wing crystalline shards above fading body
+    for (const sh of this.deathShards) {
+      const a = clamp(1 - sh.life / sh.maxLife, 0, 1);
+      ctx.save();
+      ctx.translate(Math.round(sh.x), Math.round(sh.y));
+      ctx.rotate(sh.rot);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = a;
+      ctx.fillStyle = sh.color;
+      ctx.beginPath();
+      ctx.moveTo(-sh.w / 2, 0);
+      ctx.lineTo(0, -sh.h / 2);
+      ctx.lineTo(sh.w / 2, 0);
+      ctx.lineTo(0, sh.h / 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
 
     if (this.currentPattern === 'DASH_DRAG_SLASH' && this.state === 'ATTACK' && this.subPhase === 3 && st >= 5) {
       const fAura = this.dragFollowArm === 'R' ? this.auraR : this.auraL;
@@ -4673,54 +5187,71 @@ export const SeraphionBoss: BossEntity & {
       }
     }
 
-    // 12. 4 Feather-Bit Funnels + Aiming Sight Lines
-    for (let i = 0; i < 4; i++) {
-      const f = this.funnels[i];
-      if (!f) continue;
-      const side = i % 2 === 0 ? -1 : 1;
+    // 12. 4 Feather-Bit Funnels + Aiming Sight Lines (hidden once scattered in death Act 2)
+    if (!(this.state === 'DEAD' && this.deathWingsScattered)) {
+      for (let i = 0; i < 4; i++) {
+        const f = this.funnels[i];
+        if (!f) continue;
+        const side = i % 2 === 0 ? -1 : 1;
 
-      const fl = this.beamFunnelLock[i];
-      let aimAng: number | null = null;
-      if (fl && fl.active) {
-        aimAng = Math.atan2(fl.ty - f.y, fl.tx - f.x) - Math.PI / 2;
-        ctx.save();
-        ctx.strokeStyle = fl.locked ? '#ffe055' : 'rgba(255, 224, 85, 0.65)';
-        ctx.lineWidth = fl.locked ? 2.4 : 1.2;
-        ctx.setLineDash(fl.locked ? [] : [5, 4]);
-        ctx.beginPath();
-        ctx.moveTo(f.x, f.y);
-        ctx.lineTo(fl.tx, fl.ty);
-        ctx.stroke();
-        ctx.restore();
-      } else if (p2 && f.aimTimer > 0 && f.downTimer <= 0) {
-        aimAng = Math.atan2(f.aimY - f.y, f.aimX - f.x) - Math.PI / 2;
-        ctx.save();
-        ctx.strokeStyle = f.aimLocked ? '#ffe055' : 'rgba(255, 224, 85, 0.6)';
-        ctx.lineWidth = f.aimLocked ? 2.2 : 1.2;
-        ctx.setLineDash(f.aimLocked ? [] : [5, 4]);
-        ctx.beginPath();
-        ctx.moveTo(f.x, f.y);
-        ctx.lineTo(f.aimX, f.aimY);
-        ctx.stroke();
-        ctx.restore();
-      }
+        const fl = this.beamFunnelLock[i];
+        let aimAng: number | null = null;
+        if (fl && fl.active) {
+          aimAng = Math.atan2(fl.ty - f.y, fl.tx - f.x) - Math.PI / 2;
+          ctx.save();
+          ctx.strokeStyle = fl.locked ? '#ffe055' : 'rgba(255, 224, 85, 0.65)';
+          ctx.lineWidth = fl.locked ? 2.4 : 1.2;
+          ctx.setLineDash(fl.locked ? [] : [5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(f.x, f.y);
+          ctx.lineTo(fl.tx, fl.ty);
+          ctx.stroke();
+          ctx.restore();
+        } else if (p2 && f.aimTimer > 0 && f.downTimer <= 0) {
+          aimAng = Math.atan2(f.aimY - f.y, f.aimX - f.x) - Math.PI / 2;
+          ctx.save();
+          ctx.strokeStyle = f.aimLocked ? '#ffe055' : 'rgba(255, 224, 85, 0.6)';
+          ctx.lineWidth = f.aimLocked ? 2.2 : 1.2;
+          ctx.setLineDash(f.aimLocked ? [] : [5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(f.x, f.y);
+          ctx.lineTo(f.aimX, f.aimY);
+          ctx.stroke();
+          ctx.restore();
+        }
 
-      ctx.save();
-      ctx.translate(Math.round(f.x), Math.round(f.y));
-      ctx.rotate(
-        f.downTimer > 0
-          ? side * 0.55
-          : aimAng !== null
-            ? aimAng
-            : side * 0.16 + Math.sin(f.ang) * 0.12
-      );
-      if (f.downTimer > 0) {
-        ctx.filter = 'brightness(0.45) grayscale(0.75)';
-      } else if (f.flash > 0) {
-        ctx.filter = 'brightness(2.0)';
+        ctx.save();
+        ctx.translate(Math.round(f.x), Math.round(f.y));
+        ctx.rotate(
+          f.downTimer > 0
+            ? side * 0.55
+            : aimAng !== null
+              ? aimAng
+              : side * 0.16 + Math.sin(f.ang) * 0.12
+        );
+        if (f.downTimer > 0) {
+          ctx.filter = 'brightness(0.45) grayscale(0.75)';
+        } else if (f.flash > 0) {
+          ctx.filter = 'brightness(2.0)';
+        }
+        ctx.drawImage(sp.crystalShard, -Math.floor(sp.crystalShard.width / 2), -Math.floor(sp.crystalShard.height / 2));
+        ctx.restore();
+
+        // Intro sequential 4-eye cross-flare ignition
+        if (gameState === 'MOVIE' && this.introEyeStage > i) {
+          ctx.save();
+          ctx.translate(Math.round(f.x), Math.round(f.y));
+          ctx.globalCompositeOperation = 'lighter';
+          const col = i % 2 === 0 ? '#66eeff' : '#ffe078';
+          const len = 14 + Math.sin(this.hoverPhase * 5 + i) * 3;
+          ctx.fillStyle = col;
+          ctx.fillRect(-len, -1, len * 2, 2);
+          ctx.fillRect(-1, -len, 2, len * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-3, -3, 6, 6);
+          ctx.restore();
+        }
       }
-      ctx.drawImage(sp.crystalShard, -Math.floor(sp.crystalShard.width / 2), -Math.floor(sp.crystalShard.height / 2));
-      ctx.restore();
     }
 
     // 13. Active Laser Beams (Eye & Funnel Beams) + Muzzle Bloom & Star Flare

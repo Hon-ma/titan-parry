@@ -990,6 +990,11 @@ export const VolcanosBoss: BossEntity & {
     this.stateTimer = Math.max(this.stateTimer ?? 0, 118);
   },
 
+  getStaggerRatio() {
+    if (this.state !== 'STAGGER') return 0;
+    return Math.max(0, Math.min(1, (145 - (this.stateTimer ?? 0)) / 145));
+  },
+
   onHeavyFlinch(knockDir) {
     if (this.state === 'DEAD' || this.state === 'STAGGER' || this.state === 'PHASE_CHANGE') return;
     const smallMoves = ['QUICK_FIST', 'SWORD_SWEEP'];

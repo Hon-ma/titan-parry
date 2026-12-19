@@ -2043,8 +2043,9 @@ export class GameEngine {
     dCtx.fillStyle = '#1b160a';
     dCtx.fillRect(bx, by + 17, bw, 6);
     if (isBroken) {
+      const ratio = BossUtil.getStaggerRatio(this.boss);
       dCtx.fillStyle = Math.floor(performance.now() / 80) % 2 === 0 ? '#ffe055' : '#ff8822';
-      dCtx.fillRect(bx, by + 17, bw, 6);
+      dCtx.fillRect(bx, by + 17, bw * ratio, 6);
     } else {
       dCtx.fillStyle = pCur / pMax > 0.75 ? '#ffaa22' : '#e6b830';
       dCtx.fillRect(bx, by + 17, bw * Math.min(1, pCur / pMax), 6);
