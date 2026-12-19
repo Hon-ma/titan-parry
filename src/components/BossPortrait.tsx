@@ -5,6 +5,7 @@ import { NatureBoss } from '../game/bosses/nature';
 import { SandwormBoss } from '../game/bosses/sandworm';
 import { SeraphionBoss } from '../game/bosses/seraphion';
 import { SlimeBoss } from '../game/bosses/slime';
+import { TankSnailBoss } from '../game/bosses/tankSnail';
 import { VolcanosBoss } from '../game/bosses/volcanos';
 import { Const } from '../game/constants';
 import { PixelArt } from '../game/pixelArt';
@@ -72,6 +73,13 @@ const BOSS_SPECS: Record<string, BossFrameSpec> = {
     srcGroundY: Const.GROUND_Y,
     scale: 0.41,
     theme: 'ruins',
+  },
+  gar_scheltzer: {
+    boss: TankSnailBoss,
+    srcCenterX: 659,
+    srcGroundY: Const.GROUND_Y,
+    scale: 0.56,
+    theme: 'urban_ruins',
   },
 };
 
@@ -400,6 +408,11 @@ export function BossPortrait({ kind, bossId, alt, accentColor, revealed }: BossP
         sr.hoverPhase += 0.16;
         sr.ringAngle += 0.14;
         sr.updateParts();
+      } else if (bossId === 'gar_scheltzer') {
+        const ts = spec.boss as typeof TankSnailBoss;
+        ts.stalkWavePhase += 0.2;
+        ts.slimeWavePhase += 0.22;
+        ts.treadPhase += 0.14;
       }
       tick++;
     };

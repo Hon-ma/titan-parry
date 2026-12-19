@@ -5,6 +5,7 @@ import { NatureBoss } from './bosses/nature';
 import { SandwormBoss } from './bosses/sandworm';
 import { SeraphionBoss } from './bosses/seraphion';
 import { SlimeBoss } from './bosses/slime';
+import { TankSnailBoss } from './bosses/tankSnail';
 import { TrainingAutomaton } from './bosses/trainingAutomaton';
 import { VolcanosBoss } from './bosses/volcanos';
 import {
@@ -66,9 +67,10 @@ export class GameEngine {
     NatureBoss,
     AshuraBoss,
     SeraphionBoss,
+    TankSnailBoss,
   ];
   selectedIndex = 0;
-  currentMapNode = 0; // 0 = Vanguard Outpost, 1..5 = Main Depth 1 Bosses, 6 = Ancient Ruins Depth 2
+  currentMapNode = 0; // 0 = Vanguard Outpost, 1..5 = Main Depth 1 Bosses, 6 = Ruins Depth 2, 7 = Sunken Capital Depth 2
   boss: BossEntity = VolcanosBoss;
   battleTime = 0;
   movieTimer = 0;

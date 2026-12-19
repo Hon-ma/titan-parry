@@ -195,6 +195,38 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
       label: '自然魔導生命体 エルダ・コアの撃破',
     },
   },
+  {
+    nodeIndex: 7,
+    parentNodeIndex: 2,
+    kind: 'BOSS',
+    bossIndex: 6,
+    bossId: 'gar_scheltzer',
+    bossName: '重殻の砲戦蝸牛 ガル・シェルツァー',
+    maxHp: 8800,
+    nodeName: '水没の廃都·深層',
+    shortLabel: '廃都·深II',
+    regionLabel: '錆鉄の沈没砲壕',
+    englishSub: 'IRONCLAD TANK SNAIL',
+    accentColor: '#3ee8a8',
+    p2Color: '#ffaa44',
+    loreDesc:
+      '水没した廃都の最奥、沈んだ砲壕の泥濘を這い回る赤錆の戦車殻を背負った巨大蝸牛。暗鉄の履帯と長大な主砲、蒼緑に発光する触角と粘液を纏って進軍する。',
+    lockedTitle: '？？？·沈没砲壕の重殻獣',
+    lockedDesc:
+      '濁った水底から重い履帯の軋みと低い機関音が響いている。まだ道は繋がっていないが、自然魔導生命体 エルダ・コアを退けることで封印が解かれるようだ。',
+    postureValue: '185',
+    strategyTip:
+      '現在は造形と歩行モーションの先行確認フェーズです。攻撃パターンや「廃都の呪い（スタミナ回復速度低下）」、第2形態の総力砲撃戦は次フェーズで実装予定です。',
+    depth: 2,
+    isBranch: true,
+    devLockPassword: '2100',
+    unlockRule: {
+      type: 'BOSS_CONDITION',
+      prereqBossId: 'nature',
+      conditionType: 'CLEARED',
+      label: '自然魔導生命体 エルダ・コアの撃破',
+    },
+  },
 ];
 
 export function getNodeDossier(nodeIndex: number): MapNodeDossier {

@@ -48,6 +48,15 @@ export const CONTINENT_NODES: ContinentNodeGeo[] = [
     isBranch: true,
     parentNodeIndex: 1,
   }, // 古代遺跡·深度II (セラフィオン)
+  {
+    nodeIndex: 7,
+    x: 492,
+    y: 444,
+    pctX: (492 / MAP_W) * 100,
+    pctY: (444 / MAP_H) * 100,
+    isBranch: true,
+    parentNodeIndex: 2,
+  }, // 水没の廃都·深層 (ガル・シェルツァー)
 ];
 
 // Multi-waypoint curved roads connecting main node i -> node i+1
@@ -102,6 +111,18 @@ export const BRANCH_ROUTES: BranchRouteEdge[] = [
       { x: 252, y: 456 },
     ],
     accentColor: '#66eeff',
+  },
+  {
+    id: 'sunken_d2',
+    fromNode: 2,
+    toNode: 7,
+    points: [
+      { x: 542, y: 378 },
+      { x: 528, y: 404 },
+      { x: 512, y: 426 },
+      { x: 492, y: 444 },
+    ],
+    accentColor: '#3ee8a8',
   },
 ];
 
@@ -1537,6 +1558,49 @@ function drawPixelLandmark(
       ctx.fillRect(x - 3, y - 19 + lift, 6, 7);
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(x - 1, y - 17 + lift, 2, 3);
+      break;
+    }
+    case 7: {
+      // 水没の廃都·深層（深度II）: Sunken rusted iron tank bunker half-submerged in glowing emerald floodwater
+      // Floodwater basin base
+      ctx.fillStyle = '#081f1d';
+      ctx.fillRect(x - 18, y - 6, 36, 9);
+      ctx.fillStyle = '#144d44';
+      ctx.fillRect(x - 16, y - 5, 32, 6);
+      // Glowing emerald slime ripples
+      ctx.fillStyle = cleared ? '#ffe066' : '#3ee8a8';
+      ctx.fillRect(x - 14 + (pulse > 0 ? 1 : 0), y - 3, 6, 1);
+      ctx.fillRect(x + 7 - (pulse > 0 ? 1 : 0), y - 2, 5, 1);
+      // Heavy rusted armored casemate hull
+      ctx.fillStyle = '#1a1514';
+      ctx.fillRect(x - 13, y - 17, 26, 13);
+      ctx.fillStyle = '#3a302e';
+      ctx.fillRect(x - 11, y - 16, 22, 11);
+      // Red-rust weathered plates
+      ctx.fillStyle = '#8b3a24';
+      ctx.fillRect(x - 10, y - 15, 7, 5);
+      ctx.fillRect(x + 3, y - 11, 7, 4);
+      ctx.fillStyle = '#b45430';
+      ctx.fillRect(x - 9, y - 15, 4, 2);
+      // Twin dark exhaust vents rising from rear
+      ctx.fillStyle = '#252a30';
+      ctx.fillRect(x + 6, y - 24, 3, 8);
+      ctx.fillRect(x + 10, y - 22, 3, 6);
+      ctx.fillStyle = pulseFast > 0 ? '#79ffd0' : '#256b59';
+      ctx.fillRect(x + 6, y - 26, 2, 2);
+      // Protruding main cannon barrel pointing left
+      ctx.fillStyle = '#181c22';
+      ctx.fillRect(x - 24, y - 14, 13, 4);
+      ctx.fillStyle = '#505a66';
+      ctx.fillRect(x - 23, y - 13, 12, 2);
+      ctx.fillStyle = '#9a4628';
+      ctx.fillRect(x - 25, y - 15, 3, 6);
+      // Glowing emerald optic slit & slime ooze drip
+      ctx.fillStyle = cleared ? '#ffe066' : '#3ee8a8';
+      ctx.fillRect(x - 10, y - 10, 4, 2);
+      ctx.fillRect(x - 4, y - 6, 2, 3 + (pulse > 0 ? 1 : 0));
+      ctx.fillStyle = '#d4fff0';
+      ctx.fillRect(x - 9, y - 10, 2, 1);
       break;
     }
     default: {
