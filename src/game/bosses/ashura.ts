@@ -5007,6 +5007,7 @@ export const AshuraBoss: BossEntity & {
   updateSubEntities(dt, player) {
     for (let i = this.waves.length - 1; i >= 0; i--) {
       const w: WaveProj = this.waves[i];
+      if (!w) continue;
       w.x += w.vx * dt;
       w.y += w.vy * dt;
       w.life -= dt;
@@ -5024,9 +5025,11 @@ export const AshuraBoss: BossEntity & {
             Effects.spawnFloatingText(player.x, player.y - 32, '紫電返し!!', '#66ffff', 22);
           });
           if (!w.reflected) {
+            if (this.waves.length === 0) break;
             this.waves.splice(i, 1);
             continue;
           }
+          if (this.waves.length === 0) break;
         }
       } else {
         const bossCy = this.phase === 2 ? this.y - 48 : this.y - 85;
@@ -5035,6 +5038,7 @@ export const AshuraBoss: BossEntity & {
           player.registerHit(refDmg, true);
           this.onHit(refDmg, w.x, w.y, true, `反射 ${refDmg}!`);
           this.addPosture!(42);
+          if (this.waves.length === 0) break;
           this.waves.splice(i, 1);
           continue;
         }
@@ -5044,6 +5048,7 @@ export const AshuraBoss: BossEntity & {
 
     for (let i = this.floatingSwords.length - 1; i >= 0; i--) {
       const fs: FloatingSword = this.floatingSwords[i];
+      if (!fs) continue;
       if (fs.stuck) {
         fs.stuckTimer = (fs.stuckTimer ?? 0) + dt;
         const maxS = fs.stuckMax ?? 50;
@@ -5117,9 +5122,11 @@ export const AshuraBoss: BossEntity & {
               Effects.spawnFloatingText(player.x, player.y - 28, '巨刀弾き返し!', '#66ffff', 22);
             });
             if (!fs.reflected) {
+              if (this.floatingSwords.length === 0) break;
               this.floatingSwords.splice(i, 1);
               continue;
             }
+            if (this.floatingSwords.length === 0) break;
           } else if (tipY >= GY() - 2 || fs.y >= GY() + 18) {
             if (this.phase === 2) {
               const impX = clamp(tipY >= GY() - 2 ? tipX : fs.x, 36, WW() - 36);
@@ -5151,6 +5158,7 @@ export const AshuraBoss: BossEntity & {
           this.onHit(180, fs.x, fs.y, true, '大妖刀返し 180!');
           this.addPosture!(42);
           Effects.addShockwave(fs.x, fs.y, '#66ffff', 82, 3.5);
+          if (this.floatingSwords.length === 0) break;
           this.floatingSwords.splice(i, 1);
           continue;
         }
@@ -5293,6 +5301,7 @@ export const AshuraBoss: BossEntity & {
     const tiltCos = Math.cos(this.p2TorsoTilt ?? 0);
     for (let i = this.captureArms.length - 1; i >= 0; i--) {
       const ca: CaptureArmProj = this.captureArms[i];
+      if (!ca) continue;
       const lx = ca.armIdx === 4 ? -25 : 17;
       const ly = -36;
       const shX = this.x + this.facing * (lx * tiltCos - ly * tiltSin);
@@ -5344,6 +5353,7 @@ export const AshuraBoss: BossEntity & {
               Effects.addShockwave(ca.x, ca.y, '#66ffff', 64, 3);
               Effects.spawnFloatingText(ca.x, ca.y - 30, '修羅腕弾き返し!! +45', '#66ffff', 22);
             });
+            if (this.captureArms.length === 0) break;
             if (wasParried) continue;
             if (player.state === 'HURT') {
               ca.state = 'LATCHED';

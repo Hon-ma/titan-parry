@@ -298,11 +298,15 @@ export class GameEngine {
 
     const tick = () => {
       if (this.destroyed) return;
-      this.update();
-      this.draw();
-      if (this.lastMuted !== Sound.muted) {
-        this.lastMuted = Sound.muted;
-        this.emitUiSnapshot();
+      try {
+        this.update();
+        this.draw();
+        if (this.lastMuted !== Sound.muted) {
+          this.lastMuted = Sound.muted;
+          this.emitUiSnapshot();
+        }
+      } catch (err) {
+        console.error('[GameLoop Error]', err);
       }
       this.rafId = window.requestAnimationFrame(tick);
     };

@@ -1869,6 +1869,7 @@ export const SlimeBoss: BossEntity & {
     // 放物線粘液塊・跳ねる溶解瓦礫の更新
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const b = this.projectiles[i];
+      if (!b) continue;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       if (!b.reflected) {
@@ -1912,6 +1913,7 @@ export const SlimeBoss: BossEntity & {
         player.registerHit(d, true);
         this.onHit(d, b.x, b.y, true, `コア貫通 ${d}!!`);
         this.addPosture!(pos);
+        if (this.projectiles.length === 0) break;
         this.projectiles.splice(i, 1);
         continue;
       }

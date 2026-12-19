@@ -1759,6 +1759,7 @@ export const NatureBoss: NatureBossEntity = {
     // 1. 反射可能魔導弾（ARCANE ORBS）
     for (let i = this.orbs.length - 1; i >= 0; i--) {
       const o = this.orbs[i];
+      if (!o) continue;
       o.life += dt;
       o.trail.push({ x: o.x, y: o.y });
       if (o.trail.length > 10) o.trail.shift();
@@ -1831,6 +1832,7 @@ export const NatureBoss: NatureBossEntity = {
             isP2 ? 'ASTRAL' : undefined
           );
           this.addPosture(postAmt);
+          if (this.state === 'DEAD' || this.state === 'SPLITTING') return;
           if (isP2 && o.isLarge && this.state !== 'STAGGER') {
             this.astral.stalledTimer = 115;
             this.astral.state = 'RECOVER';
@@ -1840,6 +1842,7 @@ export const NatureBoss: NatureBossEntity = {
           } else if (this.phase === 1) {
             this.coreExposed = true;
           }
+          if (this.orbs.length === 0) break;
           this.orbs.splice(i, 1);
           continue;
         }
@@ -1857,6 +1860,7 @@ export const NatureBoss: NatureBossEntity = {
     // 2. 地面魔法陣＆巨大霊光／茨棘柱（RED UNBLOCKABLE）
     for (let i = this.sigils.length - 1; i >= 0; i--) {
       const s = this.sigils[i];
+      if (!s) continue;
       s.timer += dt;
       if (s.timer >= s.warnDur && s.timer < s.warnDur + s.activeDur) {
         if (s.timer - dt < s.warnDur) {
@@ -1884,6 +1888,7 @@ export const NatureBoss: NatureBossEntity = {
     // 3. 星辰プリズムレーザー（RED UNBLOCKABLE）
     for (let i = this.beams.length - 1; i >= 0; i--) {
       const b = this.beams[i];
+      if (!b) continue;
       b.timer += dt;
       if (b.bitIdx !== undefined && this.bits[b.bitIdx]) {
         b.x1 = this.bits[b.bitIdx].x;
@@ -1928,6 +1933,7 @@ export const NatureBoss: NatureBossEntity = {
     // 4. 地這い巨大棘波（RED UNBLOCKABLE）
     for (let i = this.waves.length - 1; i >= 0; i--) {
       const wv = this.waves[i];
+      if (!wv) continue;
       wv.x += wv.vx * dt;
       wv.life += dt;
       if (Math.floor(wv.life) % 3 === 0) {
@@ -1945,6 +1951,7 @@ export const NatureBoss: NatureBossEntity = {
     // 5. 捕縛棘蔓・生命吸収オーブ（プレイヤーからボスへ吸収される生命粒子）
     for (let i = this.drainOrbs.length - 1; i >= 0; i--) {
       const doObj = this.drainOrbs[i];
+      if (!doObj) continue;
       doObj.life += dt;
       if (doObj.life >= doObj.maxLife) {
         Effects.spawnParticles(doObj.tx, doObj.ty, '#55ff99', 4, 2.2, 1.5);
@@ -1955,6 +1962,7 @@ export const NatureBoss: NatureBossEntity = {
     // 6. 星辰流星（斜め降下メテオ：赤回避／黄パリィ反射）
     for (let i = this.meteors.length - 1; i >= 0; i--) {
       const m = this.meteors[i];
+      if (!m) continue;
       m.timer += dt;
       if (m.timer < m.warnDur) {
         m.x = m.sx;
@@ -1979,6 +1987,8 @@ export const NatureBoss: NatureBossEntity = {
               this.onHit(220, bx, by, true, '星辰反撃 220!!', this.phase === 2 ? 'ASTRAL' : undefined);
               this.addPosture(38);
             });
+            if (this.state === 'DEAD' || this.state === 'SPLITTING') return;
+            if (this.meteors.length === 0) break;
             if (!m.reflected) m.hitPlayer = true;
           }
         }
@@ -2009,6 +2019,8 @@ export const NatureBoss: NatureBossEntity = {
               this.onHit(220, bx, by, true, '星辰反撃 220!!', this.phase === 2 ? 'ASTRAL' : undefined);
               this.addPosture(38);
             });
+            if (this.state === 'DEAD' || this.state === 'SPLITTING') return;
+            if (this.meteors.length === 0) break;
             if (!m.reflected) m.hitPlayer = true;
           }
         }
@@ -2021,6 +2033,7 @@ export const NatureBoss: NatureBossEntity = {
     // 7. 万華花雷・浮遊ルーン機雷（空間設置・時限開花爆破）
     for (let i = this.mines.length - 1; i >= 0; i--) {
       const mn = this.mines[i];
+      if (!mn) continue;
       mn.timer += dt;
       mn.rot += (mn.timer < mn.deployDur + mn.warnDur ? 0.05 : 0.14) * dt;
       const blastStart = mn.deployDur + mn.warnDur;
@@ -2042,6 +2055,8 @@ export const NatureBoss: NatureBossEntity = {
               this.onHit(150, bx, by, true, '花雷反撃 150!!', this.phase === 2 ? 'ASTRAL' : undefined);
               this.addPosture(28);
             });
+            if (this.state === 'DEAD' || this.state === 'SPLITTING') return;
+            if (this.mines.length === 0) break;
             if (!mn.reflected) mn.hitPlayer = true;
           }
         }
@@ -2348,6 +2363,7 @@ export const NatureBoss: NatureBossEntity = {
   }
 
   this.updateProjectiles(dt, player);
+  if (this.state === 'DEAD' || this.state === 'SPLITTING' || this.state === 'STAGGER') return;
 
   if (this.phase === 1) {
     this.updatePhase1(dt, player);

@@ -472,6 +472,7 @@ function drawBresenhamDottedLine(
 ) {
   g.fillStyle = color;
   let ix0 = Math.round(x0);
+  if (!Number.isFinite(x0) || !Number.isFinite(y0) || !Number.isFinite(x1) || !Number.isFinite(y1)) return;
   let iy0 = Math.round(y0);
   const ix1 = Math.round(x1);
   const iy1 = Math.round(y1);
@@ -481,7 +482,7 @@ function drawBresenhamDottedLine(
   const sy = iy0 < iy1 ? 1 : -1;
   let err = dx - dy;
   let step = 0;
-  while (true) {
+  while (step <= 4096) {
     if (step % stepMask === 0) {
       g.fillRect(ix0, iy0, 1, 1);
     }

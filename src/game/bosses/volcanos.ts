@@ -1924,6 +1924,7 @@ export const VolcanosBoss: BossEntity & {
     this.updateVisualEffects(dt);
     for (let i = this.swordWaves.length - 1; i >= 0; i--) {
       const sw = this.swordWaves[i];
+      if (!sw) continue;
       sw.x += sw.vx * dt;
       sw.life -= dt;
       if (!sw.reflected) {
@@ -1943,6 +1944,7 @@ export const VolcanosBoss: BossEntity & {
         player.registerHit(240, true);
         this.onHit(240, sw.x, sw.y, true, '反射斬撃 240!!');
         this.addPosture!(45);
+        if (this.swordWaves.length === 0) break;
         this.swordWaves.splice(i, 1);
         continue;
       }

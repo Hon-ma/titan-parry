@@ -475,6 +475,7 @@ export const TrainingAutomaton: BossEntity & {
     // Update ranged energy orbs (used in SANDBOX_SPARRING)
     for (let i = this.orbs.length - 1; i >= 0; i--) {
       const o = this.orbs[i];
+      if (!o) continue;
       o.x += o.vx * dt;
       o.y += o.vy * dt;
       o.life += dt;
@@ -497,6 +498,7 @@ export const TrainingAutomaton: BossEntity & {
       } else if (o.reflected && Math.hypot(this.x - o.x, this.y - 36 - o.y) <= 26) {
         this.onHit(160, o.x, o.y, true, '反射 160!');
         BossUtil.applyPosture(this, 36, player);
+        if (this.orbs.length === 0) break;
         this.orbs.splice(i, 1);
         continue;
       }
