@@ -179,6 +179,7 @@ export const Player: PlayerInterface & {
     this.stamina = this.maxStamina;
     this.staminaRegenDelay = 0;
     this.staminaExhausted = false;
+    this.maxFlasks = 3;
     this.flasks = this.maxFlasks;
     this.healedThisUse = false;
     this.gauge = 25;

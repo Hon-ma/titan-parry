@@ -827,17 +827,17 @@ export const SeraphionBoss: BossEntity & {
   finishAttackToIdle(wasSwordAttack: boolean): void;
 } = {
   id: 'seraphion',
-  name: '聖域の双刃機神 セラフィオン',
+  name: '遺構の双刃機神 セラフィオン',
   subName: 'ANCIENT TWIN-BLADE SERAPH',
   stageTheme: 'ruins',
   phase2Label: '第2形態：蒼晶星翼・開門',
-  desc: '古代聖堂に封じられた双晶大剣の守護機神。左右の刃に宿す三色のオーラと、地形を断つ結晶壁・ファンネル連携で侵入者を試す。',
+  desc: '古代遺跡の地下に封じられた双晶大剣の守護機神。左右の刃に宿す三色のオーラと、地形を断つ結晶壁・ファンネル連携で侵入者を試す。',
   color: '#66eeff',
   p2Color: '#ffe078',
 
-  maxHp: 7400,
-  hp: 7400,
-  delayedHp: 7400,
+  maxHp: 8500,
+  hp: 8500,
+  delayedHp: 8500,
   phase: 1,
   state: 'IDLE',
   stateTimer: 0,

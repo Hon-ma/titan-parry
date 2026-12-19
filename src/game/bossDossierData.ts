@@ -1,5 +1,12 @@
 import { BossRecord, DepthLevel, DepthUnlockRule, MapNodeKind } from './types';
 
+export interface BossCurse {
+  name: string;
+  effect: string;
+  /** Number of flasks sealed during battle (e.g., Ruins depth II: 1, future depth III: 2) */
+  flaskPenalty?: number;
+}
+
 export interface MapNodeDossier {
   nodeIndex: number;
   parentNodeIndex: number | null;
@@ -21,6 +28,7 @@ export interface MapNodeDossier {
   strategyTip?: string;
   depth?: DepthLevel;
   isBranch?: boolean;
+  curse?: BossCurse;
   unlockRule?: DepthUnlockRule;
   devLockPassword?: string;
 }
@@ -157,16 +165,16 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     kind: 'BOSS',
     bossIndex: 5,
     bossId: 'seraphion',
-    bossName: '聖域の双刃機神 セラフィオン',
-    maxHp: 7400,
+    bossName: '遺構の双刃機神 セラフィオン',
+    maxHp: 8500,
     nodeName: '古代遺跡·深層',
     shortLabel: '遺跡·深II',
-    regionLabel: '双刃の聖堂祭壇',
+    regionLabel: '双刃の遺構祭壇',
     englishSub: 'ANCIENT TWIN-BLADE SERAPH',
     accentColor: '#66eeff',
     p2Color: '#ffe078',
     loreDesc:
-      '古代遺跡の地下聖堂、ヴォルカノスの奥に封じられていた双晶大剣の守護機神。左右の刃に宿す三色オーラの切り替え、下半身クリスタルを撃ち込む物理壁、順次飛来する回転双刃とファンネル連携で侵入者を試す孤高の決闘機神。',
+      '古代遺跡の地下祭壇、ヴォルカノスの奥に封じられていた双晶大剣の守護機神。左右の刃に宿す三色オーラの切り替え、下半身クリスタルを撃ち込む物理壁、順次飛来する回転双刃とファンネル連携で侵入者を試す孤高の決闘機神。',
     lockedTitle: '？？？·深層の守護機神',
     lockedDesc:
       '濃霧の奥に静かな蒼光の気配が揺らいでいる。まだ道は繋がっていないが、自然魔導生命体 エルダ・コアを退けることで封印が解かれるようだ。',
@@ -175,7 +183,11 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
       '左右の刃は黄（[C]パリィ可）・赤（回避必須）・紫（ガード崩し）の三色に切り替わる。高所照準からの結晶壁落としと床放電（ワイヤー退避）はいずれも赤攻撃のため即回避を。順次投げられるブーメラン刃と第2形態の黄色ファンネルビームはパリィで体幹削り・ファンネル停止の好機になる。',
     depth: 2,
     isBranch: true,
-    devLockPassword: '2100',
+    curse: {
+      name: '遺跡の呪い',
+      effect: '持てる聖杯瓶 -1',
+      flaskPenalty: 1,
+    },
     unlockRule: {
       type: 'BOSS_CONDITION',
       prereqBossId: 'nature',

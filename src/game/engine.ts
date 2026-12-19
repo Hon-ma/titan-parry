@@ -820,9 +820,15 @@ export class GameEngine {
     this.training.stop();
     this.devBattleConfig = null;
     this.boss = b;
-    this.currentMapNode = (getBossDossierByBossId(b.id) ?? getBossDossierByBossIndex(this.selectedIndex)).nodeIndex;
+    const bossDossier = getBossDossierByBossId(b.id) ?? getBossDossierByBossIndex(this.selectedIndex);
+    this.currentMapNode = bossDossier.nodeIndex;
     this.recordAttempt(b.id);
     Player.reset();
+    const flaskPenalty = bossDossier.curse?.flaskPenalty ?? 0;
+    if (flaskPenalty > 0) {
+      Player.maxFlasks = Math.max(0, Player.maxFlasks - flaskPenalty);
+      Player.flasks = Player.maxFlasks;
+    }
     Effects.clear();
     Input.clearAll();
     this.battleTime = 0;
@@ -2171,15 +2177,31 @@ export class GameEngine {
     dCtx.font = 'bold 13px sans-serif';
     dCtx.fillStyle = P.flasks > 0 ? '#55ff99' : '#667777';
     dCtx.fillText('[E] 聖杯瓶', 36, 111);
-    for (let i = 0; i < P.maxFlasks; i++) {
+    const totalSlots = Math.max(3, P.maxFlasks);
+    for (let i = 0; i < totalSlots; i++) {
       const fx = 118 + i * 22;
       const fy = 98;
-      dCtx.fillStyle = i < P.flasks ? '#55ff99' : '#2a3333';
-      dCtx.fillRect(fx + 2, fy, 6, 3);
-      dCtx.fillRect(fx, fy + 3, 10, 12);
-      if (i < P.flasks) {
-        dCtx.fillStyle = '#ccffdd';
-        dCtx.fillRect(fx + 2, fy + 5, 3, 7);
+      if (i >= P.maxFlasks) {
+        // Cursed/sealed flask slot
+        dCtx.fillStyle = '#261218';
+        dCtx.fillRect(fx + 2, fy, 6, 3);
+        dCtx.fillRect(fx, fy + 3, 10, 12);
+        dCtx.strokeStyle = '#ff4466';
+        dCtx.lineWidth = 1.5;
+        dCtx.beginPath();
+        dCtx.moveTo(fx - 1, fy + 2);
+        dCtx.lineTo(fx + 11, fy + 16);
+        dCtx.moveTo(fx + 11, fy + 2);
+        dCtx.lineTo(fx - 1, fy + 16);
+        dCtx.stroke();
+      } else {
+        dCtx.fillStyle = i < P.flasks ? '#55ff99' : '#2a3333';
+        dCtx.fillRect(fx + 2, fy, 6, 3);
+        dCtx.fillRect(fx, fy + 3, 10, 12);
+        if (i < P.flasks) {
+          dCtx.fillStyle = '#ccffdd';
+          dCtx.fillRect(fx + 2, fy + 5, 3, 7);
+        }
       }
     }
 

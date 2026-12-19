@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ArrowLeft,
   BookOpen,
   Check,
@@ -1081,6 +1082,19 @@ export function ContinentMapUI({
                       </span>
                     </div>
                   </div>
+
+                  {/* Area Curse Plaque (Depth II+) */}
+                  {activeDossier.curse && (
+                    <div className="mt-2.5 flex items-center justify-between gap-2 px-2.5 py-2 border border-[#a8324e] bg-[#1a0a12]/90">
+                      <span className="flex items-center gap-1.5 text-[11px] font-bold text-[#ff708c]">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-[#ff4466]" />
+                        <span>{activeDossier.curse.name}</span>
+                      </span>
+                      <span className="font-mono-tech text-[11px] font-bold text-[#ffd1da]">
+                        {activeDossier.curse.effect}
+                      </span>
+                    </div>
+                  )}
 
                   {/* Strategy Tip (unlocked at 4 attempts or clear) */}
                   <div className="mt-2.5 pixel-inset p-2.5">
