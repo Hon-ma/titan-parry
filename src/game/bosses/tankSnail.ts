@@ -1012,10 +1012,10 @@ function buildTankSnailSprites(): TankSnailSprites {
   sbCtx.bezierCurveTo(164, 38, 176, 20, 189, 14);
   sbCtx.bezierCurveTo(196, 21, 211, 35, 235, 37);
   sbCtx.bezierCurveTo(248, 37.5, 257, 28.5, 268, 28.5);
-  sbCtx.bezierCurveTo(280, 28.5, 294, 34, 295, 46);
-  // Inner curve of top-lit band — stays compact along top ridge so lower flank stays rich midtone
-  sbCtx.bezierCurveTo(288, 39, 276, 36, 265, 37.5);
-  sbCtx.bezierCurveTo(254, 39, 245, 45, 231, 45);
+  sbCtx.bezierCurveTo(278, 28.5, 288, 32, 293, 39);
+  // Inner curve rolls smoothly across the brow so forehead transitions evenly into midtone face
+  sbCtx.bezierCurveTo(286, 36, 276, 34.5, 266, 37);
+  sbCtx.bezierCurveTo(255, 39.5, 245, 45, 231, 45);
   sbCtx.bezierCurveTo(207, 44.5, 193, 35, 181, 29);
   sbCtx.bezierCurveTo(168, 36, 156, 47, 142, 48);
   sbCtx.bezierCurveTo(116, 49, 82, 52, 52, 55);
@@ -1032,16 +1032,6 @@ function buildTankSnailSprites(): TankSnailSprites {
   sbCtx.lineTo(240, 68);
   sbCtx.bezierCurveTo(248, 62, 255, 55.5, 266, 54.5);
   sbCtx.bezierCurveTo(280, 53.5, 290, 51, 295, 47);
-  sbCtx.closePath();
-  sbCtx.fillStyle = PAL.slimeDark;
-  sbCtx.fill();
-
-  // 3. Soft cast depth shadow on the forehead directly to the right of the near eye-stalk base
-  sbCtx.beginPath();
-  sbCtx.moveTo(274, 29.5);
-  sbCtx.bezierCurveTo(281, 30.2, 287, 33.5, 290, 41.5);
-  sbCtx.quadraticCurveTo(282, 41.5, 276, 44.5);
-  sbCtx.quadraticCurveTo(274, 38, 274, 29.5);
   sbCtx.closePath();
   sbCtx.fillStyle = PAL.slimeDark;
   sbCtx.fill();
@@ -1173,12 +1163,6 @@ function buildTankSnailSprites(): TankSnailSprites {
   sbCtx.moveTo(261, 30.0);
   sbCtx.quadraticCurveTo(266, 29.2, 270, 29.6);
   sbCtx.stroke();
-
-  // Subtle shadow tuck directly under the near mouth-feeler root on the front cheek
-  sbCtx.beginPath();
-  sbCtx.ellipse(285, 55, 4.5, 2.2, 0.25, 0, Math.PI * 2);
-  sbCtx.fillStyle = PAL.slimeDark;
-  sbCtx.fill();
 
   sbCtx.restore();
 
@@ -1711,7 +1695,7 @@ export const TankSnailBoss: BossEntity & {
         });
       }
       // Pass 1: 1px dark outline — skip near-side root segment so NO black line cuts inside the brow/cheek
-      const outlineStart = isMouthFeeler ? 0.22 : 0.18;
+      const outlineStart = isMouthFeeler ? 0.24 : 0.21;
       ctx.fillStyle = PAL.outlineSlime;
       for (const p of pts) {
         if (!isFar && p.t < outlineStart) continue;
@@ -1719,15 +1703,15 @@ export const TankSnailBoss: BossEntity & {
         const s = Math.round(or * 2);
         ctx.fillRect(p.x - Math.floor(s / 2), p.y - Math.floor(s / 2), s, s);
       }
-      // Pass 2: Shaded underside/right shadow edge (softly blended at near roots to match head local color)
+      // Pass 2: Shaded underside/right shadow edge (blends cleanly with head local tone at the root)
       for (const p of pts) {
         const s = Math.max(2, Math.round(p.r * 2));
         if (isFar) {
           ctx.fillStyle = PAL.slimeDark;
         } else if (isMouthFeeler) {
-          ctx.fillStyle = p.t < 0.24 ? PAL.slimeMid : PAL.slimeDark;
+          ctx.fillStyle = p.t < 0.26 ? PAL.slimeMid : PAL.slimeDark;
         } else {
-          ctx.fillStyle = p.t < 0.16 ? PAL.slimeLight : PAL.slimeDark;
+          ctx.fillStyle = p.t < 0.24 ? PAL.slimeLight : PAL.slimeDark;
         }
         ctx.fillRect(p.x - Math.floor(s / 2), p.y - Math.floor(s / 2), s, s);
       }
@@ -1736,11 +1720,8 @@ export const TankSnailBoss: BossEntity & {
         const s = Math.max(2, Math.round(p.r * 2));
         const lx = p.x - Math.floor(s / 2);
         const ly = p.y - Math.floor(s / 2);
-        if (isFar) {
+        if (isFar || isMouthFeeler) {
           ctx.fillStyle = PAL.slimeMid;
-        } else if (isMouthFeeler) {
-          // Near mouth feeler emerges from shaded midtone cheek, only catching top light as it protrudes
-          ctx.fillStyle = p.t < 0.34 ? PAL.slimeMid : PAL.slimeLight;
         } else {
           ctx.fillStyle = PAL.slimeLight;
         }
@@ -1750,11 +1731,11 @@ export const TankSnailBoss: BossEntity & {
           ctx.fillRect(lx, ly, Math.max(1, s - 1), s);
         }
       }
-      // Pass 4: Crisp inner rim highlight ribbon starting smoothly past the root junction
-      ctx.fillStyle = isFar ? PAL.slimeLight : PAL.slimeHi;
+      // Pass 4: Crisp inner rim highlight ribbon along the sky-lit top-left edge
+      ctx.fillStyle = isFar || isMouthFeeler ? PAL.slimeLight : PAL.slimeHi;
       for (let i = 1; i < pts.length - 1; i++) {
         const p = pts[i];
-        if (!isFar && p.t < (isMouthFeeler ? 0.42 : 0.12)) continue;
+        if (!isFar && p.t < (isMouthFeeler ? 0.36 : 0.14)) continue;
         const s = Math.max(2, Math.round(p.r * 2));
         const lx = p.x - Math.floor(s / 2);
         const ly = p.y - Math.floor(s / 2);
@@ -1961,8 +1942,6 @@ export const TankSnailBoss: BossEntity & {
       const tx = fx + 5;
       const ty = Math.min(-3, fy + 7 + sway);
       drawPixelTentacle(fx, fy, fx + 3, fy + 2.5, tx, ty, 1.8, 1.15, false, true);
-      ctx.fillStyle = PAL.slimeHi;
-      ctx.fillRect(Math.round(tx - 1), Math.round(ty - 1), 1, 1);
     }
 
     // 7. NEAR-side eye-stalk (大触角) — taller, steeper, brighter, fused seamlessly into the near crown!
