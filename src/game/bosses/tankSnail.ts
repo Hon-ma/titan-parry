@@ -78,6 +78,9 @@ const PAL = {
   slimeLight: '#38c7aa',
   slimeHi: '#7cf2d0',
   slimeSpec: '#d2fff3',
+  footFringeDark: '#69c292',
+  footFringe: '#a8e89e',
+  footFringeHi: '#d9f7b8',
 
   glowDeep: '#197865',
   glowMid: '#42f2b8',
@@ -127,6 +130,17 @@ function applyPixelOutline(canvas: HTMLCanvasElement, hex: string, alpha = 255) 
         d[p + 3] = alpha;
       }
     }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+/** Snap anti-aliased Bezier alpha edges to crisp pixel-art opacity before outlining. */
+function quantizeCanvasAlpha(canvas: HTMLCanvasElement, threshold = 115) {
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    d[i + 3] = d[i + 3] >= threshold ? 255 : 0;
   }
   ctx.putImageData(img, 0, 0);
 }
@@ -959,161 +973,152 @@ function buildTankSnailSprites(): TankSnailSprites {
   };
 
   // ------------------------------------------------------------------
-  // 6. REFERENCE-MATCHED SNAIL BODY (300 x 80, flat sole y=76)
-  //    Drawn at bodyX = -150, bodyY = -76 => local x=-146..+112:
-  //    • Sharp flat triangular TAIL wedge:   local -146..-88
-  //    • Smooth back hugging tilted TRACK:   local -88..+44 (rises -19 -> -49!)
-  //    • Graceful concave NECK swoop:        local +44..+98 (dips -49 -> -29 -> -36)
-  //    • Rounded blunt HEAD + arch chin:     local +98..+111
-  //    Smooth cel-shaded turquoise-emerald skin — ZERO scaly patterns!
+  // 6. SMOOTH BEZIER-CURVED SNAIL BODY (320 x 84, flat sole y=79)
+  //    Drawn at bodyX = -164, bodyY = -80 => local wx = px - 164, wy = py - 80:
+  //    • Sharp long sweeping TAIL tip:            px=4..68   (wx=-160..-96)
+  //    • Big upward-arching MOUNTAIN BACK curve:  px=68..192 (wx=-96..+28)
+  //      deeply burying the tank's lower hull (NO exposed wheels!)
+  //    • Deep downward-dipping U-CURVE NECK:      px=192..246 (wx=+28..+82)
+  //    • Short compact rounded HEAD + chin arch:  px=246..275 (wx=+82..+111)
+  //    • Pale yellow-green foot fringe tapering smoothly to the tail tip!
   // ------------------------------------------------------------------
-  const [snailBody, sbCtx] = makeCanvas(300, 80);
+  const [snailBody, sbCtx] = makeCanvas(320, 84);
+  sbCtx.imageSmoothingEnabled = true;
 
-  // Outer shaded body silhouette
-  fillPoly(
-    sbCtx,
-    [
-      [4, 75],
-      [20, 69],
-      [42, 62],
-      [62, 57],
-      [92, 54],
-      [115, 51],
-      [138, 49],
-      [162, 46],
-      [176, 42],
-      [186, 36],
-      [193, 35],
-      [201, 41],
-      [212, 45],
-      [224, 46],
-      [236, 45],
-      [246, 40],
-      [251, 35],
-      [254, 42],
-      [258, 52],
-      [261, 61],
-      [259, 68],
-      [252, 72],
-      [244, 68],
-      [234, 68],
-      [222, 76],
-      [8, 76],
-    ],
-    PAL.slimeDark
-  );
+  const traceSnailSilhouette = (c: CanvasRenderingContext2D) => {
+    c.beginPath();
+    // Sharp tail tip at bottom-left
+    c.moveTo(4, 78);
+    // Graceful sweeping tail rising seamlessly under rear armor skirt
+    c.bezierCurveTo(30, 74, 52, 62, 68, 49);
+    // 1a. Big upward-arching MOUNTAIN BACK curve (tank belly sinks deeply inside!)
+    c.bezierCurveTo(106, 36, 152, 27, 192, 34);
+    // 1b. Deep downward-dipping U-CURVE NECK VALLEY (slender organic throat!)
+    c.bezierCurveTo(208, 37, 212, 56, 232, 56);
+    // 1c. Tight short rise up into the compact rounded snail head
+    c.quadraticCurveTo(246, 56, 254, 45);
+    c.bezierCurveTo(259, 36, 267, 36, 270, 46);
+    // Plump rounded front cheek & gentle chin tuck
+    c.bezierCurveTo(274, 55, 275, 65, 270, 72);
+    c.quadraticCurveTo(265, 77, 256, 75);
+    // Classic subtle snail belly arch right beneath the throat
+    c.quadraticCurveTo(247, 73, 239, 79);
+    // Continuous flat ground-hugging sole tapering smoothly to sharp tail tip
+    c.quadraticCurveTo(120, 80, 4, 79);
+    c.closePath();
+  };
 
-  // Clean smooth mid-jade volume across tail, track-hugging flank, concave neck & head
-  fillPoly(
-    sbCtx,
-    [
-      [12, 73],
-      [38, 65],
-      [64, 58],
-      [94, 55],
-      [117, 52],
-      [140, 50],
-      [162, 47],
-      [176, 43],
-      [186, 37],
-      [192, 37],
-      [201, 43],
-      [212, 46],
-      [224, 47],
-      [236, 46],
-      [246, 41],
-      [250, 38],
-      [253, 44],
-      [256, 53],
-      [258, 61],
-      [256, 66],
-      [250, 69],
-      [243, 66],
-      [233, 65],
-      [221, 72],
-      [18, 73],
-    ],
-    PAL.slimeMid
-  );
-
-  // Smooth cel-shaded light-turquoise dorsal & flank band flowing cleanly tail -> neck -> head
-  fillPoly(
-    sbCtx,
-    [
-      [16, 72],
-      [44, 64],
-      [68, 58],
-      [162, 47],
-      [176, 43],
-      [187, 38],
-      [193, 38],
-      [202, 44],
-      [212, 47],
-      [226, 48],
-      [244, 44],
-      [250, 39],
-      [254, 48],
-      [256, 56],
-      [250, 62],
-      [228, 60],
-      [198, 59],
-      [174, 59],
-      [82, 67],
-      [42, 71],
-    ],
-    PAL.slimeLight
-  );
-
-  // Grounded darker teal shadow hugging directly underneath the heavy tilted track belt
-  fillPoly(
-    sbCtx,
-    [
-      [62, 57],
-      [92, 54],
-      [115, 51],
-      [138, 49],
-      [162, 46],
-      [176, 42],
-      [186, 36],
-      [193, 35],
-      [196, 42],
-      [184, 48],
-      [166, 54],
-      [134, 58],
-      [86, 63],
-      [64, 62],
-    ],
-    PAL.slimeDark
-  );
-
-  // Soft glossy mint-green wet rim where the emerald back touches the tilted iron track
-  drawPixelLine(sbCtx, 62, 58, 162, 47, PAL.slimeHi, 1);
-  drawPixelLine(sbCtx, 162, 47, 178, 42, PAL.slimeHi, 2);
-  drawPixelLine(sbCtx, 178, 42, 189, 36, PAL.slimeHi, 2);
-
-  // Crisp glossy wet dorsal highlight tracing sharp tail tip & concave neck curve!
-  drawPixelLine(sbCtx, 10, 72, 58, 59, PAL.slimeHi, 2);
-  drawPixelLine(sbCtx, 198, 41, 212, 46, PAL.slimeHi, 2);
-  drawPixelLine(sbCtx, 212, 46, 236, 46, PAL.slimeHi, 2);
-  drawPixelLine(sbCtx, 236, 46, 249, 39, PAL.slimeHi, 2);
-  sbCtx.fillStyle = PAL.slimeSpec;
-  sbCtx.fillRect(18, 69, 8, 1);
-  sbCtx.fillRect(36, 64, 8, 1);
-  sbCtx.fillRect(216, 45, 14, 1);
-  sbCtx.fillRect(240, 43, 6, 1);
-
-  // Subtle smooth ground-hugging foot sole flange running tail tip to chin arch
-  sbCtx.fillStyle = PAL.slimeDeep;
-  sbCtx.fillRect(10, 73, 212, 3);
+  // Clip all internal cel-shading & rim layers strictly inside the smooth Bezier silhouette
+  sbCtx.save();
+  traceSnailSilhouette(sbCtx);
   sbCtx.fillStyle = PAL.slimeDark;
-  sbCtx.fillRect(16, 71, 206, 2);
-  // Subtle rounded inner arch shadow curling gracefully up under the throat
-  drawPixelLine(sbCtx, 222, 72, 235, 65, PAL.slimeDark, 2);
-  drawPixelLine(sbCtx, 235, 65, 246, 66, PAL.slimeDark, 2);
-  sbCtx.fillStyle = PAL.slimeMid;
-  sbCtx.fillRect(24, 71, 18, 1);
-  sbCtx.fillRect(190, 70, 26, 1);
+  sbCtx.fill();
+  sbCtx.clip();
 
+  // Mid-jade smooth organic volume across tail, mountain arch, U-neck & head
+  sbCtx.beginPath();
+  sbCtx.moveTo(10, 77);
+  sbCtx.bezierCurveTo(34, 72, 54, 60, 70, 49);
+  sbCtx.bezierCurveTo(108, 37, 152, 28, 191, 35);
+  sbCtx.bezierCurveTo(207, 38, 212, 57, 232, 57);
+  sbCtx.quadraticCurveTo(246, 57, 254, 46);
+  sbCtx.bezierCurveTo(259, 38, 266, 38, 269, 47);
+  sbCtx.bezierCurveTo(272, 56, 273, 64, 268, 69);
+  sbCtx.quadraticCurveTo(258, 72, 240, 71);
+  sbCtx.quadraticCurveTo(130, 74, 10, 77);
+  sbCtx.closePath();
+  sbCtx.fillStyle = PAL.slimeMid;
+  sbCtx.fill();
+
+  // Broad cel-shaded light-turquoise flank band flowing smoothly tail -> U-neck -> head
+  sbCtx.beginPath();
+  sbCtx.moveTo(18, 74);
+  sbCtx.bezierCurveTo(42, 68, 60, 58, 76, 50);
+  sbCtx.bezierCurveTo(116, 40, 156, 34, 190, 40);
+  sbCtx.bezierCurveTo(206, 43, 213, 58, 232, 58);
+  sbCtx.quadraticCurveTo(248, 58, 255, 48);
+  sbCtx.bezierCurveTo(260, 41, 266, 42, 268, 50);
+  sbCtx.bezierCurveTo(270, 56, 269, 62, 263, 65);
+  sbCtx.quadraticCurveTo(242, 66, 216, 67);
+  sbCtx.bezierCurveTo(160, 69, 88, 71, 18, 74);
+  sbCtx.closePath();
+  sbCtx.fillStyle = PAL.slimeLight;
+  sbCtx.fill();
+
+  // Grounded deep-teal contact shadow cast across the upper mountain arch directly beneath the tank armor
+  sbCtx.beginPath();
+  sbCtx.moveTo(64, 52);
+  sbCtx.bezierCurveTo(104, 34, 152, 25, 194, 33);
+  sbCtx.lineTo(192, 42);
+  sbCtx.bezierCurveTo(156, 38, 114, 44, 72, 55);
+  sbCtx.closePath();
+  sbCtx.fillStyle = PAL.slimeDark;
+  sbCtx.fill();
+
+  // Crisp glossy wet dorsal highlight tracing tail slope, buried tank seam, & deep U-curve neck valley!
+  sbCtx.lineCap = 'round';
+  sbCtx.strokeStyle = PAL.slimeHi;
+  sbCtx.lineWidth = 2.4;
+  sbCtx.beginPath();
+  sbCtx.moveTo(14, 75);
+  sbCtx.bezierCurveTo(36, 69, 54, 59, 69, 49);
+  sbCtx.stroke();
+
+  sbCtx.lineWidth = 2.0;
+  sbCtx.beginPath();
+  sbCtx.moveTo(193, 36);
+  sbCtx.bezierCurveTo(207, 40, 213, 56, 232, 56.5);
+  sbCtx.quadraticCurveTo(246, 56.5, 254, 46);
+  sbCtx.stroke();
+
+  // Tiny crisp specular wet glints on the tail slope & bottom of the U-curve neck
+  sbCtx.strokeStyle = PAL.slimeSpec;
+  sbCtx.lineWidth = 1.2;
+  sbCtx.beginPath();
+  sbCtx.moveTo(28, 71);
+  sbCtx.quadraticCurveTo(42, 65, 53, 59);
+  sbCtx.stroke();
+  sbCtx.beginPath();
+  sbCtx.moveTo(222, 55.5);
+  sbCtx.quadraticCurveTo(232, 57, 241, 55);
+  sbCtx.stroke();
+
+  // 3. Soft translucent-looking shaded trough directly above the pale yellow-green foot fringe
+  sbCtx.beginPath();
+  sbCtx.moveTo(6, 78);
+  sbCtx.quadraticCurveTo(128, 73, 244, 73);
+  sbCtx.quadraticCurveTo(256, 73, 266, 71);
+  sbCtx.lineTo(266, 80);
+  sbCtx.lineTo(4, 80);
+  sbCtx.closePath();
+  sbCtx.fillStyle = PAL.footFringeDark;
+  sbCtx.fill();
+
+  // Distinct pale yellow-green pleated foot fringe (薄い黄緑色のフチ/ヒダ) hugging the ground
+  // and tapering smoothly all the way to the razor-thin tail tip!
+  sbCtx.beginPath();
+  sbCtx.moveTo(5, 78.5);
+  sbCtx.quadraticCurveTo(124, 75, 239, 75);
+  sbCtx.quadraticCurveTo(248, 73, 256, 74.5);
+  sbCtx.quadraticCurveTo(264, 75.5, 270, 72);
+  sbCtx.lineTo(270, 81);
+  sbCtx.lineTo(4, 81);
+  sbCtx.closePath();
+  sbCtx.fillStyle = PAL.footFringe;
+  sbCtx.fill();
+
+  // Delicate bright pale-lime bottom lip catch right along the flat ground contact edge
+  sbCtx.strokeStyle = PAL.footFringeHi;
+  sbCtx.lineWidth = 1.4;
+  sbCtx.beginPath();
+  sbCtx.moveTo(8, 78.4);
+  sbCtx.quadraticCurveTo(124, 76.2, 238, 76.4);
+  sbCtx.stroke();
+
+  sbCtx.restore();
+
+  // Snap outer Bezier alpha to razor-sharp pixel-art edge before applying crisp 1px dark outline
+  quantizeCanvasAlpha(snailBody, 115);
   applyPixelOutline(snailBody, PAL.outlineSlime);
 
   // ------------------------------------------------------------------
@@ -1247,8 +1252,8 @@ export const TankSnailBoss: BossEntity & {
   state: 'IDLE',
   stateTimer: 0,
   breathPhase: 0,
-  corePos: { x: 664, y: 140, r: 34 },
-  headPos: { x: 590, y: 220, r: 26 },
+  corePos: { x: 670, y: 150, r: 34 },
+  headPos: { x: 592, y: 220, r: 26 },
 
   x: 690,
   y: 238,
@@ -1318,8 +1323,8 @@ export const TankSnailBoss: BossEntity & {
     this.exhaustPuffs = [];
     this.slimeDrops = [];
     this.slimeTrail = [];
-    this.corePos = { x: this.x - this.facing * 26, y: GY() - 98, r: 34 };
-    this.headPos = { x: this.x + this.facing * 100, y: GY() - 18, r: 26 };
+    this.corePos = { x: this.x - this.facing * 20, y: GY() - 88, r: 34 };
+    this.headPos = { x: this.x + this.facing * 98, y: GY() - 18, r: 26 };
   },
 
   updateMovie() {
@@ -1353,13 +1358,13 @@ export const TankSnailBoss: BossEntity & {
   },
 
   getWireTargets(): WireTarget[] {
-    return [{ x: this.x - this.facing * 24, y: GY() - 134, type: 'BOSS' }];
+    return [{ x: this.x - this.facing * 18, y: GY() - 124, type: 'BOSS' }];
   },
 
   getHitTargets(): HitTarget[] {
     return [
       { id: 'HEAD', x: this.headPos!.x, y: this.headPos!.y, r: 26, mult: 1.0, crit: true },
-      { id: 'SHELL', x: this.x - this.facing * 26, y: GY() - 98, r: 58, mult: 0.4, crit: false },
+      { id: 'SHELL', x: this.x - this.facing * 20, y: GY() - 88, r: 58, mult: 0.4, crit: false },
     ];
   },
 
@@ -1505,7 +1510,7 @@ export const TankSnailBoss: BossEntity & {
       this.puffTimer = 0;
       const rearDir = -this.facing;
       const pipe =
-        Math.random() < 0.5 ? { ox: rearDir * 102, oy: -112 } : { ox: rearDir * 110, oy: -103 };
+        Math.random() < 0.5 ? { ox: rearDir * 94, oy: -102 } : { ox: rearDir * 102, oy: -94 };
       this.exhaustPuffs.push({
         x: this.x + pipe.ox,
         y: gy + pipe.oy + this.bodyBounce,
@@ -1526,8 +1531,8 @@ export const TankSnailBoss: BossEntity & {
       this.dropTimer = 0;
       const isFront = Math.random() < 0.65;
       this.slimeDrops.push({
-        x: this.x + this.facing * (isFront ? 36 + Math.random() * 6 : -(100 + Math.random() * 6)),
-        y: gy + (isFront ? -52 : -36) + this.bodyBounce,
+        x: this.x + this.facing * (isFront ? 36 + Math.random() * 6 : -(94 + Math.random() * 6)),
+        y: gy + (isFront ? -42 : -28) + this.bodyBounce,
         vy: 0.18,
         len: 4 + Math.random() * 2,
       });
@@ -1538,7 +1543,7 @@ export const TankSnailBoss: BossEntity & {
     if (isMoving && this.trailTimer >= 6) {
       this.trailTimer = 0;
       this.slimeTrail.push({
-        x: this.x - this.facing * (140 + Math.random() * 8),
+        x: this.x - this.facing * (156 + Math.random() * 8),
         w: 14 + Math.random() * 10,
         life: 0,
         maxLife: 165,
@@ -1546,9 +1551,9 @@ export const TankSnailBoss: BossEntity & {
       });
     }
 
-    this.corePos!.x = this.x - this.facing * 26;
-    this.corePos!.y = gy - 98 + this.bodyBounce;
-    this.headPos!.x = this.x + this.facing * 100;
+    this.corePos!.x = this.x - this.facing * 20;
+    this.corePos!.y = gy - 88 + this.bodyBounce;
+    this.headPos!.x = this.x + this.facing * 98;
     this.headPos!.y = gy - 18 + this.bodyBounce * 0.15;
 
     this.updateVisuals(dt);
@@ -1581,9 +1586,9 @@ export const TankSnailBoss: BossEntity & {
     // 2. Grounded contact shadow spanning full sharp tail tip to throat arch
     ctx.save();
     ctx.fillStyle = 'rgba(6, 12, 16, 0.58)';
-    ctx.fillRect(Math.round(this.x + (dir === 1 ? -146 : -84)), gy - 2, 230, 4);
+    ctx.fillRect(Math.round(this.x + (dir === 1 ? -160 : -78)), gy - 2, 238, 4);
     ctx.fillStyle = 'rgba(18, 92, 76, 0.28)';
-    ctx.fillRect(Math.round(this.x + (dir === 1 ? -136 : -74)), gy - 1, 210, 2);
+    ctx.fillRect(Math.round(this.x + (dir === 1 ? -150 : -68)), gy - 1, 218, 2);
     ctx.restore();
 
     // 3. Billowy pixel-art exhaust smoke clouds
@@ -1596,12 +1601,12 @@ export const TankSnailBoss: BossEntity & {
     ctx.translate(Math.round(this.x), Math.round(gy));
     ctx.scale(dir, 1);
 
-    // Reference-matched tilted tank chassis resting squarely along the snail's rising back
-    const shellTilt = -0.095 + pitch;
-    const shellX = -28;
-    const shellY = Math.round(-56 + bounce);
+    // Tank chassis settled deeply onto the snail's arched living back (NO exposed wheels!)
+    const shellTilt = -0.08 + pitch;
+    const shellX = -20;
+    const shellY = Math.round(-46 + bounce);
 
-    // 4. HEAVY BATTLE-TANK SHELL + EXPOSED CATERPILLAR TRACK & 5 ROADWHEELS + BOLTED SKIRTS
+    // 4. HEAVY BATTLE-TANK SHELL + BOLTED SIDE ARMOR SKIRTS (no roadwheels — buried in snail flesh!)
     ctx.save();
     ctx.translate(shellX, shellY);
     ctx.rotate(shellTilt);
@@ -1651,24 +1656,7 @@ export const TankSnailBoss: BossEntity & {
     ctx.drawImage(sp.exhaustNear, -12, -40);
     ctx.restore();
 
-    // 4f. Exposed caterpillar track & 5 roadwheels right beneath side armor skirts!
-    ctx.save();
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
-    ctx.drawImage(sp.trackBelt, -TANK_CX, -10);
-    ctx.restore();
-
-    // Subtle animated roadwheel spoke glint when crawling so the wheels visibly roll
-    if (this.crawlSpeed > 0.05) {
-      ctx.fillStyle = PAL.ironSpec;
-      for (let i = 0; i < 5; i++) {
-        const wcx = -45 + i * 22;
-        const wcy = 18;
-        const a = this.treadPhase * 1.4 + i * 0.7;
-        ctx.fillRect(Math.round(wcx + Math.cos(a) * 4), Math.round(wcy + Math.sin(a) * 4), 1, 1);
-      }
-    }
-
-    // 4g. Foreground bolted side armor skirts (シュルツェン) & front fender overlapping top of wheels
+    // 4f. Foreground bolted side armor skirts (シュルツェン) & front fender — bottom edge sinks into snail back!
     ctx.save();
     if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
     ctx.drawImage(sp.apertureLip, -TANK_CX, -30);
@@ -1676,11 +1664,11 @@ export const TankSnailBoss: BossEntity & {
 
     ctx.restore(); // end tank-shell transform
 
-    // 5. REFERENCE-MATCHED CONCAVE SNAIL BODY (drawn over bottom track edge so hull sinks into flesh!)
+    // 5. BEZIER-CURVED SNAIL BODY (drawn IN FRONT of tank skirt bottom so the armor sinks deeply into the flesh!)
     const headBob = Math.sin(this.slimeWavePhase * 0.85) * (0.35 + this.crawlSpeed * 0.45);
     const footStretch = Math.cos(this.treadPhase * 0.6) * (this.crawlSpeed * 1.0);
-    const bodyX = Math.round(-150 + footStretch * 0.25);
-    const bodyY = Math.round(-76 + headBob * 0.12);
+    const bodyX = Math.round(-164 + footStretch * 0.25);
+    const bodyY = Math.round(-80 + headBob * 0.12);
 
     ctx.save();
     if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
@@ -1689,20 +1677,18 @@ export const TankSnailBoss: BossEntity & {
 
     // Subtle organic muscular ground-grip pulses strictly when actually crawling (stops completely when idle!)
     if (this.crawlSpeed > 0.08) {
-      const rippleAlpha = clamp(this.crawlSpeed * 0.62, 0, 0.56);
+      const rippleAlpha = clamp(this.crawlSpeed * 0.56, 0, 0.5);
       ctx.save();
       ctx.globalAlpha = rippleAlpha;
       for (let i = 0; i < 4; i++) {
         const u = ((i * 0.25 + this.treadPhase * 0.14) % 1 + 1) % 1;
-        const rx = Math.round(bodyX + 26 + u * 188);
+        const rx = Math.round(bodyX + 34 + u * 196);
         const bulge = Math.sin(u * Math.PI);
         if (bulge > 0.12) {
-          ctx.fillStyle = PAL.slimeDeep;
+          ctx.fillStyle = PAL.footFringeDark;
           ctx.fillRect(rx - 4, -2, 8, 2);
-          ctx.fillStyle = PAL.slimeDark;
-          ctx.fillRect(rx - 3, -4, 6, 2);
-          ctx.fillStyle = PAL.slimeMid;
-          ctx.fillRect(rx - 2, -5, 4, 1);
+          ctx.fillStyle = PAL.footFringeHi;
+          ctx.fillRect(rx - 2, -3, 4, 1);
         }
       }
       ctx.restore();
@@ -1756,8 +1742,8 @@ export const TankSnailBoss: BossEntity & {
 
     // 6. Short stubby rounded lower feelers (前触角) at lower front face
     for (const side of [0, 1]) {
-      const fx = bodyX + 256 + side * 2;
-      const fy = bodyY + 61 + side * 3;
+      const fx = bodyX + 271 + side * 2;
+      const fy = bodyY + 62 + side * 3;
       const sway = Math.sin(this.stalkWavePhase * 1.15 + side * 1.8) * 1.0;
       const tx = fx + 8;
       const ty = Math.min(-3, fy + 4 + sway);
@@ -1802,8 +1788,8 @@ export const TankSnailBoss: BossEntity & {
       ctx.restore();
     };
 
-    drawSensorStalk(bodyX + 245, bodyY + 41, 42, -1.10, 1.4, true);
-    drawSensorStalk(bodyX + 252, bodyY + 42, 45, -0.84, 0.0, false);
+    drawSensorStalk(bodyX + 260, bodyY + 43, 44, -1.12, 1.4, true);
+    drawSensorStalk(bodyX + 267, bodyY + 44, 47, -0.84, 0.0, false);
 
     ctx.restore(); // end body facing transform
 
