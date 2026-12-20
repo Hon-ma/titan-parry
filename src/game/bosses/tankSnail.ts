@@ -70,6 +70,12 @@ const PAL = {
   brassDark: '#685020',
   brassMid: '#a07834',
 
+  mossDeep: '#1d4626',
+  mossDark: '#2f6e30',
+  mossMid: '#4c9c3d',
+  mossLight: '#7ac44e',
+  soot: '#121319',
+
   outlineSlime: '#071718',
   slimeDeep: '#0a4a42',
   slimeDark: '#0f5f55',
@@ -312,14 +318,14 @@ function buildTankSnailSprites(): TankSnailSprites {
   // ------------------------------------------------------------------
   const [tankShell, tsCtx] = makeCanvas(200, 146);
 
-  // Dark inner hull shadow behind wheels & side skirts
+  // Dark inner hull shadow behind wheels & side skirts (flush with extended rear track)
   fillPoly(
     tsCtx,
     [
-      [22, 92],
+      [19, 92],
       [166, 82],
       [168, 114],
-      [32, 120],
+      [22, 122],
     ],
     '#0b0d13'
   );
@@ -477,19 +483,37 @@ function buildTankSnailSprites(): TankSnailSprites {
     tsCtx.fillRect(59, ly + 1, 4, 1);
   }
 
-  // Wet emerald moss/algae draped on top-rear turret corner
-  tsCtx.fillStyle = PAL.slimeDeep;
-  tsCtx.fillRect(40, 23, 12, 5);
-  tsCtx.fillRect(38, 28, 7, 6);
-  tsCtx.fillStyle = PAL.slimeDark;
-  tsCtx.fillRect(41, 22, 10, 4);
-  tsCtx.fillRect(39, 26, 6, 5);
-  tsCtx.fillRect(46, 26, 2, 5);
-  tsCtx.fillStyle = PAL.slimeMid;
-  tsCtx.fillRect(41, 22, 6, 2);
-  tsCtx.fillRect(40, 27, 2, 2);
+  // Heavy draped moss/vines creeping down the rear turret corner & louvers (matches city ruins)
+  tsCtx.fillStyle = PAL.mossDeep;
+  tsCtx.fillRect(39, 22, 14, 6);
+  tsCtx.fillRect(38, 28, 8, 8);
+  tsCtx.fillRect(46, 28, 3, 9);
+  tsCtx.fillRect(52, 26, 2, 7);
+  tsCtx.fillStyle = PAL.mossDark;
+  tsCtx.fillRect(40, 21, 12, 5);
+  tsCtx.fillRect(39, 26, 6, 7);
+  tsCtx.fillRect(46, 26, 2, 8);
+  tsCtx.fillRect(52, 24, 2, 5);
+  tsCtx.fillStyle = PAL.mossMid;
+  tsCtx.fillRect(41, 21, 8, 3);
+  tsCtx.fillRect(40, 26, 3, 4);
+  tsCtx.fillRect(47, 29, 1, 3);
+  tsCtx.fillStyle = PAL.mossLight;
+  tsCtx.fillRect(42, 21, 4, 1);
+  tsCtx.fillRect(40, 26, 2, 1);
 
-  // Weathered brass/ochre square emblem panel with crisp vertical dark bar
+  // Subtle creeping moss tuft tucked onto the engine deck recess & front hull corner
+  tsCtx.fillStyle = PAL.mossDeep;
+  tsCtx.fillRect(50, 61, 14, 3);
+  tsCtx.fillRect(102, 59, 9, 3);
+  tsCtx.fillStyle = PAL.mossDark;
+  tsCtx.fillRect(51, 60, 12, 2);
+  tsCtx.fillRect(103, 58, 7, 2);
+  tsCtx.fillStyle = PAL.mossMid;
+  tsCtx.fillRect(53, 60, 6, 1);
+  tsCtx.fillRect(104, 58, 4, 1);
+
+  // Weathered brass/ochre square emblem panel with peeling paint & crack
   tsCtx.fillStyle = PAL.ironDeep;
   tsCtx.fillRect(80, 27, 22, 2);
   tsCtx.fillStyle = PAL.ironHi;
@@ -500,13 +524,44 @@ function buildTankSnailSprites(): TankSnailSprites {
   tsCtx.fillRect(82, 34, 16, 8);
   tsCtx.fillStyle = PAL.ironMid;
   tsCtx.fillRect(90, 36, 2, 13);
+  // Peeling rust chips across emblem corner
+  tsCtx.fillStyle = PAL.rustDeep;
+  tsCtx.fillRect(82, 46, 5, 5);
+  tsCtx.fillRect(95, 34, 5, 4);
+  tsCtx.fillStyle = PAL.rustMid;
+  tsCtx.fillRect(83, 47, 3, 3);
+  tsCtx.fillRect(96, 35, 3, 2);
+  tsCtx.fillStyle = PAL.ironDark;
+  tsCtx.fillRect(88, 39, 1, 2);
+  tsCtx.fillRect(93, 44, 2, 2);
 
-  // Heavy orange-rust vertical streaks & lower turret corrosion
-  drawRustStreak(tsCtx, 78, 30, 14, 2, true);
-  drawRustStreak(tsCtx, 97, 42, 15, 2, true);
-  drawRustStreak(tsCtx, 71, 45, 13, 2, false);
-  drawRustStreak(tsCtx, 108, 33, 19, 2, true);
-  drawRustStreak(tsCtx, 46, 52, 9, 2, false);
+  // Vertical rain/oil grime streaks beneath turret seams & lower deck
+  tsCtx.fillStyle = PAL.soot;
+  for (const [gx, gy, gl] of [
+    [60, 25, 6],
+    [65, 52, 8],
+    [86, 21, 9],
+    [104, 23, 12],
+    [120, 28, 8],
+    [40, 66, 11],
+    [62, 65, 13],
+    [94, 63, 15],
+    [126, 65, 10],
+  ] as Array<[number, number, number]>) {
+    tsCtx.globalAlpha = 0.42;
+    tsCtx.fillRect(gx, gy, 2, gl);
+  }
+  tsCtx.globalAlpha = 1;
+
+  // Heavy orange-rust vertical streaks, corrosion clusters & battle scratches
+  drawRustStreak(tsCtx, 78, 30, 16, 2, true);
+  drawRustStreak(tsCtx, 97, 42, 16, 2, true);
+  drawRustStreak(tsCtx, 71, 43, 15, 2, false);
+  drawRustStreak(tsCtx, 108, 31, 23, 2, true);
+  drawRustStreak(tsCtx, 46, 50, 11, 2, true);
+  drawRustStreak(tsCtx, 62, 24, 7, 2, false);
+  drawRustStreak(tsCtx, 31, 66, 12, 2, true);
+  drawRustStreak(tsCtx, 88, 64, 14, 2, false);
   drawRustCluster(
     tsCtx,
     [
@@ -517,8 +572,44 @@ function buildTankSnailSprites(): TankSnailSprites {
     ],
     89,
     54,
-    5
+    6
   );
+  drawRustCluster(
+    tsCtx,
+    [
+      [42, 48],
+      [51, 48],
+      [52, 57],
+      [43, 58],
+    ],
+    46,
+    51,
+    6
+  );
+  drawRustCluster(
+    tsCtx,
+    [
+      [148, 68],
+      [162, 71],
+      [164, 78],
+      [149, 77],
+    ],
+    156,
+    72,
+    6
+  );
+
+  // Small battle-worn shell pockmarks & chipped steel scratches on turret flank
+  tsCtx.fillStyle = PAL.ironDeep;
+  tsCtx.fillRect(101, 26, 3, 2);
+  tsCtx.fillRect(58, 53, 3, 2);
+  tsCtx.fillStyle = PAL.ironHi;
+  tsCtx.fillRect(101, 25, 2, 1);
+  tsCtx.fillRect(58, 52, 2, 1);
+  drawPixelLine(tsCtx, 114, 42, 120, 47, PAL.ironDeep, 1);
+  drawPixelLine(tsCtx, 114, 41, 119, 46, PAL.ironHi, 1);
+  drawPixelLine(tsCtx, 83, 66, 92, 69, PAL.ironDeep, 1);
+  drawPixelLine(tsCtx, 83, 65, 91, 68, PAL.ironHi, 1);
 
   // Cast-steel gun mantlet shield on front turret face
   fillPoly(
@@ -546,7 +637,13 @@ function buildTankSnailSprites(): TankSnailSprites {
   tsCtx.fillRect(121, 31, 17, 2);
   drawRivet(tsCtx, 122, 46, false);
   drawRivet(tsCtx, 122, 53, true);
-  drawRustStreak(tsCtx, 135, 43, 14, 2, true);
+  drawRustStreak(tsCtx, 135, 41, 16, 2, true);
+  drawRustStreak(tsCtx, 126, 31, 8, 2, false);
+  // Hanging moss tuft beneath mantlet edge
+  tsCtx.fillStyle = PAL.mossDeep;
+  tsCtx.fillRect(129, 58, 7, 3);
+  tsCtx.fillStyle = PAL.mossMid;
+  tsCtx.fillRect(130, 58, 4, 2);
 
   for (const [rx, ry, r] of [
     [80, 23, false],
@@ -601,6 +698,12 @@ function buildTankSnailSprites(): TankSnailSprites {
   drawRivet(tsCtx, 76, 14, false);
   drawRivet(tsCtx, 85, 15, true);
   drawRivet(tsCtx, 103, 15, false);
+  // Cupola weathering: rust drips & moss patch on left edge
+  drawRustStreak(tsCtx, 80, 11, 8, 2, true);
+  tsCtx.fillStyle = PAL.mossDark;
+  tsCtx.fillRect(70, 13, 5, 5);
+  tsCtx.fillStyle = PAL.mossMid;
+  tsCtx.fillRect(71, 13, 3, 3);
 
   // Rusted radio antenna socket mount behind cupola
   tsCtx.fillStyle = PAL.rustDark;
@@ -617,41 +720,44 @@ function buildTankSnailSprites(): TankSnailSprites {
   //    ROADWHEEL SPRITE (20 x 20) so all 5 roadwheels genuinely spin!
   // ------------------------------------------------------------------
   const [trackFrame, tfCtx] = makeCanvas(200, 56);
+  // Extended rearward cleanly to x=19 so the caterpillar track locks flush behind the rear armor skirt!
   const trackOuter: Array<[number, number]> = [
-    [28, 24],
-    [30, 11],
+    [19, 25],
+    [20, 11],
     [154, 7],
     [174, 10],
     [177, 19],
     [165, 34],
     [146, 42],
-    [38, 42],
-    [28, 35],
+    [27, 42],
+    [19, 36],
   ];
   fillPoly(tfCtx, trackOuter, PAL.ironDeep);
 
   const trackInner: Array<[number, number]> = [
-    [33, 26],
-    [35, 15],
+    [23, 27],
+    [24, 15],
     [152, 11],
     [168, 13],
     [170, 19],
     [160, 31],
     [143, 37],
-    [41, 37],
-    [33, 32],
+    [29, 37],
+    [23, 33],
   ];
   fillPoly(tfCtx, trackInner, '#12141b');
 
-  // Solid bottom & angled front steel track rails (animated tread lugs drawn in draw())
-  drawPixelLine(tfCtx, 38, 41, 146, 41, PAL.ironDark, 3);
+  // Solid bottom, rear & angled front steel track rails (animated tread lugs drawn in draw())
+  drawPixelLine(tfCtx, 27, 41, 146, 41, PAL.ironDark, 3);
   drawPixelLine(tfCtx, 146, 41, 165, 33, PAL.ironDark, 3);
   drawPixelLine(tfCtx, 165, 33, 176, 18, PAL.ironDark, 3);
+  drawPixelLine(tfCtx, 20, 34, 27, 41, PAL.ironDark, 2);
 
-  // Rear drive sprocket tucked under rear skirt corner
-  fillEllipse(tfCtx, 40, 26, 8, 8, PAL.ironDark);
-  fillEllipse(tfCtx, 40, 26, 5.2, 5.2, PAL.ironDeep);
-  fillEllipse(tfCtx, 40, 26, 2.4, 2.4, PAL.rustMid);
+  // Rear drive sprocket seated flush inside the extended rear track housing
+  fillEllipse(tfCtx, 31, 27, 8.5, 8.5, PAL.ironDark);
+  fillEllipse(tfCtx, 31, 27, 5.8, 5.8, PAL.ironDeep);
+  fillEllipse(tfCtx, 31, 27, 2.8, 2.8, PAL.rustDark);
+  fillEllipse(tfCtx, 31, 27, 1.6, 1.6, PAL.rustMid);
 
   // Raised front idler sprocket framed under angled front fender
   fillEllipse(tfCtx, 161, 20, 7.2, 7.2, PAL.ironDark);
@@ -659,11 +765,24 @@ function buildTankSnailSprites(): TankSnailSprites {
   fillEllipse(tfCtx, 161, 20, 3.0, 3.0, PAL.ironDeep);
   fillEllipse(tfCtx, 161, 20, 1.5, 1.5, PAL.ironHi);
 
-  // Emerald slime clinging along the top front track angle
+  // Derelict rust & mud speckles along lower track rails
+  tfCtx.fillStyle = PAL.rustDark;
+  for (const rx of [34, 52, 78, 108, 134, 152]) {
+    tfCtx.fillRect(rx, 40, 3, 2);
+  }
+  tfCtx.fillStyle = PAL.rustMid;
+  tfCtx.fillRect(53, 40, 2, 1);
+  tfCtx.fillRect(109, 40, 2, 1);
+
+  // Emerald slime & moss clinging along the top front/rear track angles
   drawPixelLine(tfCtx, 147, 11, 170, 10, PAL.slimeMid, 2);
   tfCtx.fillStyle = PAL.slimeLight;
   tfCtx.fillRect(151, 10, 8, 1);
   tfCtx.fillRect(162, 9, 5, 1);
+  tfCtx.fillStyle = PAL.mossDark;
+  tfCtx.fillRect(21, 14, 5, 4);
+  tfCtx.fillStyle = PAL.mossMid;
+  tfCtx.fillRect(22, 14, 3, 2);
 
   applyPixelOutline(trackFrame, PAL.outlineIron);
 
@@ -683,13 +802,19 @@ function buildTankSnailSprites(): TankSnailSprites {
   rwCtx.fillStyle = PAL.ironHi;
   rwCtx.fillRect(9, 4, 2, 1);
   rwCtx.fillRect(15, 9, 1, 2);
+  // Subtle rust grime specks on derelict wheel rim
+  rwCtx.fillStyle = PAL.rustDark;
+  rwCtx.fillRect(5, 12, 2, 2);
+  rwCtx.fillRect(13, 6, 2, 1);
   // Subtle wheel rim highlight
   rwCtx.fillStyle = PAL.ironLight;
   rwCtx.fillRect(6, 15, 7, 1);
   rwCtx.fillRect(15, 7, 1, 5);
   rwCtx.fillRect(8, 3, 5, 1);
-  // Center hub cap
+  // Center hub cap with slight rust ring
   fillEllipse(rwCtx, wc, wc, 2.5, 2.5, PAL.ironMid);
+  rwCtx.fillStyle = PAL.rustMid;
+  rwCtx.fillRect(11, 10, 1, 2);
   rwCtx.fillStyle = PAL.ironSpec;
   rwCtx.fillRect(9, 9, 2, 1);
   applyPixelOutline(roadWheel, PAL.outlineIron);
@@ -724,12 +849,47 @@ function buildTankSnailSprites(): TankSnailSprites {
     skCtx.fillRect(sx, sy + sh - 3, sw, 3);
   }
 
-  // Bold vertical orange-rust streaks running down skirts
-  drawRustStreak(skCtx, 28, 13, 19, 2, true);
-  drawRustStreak(skCtx, 55, 14, 20, 2, true);
-  drawRustStreak(skCtx, 73, 18, 14, 2, false);
-  drawRustStreak(skCtx, 95, 12, 22, 2, true);
-  drawRustStreak(skCtx, 112, 21, 12, 2, false);
+  // Bold vertical orange-rust streaks, rivet corrosion & battle scars running down skirts
+  drawRustStreak(skCtx, 28, 12, 21, 2, true);
+  drawRustStreak(skCtx, 42, 16, 14, 2, false);
+  drawRustStreak(skCtx, 55, 13, 22, 2, true);
+  drawRustStreak(skCtx, 73, 17, 16, 2, false);
+  drawRustStreak(skCtx, 95, 11, 24, 2, true);
+  drawRustStreak(skCtx, 112, 19, 15, 2, false);
+  drawRustStreak(skCtx, 102, 26, 9, 2, true);
+
+  // Subtle vertical rain/oil grime stains under top skirt bevel
+  skCtx.fillStyle = PAL.soot;
+  skCtx.globalAlpha = 0.36;
+  for (const [gx, gy, gl] of [
+    [23, 12, 16],
+    [35, 12, 14],
+    [62, 12, 18],
+    [79, 12, 19],
+    [90, 12, 15],
+    [107, 12, 20],
+  ] as Array<[number, number, number]>) {
+    skCtx.fillRect(gx, gy, 2, gl);
+  }
+  skCtx.globalAlpha = 1;
+
+  // Dithered lower-skirt grime / mud flecks along the bottom edges
+  skCtx.fillStyle = PAL.ironDeep;
+  for (let gx = 20; gx < 118; gx += 4) {
+    skCtx.fillRect(gx, 34 + ((gx * 3) % 3), 2, 2);
+  }
+
+  // Diagonal chipped steel battle scratches & small bullet dent crater
+  drawPixelLine(skCtx, 61, 17, 68, 24, PAL.ironDeep, 1);
+  drawPixelLine(skCtx, 61, 16, 68, 23, PAL.ironHi, 1);
+  drawPixelLine(skCtx, 98, 24, 106, 18, PAL.ironDeep, 1);
+  drawPixelLine(skCtx, 98, 23, 105, 17, PAL.ironHi, 1);
+  skCtx.fillStyle = PAL.ironDeep;
+  skCtx.fillRect(58, 27, 4, 3);
+  skCtx.fillStyle = PAL.rustDark;
+  skCtx.fillRect(57, 29, 5, 2);
+  skCtx.fillStyle = PAL.ironHi;
+  skCtx.fillRect(58, 26, 3, 1);
 
   drawRustCluster(
     skCtx,
@@ -744,6 +904,33 @@ function buildTankSnailSprites(): TankSnailSprites {
     33,
     6
   );
+  drawRustCluster(
+    skCtx,
+    [
+      [66, 31],
+      [78, 32],
+      [79, 38],
+      [67, 38],
+    ],
+    72,
+    34,
+    4
+  );
+
+  // Overgrown city-ruin moss tufts clinging along top lips & panel seams
+  skCtx.fillStyle = PAL.mossDeep;
+  skCtx.fillRect(21, 8, 9, 4);
+  skCtx.fillRect(83, 8, 7, 5);
+  skCtx.fillRect(84, 13, 3, 5);
+  skCtx.fillStyle = PAL.mossDark;
+  skCtx.fillRect(22, 8, 7, 3);
+  skCtx.fillRect(83, 8, 6, 4);
+  skCtx.fillRect(84, 12, 2, 4);
+  skCtx.fillStyle = PAL.mossMid;
+  skCtx.fillRect(23, 8, 4, 2);
+  skCtx.fillRect(84, 8, 3, 2);
+  skCtx.fillStyle = PAL.mossLight;
+  skCtx.fillRect(23, 8, 2, 1);
 
   // 4th front-arch armor fender stepped forward over the sloped front track
   fillPoly(
@@ -791,8 +978,15 @@ function buildTankSnailSprites(): TankSnailSprites {
   drawRivet(skCtx, 141, 14, true);
   drawRivet(skCtx, 160, 17, false);
   drawRivet(skCtx, 126, 29, true);
-  drawRustStreak(skCtx, 145, 17, 13, 2, true);
-  drawRustStreak(skCtx, 163, 19, 8, 2, false);
+  drawRustStreak(skCtx, 145, 16, 16, 2, true);
+  drawRustStreak(skCtx, 163, 18, 10, 2, false);
+  drawRustStreak(skCtx, 130, 19, 14, 2, false);
+  skCtx.fillStyle = PAL.mossDark;
+  skCtx.fillRect(150, 8, 8, 3);
+  skCtx.fillStyle = PAL.mossMid;
+  skCtx.fillRect(151, 8, 5, 2);
+  drawPixelLine(skCtx, 133, 22, 141, 26, PAL.ironDeep, 1);
+  drawPixelLine(skCtx, 133, 21, 140, 25, PAL.ironHi, 1);
 
   // Wet teal-emerald slime dripping along bottom hems above the 5 visible wheels
   skCtx.fillStyle = PAL.slimeDeep;
@@ -891,8 +1085,20 @@ function buildTankSnailSprites(): TankSnailSprites {
   cCtx.fillRect(70, 8, 16, 1);
   drawRustStreak(cCtx, 68, 12, 9, 2, true);
   drawRustStreak(cCtx, 88, 13, 8, 2, false);
+  // Hanging moss strand draped over bore evacuator & barrel underside rust flakes
+  cCtx.fillStyle = PAL.mossDeep;
+  cCtx.fillRect(74, 8, 9, 3);
+  cCtx.fillRect(77, 11, 2, 4);
+  cCtx.fillStyle = PAL.mossDark;
+  cCtx.fillRect(75, 8, 7, 2);
+  cCtx.fillRect(77, 10, 2, 3);
+  cCtx.fillStyle = PAL.mossMid;
+  cCtx.fillRect(76, 8, 4, 1);
+  cCtx.fillStyle = PAL.rustDark;
+  cCtx.fillRect(54, 16, 6, 3);
+  cCtx.fillRect(94, 16, 5, 3);
 
-  // Oversized chunky slotted muzzle brake with 2 bright cyan-emerald ports
+  // Oversized chunky slotted muzzle brake with soot charring & 2 bright cyan-emerald ports
   cCtx.fillStyle = PAL.ironDark;
   cCtx.fillRect(102, 5, 25, 20);
   cCtx.fillStyle = PAL.ironMid;
@@ -901,6 +1107,13 @@ function buildTankSnailSprites(): TankSnailSprites {
   cCtx.fillRect(102, 5, 25, 6);
   cCtx.fillStyle = PAL.ironHi;
   cCtx.fillRect(102, 5, 25, 2);
+  // Heavy dark soot staining wrapping around muzzle vents
+  cCtx.fillStyle = PAL.soot;
+  cCtx.globalAlpha = 0.55;
+  cCtx.fillRect(106, 7, 19, 4);
+  cCtx.fillRect(112, 18, 15, 7);
+  cCtx.fillRect(99, 10, 4, 10);
+  cCtx.globalAlpha = 1;
   cCtx.fillStyle = PAL.ironDeep;
   cCtx.fillRect(107, 11, 6, 8);
   cCtx.fillRect(116, 11, 6, 8);
@@ -944,8 +1157,20 @@ function buildTankSnailSprites(): TankSnailSprites {
       eCtx.fillRect(5, by, 14, 2);
       eCtx.fillStyle = PAL.ironDeep;
       eCtx.fillRect(5, by + 2, 14, 1);
+      if (!far && by !== 22) {
+        eCtx.fillStyle = PAL.rustDark;
+        eCtx.fillRect(6, by + 1, 5, 2);
+      }
     }
-    if (!far) drawRustStreak(eCtx, 7, 27, 12, 2, true);
+    if (!far) {
+      drawRustStreak(eCtx, 7, 25, 14, 2, true);
+      drawRustStreak(eCtx, 13, 15, 7, 2, false);
+    }
+    // Heavy black soot staining near top exhaust lip
+    eCtx.fillStyle = PAL.soot;
+    eCtx.globalAlpha = 0.6;
+    eCtx.fillRect(6, 7, 12, 6);
+    eCtx.globalAlpha = 1;
     eCtx.fillStyle = PAL.ironDeep;
     eCtx.fillRect(4, 2, 16, 6);
     eCtx.fillStyle = far ? PAL.ironDark : PAL.ironMid;
@@ -1036,32 +1261,30 @@ function buildTankSnailSprites(): TankSnailSprites {
   sbCtx.fillStyle = PAL.slimeDark;
   sbCtx.fill();
 
-  // 4. Strong overhanging cast shadow directly beneath the tank shell & sloped front track
-  //    (Tank's actual bottom tread sits at ~(60,56) -> (168,48) -> (187,39) -> (197,23) in snailBody space,
-  //     so the shadow extends 6-9px BELOW those rails to clearly read as a heavy shell sitting on top!)
+  // 4. Strong overhanging cast shadow directly beneath the tank shell & extended rear/sloped front track
   sbCtx.beginPath();
-  sbCtx.moveTo(32, 57);
-  sbCtx.quadraticCurveTo(46, 62.5, 60, 63.5);
+  sbCtx.moveTo(24, 58.5);
+  sbCtx.quadraticCurveTo(38, 63.5, 52, 64);
   sbCtx.lineTo(170, 56.5);
   sbCtx.quadraticCurveTo(186, 51, 195, 44);
   sbCtx.quadraticCurveTo(204, 35, 209, 29.5);
   sbCtx.lineTo(194, 15);
   sbCtx.lineTo(148, 41);
-  sbCtx.lineTo(44, 48);
+  sbCtx.lineTo(36, 49);
   sbCtx.closePath();
   sbCtx.fillStyle = PAL.slimeDark;
   sbCtx.fill();
 
   // Deepest track crevice contact occlusion hugging right beneath the rotated black treads
   sbCtx.beginPath();
-  sbCtx.moveTo(42, 52.5);
-  sbCtx.quadraticCurveTo(52, 58.5, 61, 59.5);
+  sbCtx.moveTo(34, 53.5);
+  sbCtx.quadraticCurveTo(44, 59.5, 52, 60);
   sbCtx.lineTo(169, 52);
   sbCtx.quadraticCurveTo(181, 46, 189, 41.5);
   sbCtx.quadraticCurveTo(196, 33, 201, 25);
   sbCtx.lineTo(192, 16);
   sbCtx.lineTo(150, 41.5);
-  sbCtx.lineTo(46, 48.5);
+  sbCtx.lineTo(38, 49.5);
   sbCtx.closePath();
   sbCtx.fillStyle = PAL.slimeDeep;
   sbCtx.fill();
@@ -1666,9 +1889,9 @@ export const TankSnailBoss: BossEntity & {
     const bodyX = Math.round(-152 + footStretch * 0.25);
     const bodyY = Math.round(-69 + headBob * 0.1);
 
-    // Helper: crisp stepped 3D cel-shaded tapered pixel tentacle
-    // Near tentacles skip the root outline so they fuse seamlessly into the cheek/brow;
-    // far tentacles keep full outline and tuck naturally behind the snail body silhouette.
+    // Helper: silky-smooth tapered 3D cel-shaded pixel tentacle ribbon (NO lumpy square stamping!)
+    // For the near eye-stalk, the outer dark outline is mathematically clipped above the forehead
+    // contour (bodyY + 28) while the flared jade flesh flows cleanly past it — ZERO black notch/hook!
     const drawPixelTentacle = (
       x0: number,
       y0: number,
@@ -1681,69 +1904,110 @@ export const TankSnailBoss: BossEntity & {
       isFar: boolean,
       isMouthFeeler = false
     ) => {
-      const steps = Math.max(10, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.5));
-      const pts: Array<{ x: number; y: number; r: number; t: number }> = [];
+      const steps = Math.max(18, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 1.4));
+      const spine: Array<{ x: number; y: number; nx: number; ny: number; r: number; t: number }> = [];
       for (let i = 0; i <= steps; i++) {
         const t = i / steps;
         const inv = 1 - t;
-        const flare = !isFar && t < 0.26 ? Math.pow(1 - t / 0.26, 1.8) * (isMouthFeeler ? 1.0 : 1.7) : 0;
-        pts.push({
-          x: Math.round(inv * inv * x0 + 2 * inv * t * cpx + t * t * x1),
-          y: Math.round(inv * inv * y0 + 2 * inv * t * cpy + t * t * y1),
+        const x = inv * inv * x0 + 2 * inv * t * cpx + t * t * x1;
+        const y = inv * inv * y0 + 2 * inv * t * cpy + t * t * y1;
+        const dx = 2 * inv * (cpx - x0) + 2 * t * (x1 - cpx);
+        const dy = 2 * inv * (cpy - y0) + 2 * t * (y1 - cpy);
+        const dlen = Math.hypot(dx, dy) || 1;
+        // Organic curved root flare for seamless stalk-to-head transition
+        const flare =
+          !isFar && t < 0.28 ? Math.pow(1 - t / 0.28, 2.0) * (isMouthFeeler ? 0.9 : 2.8) : 0;
+        spine.push({
+          x,
+          y,
+          nx: -dy / dlen,
+          ny: dx / dlen,
           r: lerp(rStart, rEnd, t) + flare,
           t,
         });
       }
-      // Pass 1: 1px dark outline — skip near-side root segment so NO black line cuts inside the brow/cheek
-      const outlineStart = isMouthFeeler ? 0.24 : 0.21;
-      ctx.fillStyle = PAL.outlineSlime;
-      for (const p of pts) {
-        if (!isFar && p.t < outlineStart) continue;
-        const or = Math.max(1.5, p.r + 1.0);
-        const s = Math.round(or * 2);
-        ctx.fillRect(p.x - Math.floor(s / 2), p.y - Math.floor(s / 2), s, s);
+
+      // Build left/right boundary polygons along exact curve normals
+      const makeBand = (leftOff: number, rightOff: number, minT = 0): Array<[number, number]> => {
+        const left: Array<[number, number]> = [];
+        const right: Array<[number, number]> = [];
+        for (const p of spine) {
+          if (p.t < minT) continue;
+          const lw = p.r * leftOff;
+          const rw = p.r * rightOff;
+          left.push([p.x - p.nx * lw, p.y - p.ny * lw]);
+          right.push([p.x + p.nx * rw, p.y + p.ny * rw]);
+        }
+        return left.concat(right.reverse());
+      };
+
+      // Rasterize crisp 1px pixel-aligned scanline polygon onto the main canvas
+      const fillBand = (pts: Array<[number, number]>, color: string, maxYClip = Infinity) => {
+        if (pts.length < 3) return;
+        let minY = Infinity;
+        let maxY = -Infinity;
+        for (const [, py] of pts) {
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+        }
+        minY = Math.floor(minY);
+        maxY = Math.min(Math.ceil(maxY), Math.floor(maxYClip));
+        ctx.fillStyle = color;
+        for (let y = minY; y <= maxY; y++) {
+          const py = y + 0.5;
+          const xs: number[] = [];
+          for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+            const [x1p, y1p] = pts[i];
+            const [x2p, y2p] = pts[j];
+            if ((y1p <= py && y2p > py) || (y2p <= py && y1p > py)) {
+              xs.push(x1p + ((py - y1p) * (x2p - x1p)) / (y2p - y1p));
+            }
+          }
+          xs.sort((a, b) => a - b);
+          for (let k = 0; k + 1 < xs.length; k += 2) {
+            const xa = Math.round(xs[k]);
+            const xb = Math.round(xs[k + 1]);
+            if (xb >= xa) ctx.fillRect(xa, y, xb - xa + 1, 1);
+          }
+        }
+      };
+
+      // For near eye-stalk: clip dark outline strictly ABOVE the rounded brow line so zero black notch pokes in!
+      const outlineMaxY = !isFar && !isMouthFeeler ? bodyY + 28 : Infinity;
+      const outlineMinT = isFar ? 0 : isMouthFeeler ? 0.24 : 0;
+
+      // Exact outline ribbon (1px wider on each side than the flesh core)
+      const leftOut: Array<[number, number]> = [];
+      const rightOut: Array<[number, number]> = [];
+      for (const p of spine) {
+        if (p.t < outlineMinT) continue;
+        const w = p.r + 1.0;
+        leftOut.push([p.x - p.nx * w, p.y - p.ny * w]);
+        rightOut.push([p.x + p.nx * w, p.y + p.ny * w]);
       }
-      // Pass 2: Shaded underside/right shadow edge (blends cleanly with head local tone at the root)
-      for (const p of pts) {
-        const s = Math.max(2, Math.round(p.r * 2));
-        if (isFar) {
-          ctx.fillStyle = PAL.slimeDark;
-        } else if (isMouthFeeler) {
-          ctx.fillStyle = p.t < 0.26 ? PAL.slimeMid : PAL.slimeDark;
-        } else {
-          ctx.fillStyle = p.t < 0.24 ? PAL.slimeLight : PAL.slimeDark;
-        }
-        ctx.fillRect(p.x - Math.floor(s / 2), p.y - Math.floor(s / 2), s, s);
+      fillBand(leftOut.concat(rightOut.reverse()), PAL.outlineSlime, outlineMaxY);
+      if (isMouthFeeler) {
+        const end = spine[spine.length - 1];
+        const or = Math.round(end.r + 1);
+        ctx.fillStyle = PAL.outlineSlime;
+        ctx.fillRect(Math.round(end.x - or), Math.round(end.y - or + 1), or * 2, or * 2 - 1);
       }
-      // Pass 3: Main lit/midtone flesh clipped inside Pass 2 (leaves crisp 1px shadow on right/bottom)
-      for (const p of pts) {
-        const s = Math.max(2, Math.round(p.r * 2));
-        const lx = p.x - Math.floor(s / 2);
-        const ly = p.y - Math.floor(s / 2);
-        if (isFar || isMouthFeeler) {
-          ctx.fillStyle = PAL.slimeMid;
-        } else {
-          ctx.fillStyle = PAL.slimeLight;
-        }
-        if (isMouthFeeler) {
-          ctx.fillRect(lx, ly, s, Math.max(1, s - 1));
-        } else {
-          ctx.fillRect(lx, ly, Math.max(1, s - 1), s);
-        }
-      }
-      // Pass 4: Crisp inner rim highlight ribbon along the sky-lit top-left edge
-      ctx.fillStyle = isFar || isMouthFeeler ? PAL.slimeLight : PAL.slimeHi;
-      for (let i = 1; i < pts.length - 1; i++) {
-        const p = pts[i];
-        if (!isFar && p.t < (isMouthFeeler ? 0.36 : 0.14)) continue;
-        const s = Math.max(2, Math.round(p.r * 2));
-        const lx = p.x - Math.floor(s / 2);
-        const ly = p.y - Math.floor(s / 2);
-        if (isMouthFeeler) {
-          ctx.fillRect(lx, ly, 1, 1);
-        } else if (s >= 3 || !isFar) {
-          ctx.fillRect(lx, ly, 1, 2);
-        }
+
+      // Core shaded edge (matches local head tone smoothly at root)
+      if (isFar) {
+        fillBand(makeBand(1.0, 1.0), PAL.slimeDark);
+        fillBand(makeBand(1.0, 0.35), PAL.slimeMid);
+        fillBand(makeBand(1.0, -0.35, 0.08), PAL.slimeLight);
+      } else if (isMouthFeeler) {
+        fillBand(makeBand(1.0, 1.0, 0.22), PAL.slimeDark);
+        fillBand(makeBand(1.0, 0.25), PAL.slimeMid);
+        fillBand(makeBand(1.0, -0.35, 0.38), PAL.slimeLight);
+      } else {
+        // Near eye-stalk: right/lower edge gets crisp 1px dark shadow only above the brow ridge
+        fillBand(makeBand(1.0, 1.0, 0.14), PAL.slimeDark, bodyY + 28);
+        fillBand(makeBand(1.0, 0.45), PAL.slimeLight);
+        // Continuous bright mint top-left rim highlight smoothly merging into forehead crest
+        fillBand(makeBand(1.0, -0.15, 0.12), PAL.slimeHi);
       }
     };
 
@@ -1757,8 +2021,8 @@ export const TankSnailBoss: BossEntity & {
     ) => {
       const wave = Math.sin(this.stalkWavePhase * 0.72 + phaseOffset) * 0.04;
       const ang = baseAng + this.stalkLookAngle * 0.4 + wave;
-      // Start near root cleanly inside the bright dorsal crest (not plunging deep into midtone!)
-      const rootOffset = isFar ? 2 : 3.5;
+      // Start near root cleanly inside the bright dorsal crest (flares smoothly over the black brow line!)
+      const rootOffset = isFar ? 2 : 4.5;
       const rootX = baseX - Math.cos(ang) * rootOffset;
       const rootY = baseY - Math.sin(ang) * rootOffset;
       const midX = baseX + Math.cos(ang - 0.04) * (len * 0.52);
@@ -1773,8 +2037,8 @@ export const TankSnailBoss: BossEntity & {
         midY,
         tipX,
         tipY,
-        isFar ? 2.5 : 3.2,
-        isFar ? 1.3 : 1.45,
+        isFar ? 2.1 : 2.5,
+        isFar ? 1.25 : 1.4,
         isFar,
         false
       );
@@ -1854,10 +2118,10 @@ export const TankSnailBoss: BossEntity & {
     if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
     ctx.drawImage(sp.trackFrame, trackX, trackY);
 
-    // Scrolling bottom tread block highlights strictly synchronized with real movement
+    // Scrolling bottom tread block highlights strictly synchronized with real movement (extended rear!)
     const treadOff = ((this.treadPhase * 5.2) % 7 + 7) % 7;
     ctx.fillStyle = PAL.ironLight;
-    for (let tx = 40 + treadOff; tx <= 144; tx += 7) {
+    for (let tx = 28 + treadOff; tx <= 144; tx += 7) {
       ctx.fillRect(Math.round(trackX + tx), trackY + 40, 3, 2);
     }
     const slopeOff = ((this.treadPhase * 0.4) % 1 + 1) % 1;
