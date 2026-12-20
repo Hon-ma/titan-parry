@@ -76,9 +76,9 @@ const BOSS_SPECS: Record<string, BossFrameSpec> = {
   },
   gar_scheltzer: {
     boss: TankSnailBoss,
-    srcCenterX: 668,
+    srcCenterX: 672,
     srcGroundY: Const.GROUND_Y,
-    scale: 0.58,
+    scale: 0.54,
     theme: 'urban_ruins',
   },
 };
