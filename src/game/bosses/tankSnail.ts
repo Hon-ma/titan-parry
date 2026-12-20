@@ -1498,25 +1498,25 @@ function sampleSnailDeform(
   const tailWave = Math.sin(phase - 2.35);
   const headWave = Math.sin(phase);
   // Subtle alternating tail-pull & head-reach inching
-  const reachX = (tailWave * (1 - u) * 5.2 + headWave * u * 6.0) * amp;
-  // Traveling peristaltic muscular wave along the foot (tail -> head when advancing)
-  const waveArg = u * Math.PI * 5.0 - phase * 1.15;
-  const waveX = Math.sin(waveArg) * 2.2 * amp;
+  const reachX = (tailWave * (1 - u) * 2.8 + headWave * u * 3.2) * amp;
+  // Gentle traveling peristaltic muscular wave along the body surface (tail -> head)
+  const waveArg = u * Math.PI * 4.4 - phase * 1.1;
+  const waveX = Math.sin(waveArg) * 1.15 * amp;
 
   const soleMask =
     (0.35 + 0.65 * smoothstep(0.0, 0.08, u)) * (1 - smoothstep(0.73, 0.83, u));
   const rawLift = Math.sin(waveArg);
-  const arch = Math.pow(Math.max(0, rawLift), 1.3) * 3.4 * amp * soleMask;
+  const arch = Math.pow(Math.max(0, rawLift), 1.35) * 1.8 * amp * soleMask;
   const planted = clamp((-rawLift - 0.1) * 1.4, 0, 1) * soleMask;
 
-  // Middle body bunches upward slightly as the tail catches up to the head
+  // Middle body swells upward gently as the tail catches up to the head
   const bunch =
-    Math.max(0, tailWave - headWave) * 1.9 * amp * Math.sin(clamp(u, 0, 1) * Math.PI);
+    Math.max(0, tailWave - headWave) * 1.0 * amp * Math.sin(clamp(u, 0, 1) * Math.PI);
 
-  // Subtle head/neck nod synced with forward reach
+  // Subtle head/neck nod synced with slow forward reach
   const headMask = smoothstep(0.62, 0.86, u);
   const headBob =
-    (Math.sin(phase + 0.85) * 2.2 + Math.sin(breathPhase * 1.1) * 0.4) * amp * headMask;
+    (Math.sin(phase + 0.85) * 1.2 + Math.sin(breathPhase * 1.1) * 0.35) * amp * headMask;
 
   return {
     dx: reachX + waveX,
@@ -1791,31 +1791,31 @@ export const TankSnailBoss: BossEntity & {
     }
 
     let targetVx = 0;
-    // Rhythmic inching surge so the snail visibly pushes forward and gathers its shell
-    const crawlStride = 0.68 + 0.54 * (0.5 + 0.5 * Math.sin(this.crawlPhase + 0.25));
+    // Heavy, slow snail creep with a gentle inching surge
+    const crawlStride = 0.78 + 0.36 * (0.5 + 0.5 * Math.sin(this.crawlPhase + 0.25));
     if (this.moveMode === 'ADVANCE' && absDx > 142) {
-      targetVx = this.facing * 1.15 * crawlStride;
+      targetVx = this.facing * 0.46 * crawlStride;
     } else if (this.moveMode === 'RETREAT') {
-      targetVx = -this.facing * 0.72 * crawlStride;
+      targetVx = -this.facing * 0.28 * crawlStride;
     }
     const prevVx = this.vx;
-    this.vx = lerp(this.vx, targetVx, Math.min(1, 0.08 * dt));
+    this.vx = lerp(this.vx, targetVx, Math.min(1, 0.07 * dt));
     const prevX = this.x;
     this.x = clamp(this.x + this.vx * dt, 175, WW() - 175);
     const movedDx = this.x - prevX;
-    const isMoving = Math.abs(movedDx) > 0.05;
+    const isMoving = Math.abs(movedDx) > 0.02;
     this.state = isMoving ? 'MOVE' : 'IDLE';
 
     // Drive wheel rotation, tread scrolling, peristaltic crawl wave & pedal ripple from actual movement
-    const speedRatio = clamp(Math.abs(this.vx) / 1.15, 0, 1);
-    this.crawlSpeed = lerp(this.crawlSpeed, isMoving ? speedRatio : 0, Math.min(1, 0.14 * dt));
+    const speedRatio = clamp(Math.abs(this.vx) / 0.46, 0, 1);
+    this.crawlSpeed = lerp(this.crawlSpeed, isMoving ? speedRatio : 0, Math.min(1, 0.12 * dt));
     this.crawlAmp = lerp(
       this.crawlAmp,
       isMoving ? clamp(speedRatio * 1.15, 0.35, 1) : 0,
-      Math.min(1, (isMoving ? 0.11 : 0.09) * dt)
+      Math.min(1, (isMoving ? 0.09 : 0.08) * dt)
     );
     if (isMoving) {
-      this.crawlPhase += (movedDx * this.facing / 1.1) * 0.088;
+      this.crawlPhase += (movedDx * this.facing / 0.46) * 0.045;
     }
     this.treadPhase += movedDx * this.facing * 0.16;
 
@@ -1823,36 +1823,36 @@ export const TankSnailBoss: BossEntity & {
     const midSample = sampleSnailDeform(0.32, this.crawlPhase, this.crawlAmp, this.breathPhase);
     const rearSample = sampleSnailDeform(0.18, this.crawlPhase, this.crawlAmp, this.breathPhase);
     const frontSample = sampleSnailDeform(0.50, this.crawlPhase, this.crawlAmp, this.breathPhase);
-    this.shellShiftX = lerp(this.shellShiftX, midSample.dx * 0.85, Math.min(1, 0.14 * dt));
-    this.shellHeaveY = lerp(this.shellHeaveY, midSample.dy * 0.82, Math.min(1, 0.16 * dt));
-    const slopeTilt = Math.atan2(frontSample.dy - rearSample.dy, 102) * 0.65;
+    this.shellShiftX = lerp(this.shellShiftX, midSample.dx * 0.72, Math.min(1, 0.12 * dt));
+    this.shellHeaveY = lerp(this.shellHeaveY, midSample.dy * 0.65, Math.min(1, 0.14 * dt));
+    const slopeTilt = Math.atan2(frontSample.dy - rearSample.dy, 102) * 0.55;
     this.shellRoll = lerp(
       this.shellRoll,
-      slopeTilt + Math.cos(this.crawlPhase) * 0.016 * this.crawlAmp,
-      Math.min(1, 0.12 * dt)
+      slopeTilt + Math.cos(this.crawlPhase) * 0.011 * this.crawlAmp,
+      Math.min(1, 0.1 * dt)
     );
 
     // Heavy natural bounce & subtle pitch of the tank resting on the snail's back
     const targetBounce = isMoving
-      ? Math.sin(this.crawlPhase * 2 - 0.6) * 1.2 * speedRatio
-      : Math.sin(this.breathPhase) * 0.75;
-    this.bodyBounce = lerp(this.bodyBounce, targetBounce, Math.min(1, 0.22 * dt));
+      ? Math.sin(this.crawlPhase * 2 - 0.6) * 0.75 * speedRatio
+      : Math.sin(this.breathPhase) * 0.65;
+    this.bodyBounce = lerp(this.bodyBounce, targetBounce, Math.min(1, 0.18 * dt));
 
     const targetPitch =
-      -this.vx * this.facing * 0.014 +
+      -this.vx * this.facing * 0.018 +
       this.shellRoll +
       (isMoving
-        ? Math.cos(this.crawlPhase - 0.5) * 0.012
+        ? Math.cos(this.crawlPhase - 0.5) * 0.008
         : Math.sin(this.breathPhase * 0.7) * 0.005);
     const prevPitch = this.bodyPitch;
-    this.bodyPitch = lerp(this.bodyPitch, targetPitch, Math.min(1, 0.12 * dt));
+    this.bodyPitch = lerp(this.bodyPitch, targetPitch, Math.min(1, 0.1 * dt));
 
     // Elevated main cannon independent suspension & attack recoil spring
     const pitchImpulse = (this.bodyPitch - prevPitch) * 0.75;
     const restCannon =
       -0.21 +
       (isMoving
-        ? Math.sin(this.crawlPhase - 0.8) * 0.028 * speedRatio
+        ? Math.sin(this.crawlPhase - 0.8) * 0.018 * speedRatio
         : Math.sin(this.breathPhase * 0.8) * 0.008);
     const springForce =
       (restCannon - this.cannonAngle) * 0.08 - this.cannonSpringVel * 0.24 - pitchImpulse;
@@ -1878,7 +1878,7 @@ export const TankSnailBoss: BossEntity & {
 
     // Dynamic exhaust smoke puffs from the exact rear twin smokestack mouths
     this.puffTimer += dt;
-    const puffInterval = isMoving ? 10 : 22;
+    const puffInterval = isMoving ? 15 : 24;
     if (this.puffTimer >= puffInterval) {
       this.puffTimer = 0;
       const rearDir = -this.facing;
@@ -1900,7 +1900,7 @@ export const TankSnailBoss: BossEntity & {
 
     // Restrained emerald slime drops falling from front fender & rear skirt rims
     this.dropTimer += dt;
-    if (this.dropTimer >= (isMoving ? 34 : 58)) {
+    if (this.dropTimer >= (isMoving ? 42 : 60)) {
       this.dropTimer = 0;
       const isFront = Math.random() < 0.65;
       this.slimeDrops.push({
@@ -1918,7 +1918,7 @@ export const TankSnailBoss: BossEntity & {
     const tailDeform = sampleSnailDeform(4 / 320, this.crawlPhase, this.crawlAmp, this.breathPhase);
     const headDeform = sampleSnailDeform(286 / 320, this.crawlPhase, this.crawlAmp, this.breathPhase);
     this.trailTimer += dt;
-    if (isMoving && this.trailTimer >= 6) {
+    if (isMoving && this.trailTimer >= 12) {
       this.trailTimer = 0;
       this.slimeTrail.push({
         x: this.x + this.facing * (-148 + tailDeform.dx + (Math.random() - 0.5) * 6),
@@ -1932,7 +1932,7 @@ export const TankSnailBoss: BossEntity & {
     this.corePos!.x = this.x + this.facing * (-34 + this.shellShiftX);
     this.corePos!.y = gy - 86 + this.bodyBounce + this.shellHeaveY;
     this.headPos!.x = this.x + this.facing * (134 + headDeform.dx);
-    this.headPos!.y = gy - 25 + headDeform.dy;
+    this.headPos!.y = gy - 25 + headDeform.dy * 0.65;
 
     this.updateVisuals(dt);
   },
@@ -1963,12 +1963,18 @@ export const TankSnailBoss: BossEntity & {
 
     const bodyX = -152;
     const bodyY = -69;
+    const bodyH = sp.snailBody.height;
+    const bodyBottom = bodyY + bodyH;
     const crawlPhase = this.crawlPhase;
     const crawlAmp = this.crawlAmp;
     const breathPhase = this.breathPhase;
+    // Bottom-anchored mapping: sole stays flush on ground while only the upper body undulates
     const mapBodyPoint = (px: number, py: number) => {
       const s = sampleSnailDeform(px / 320, crawlPhase, crawlAmp, breathPhase);
-      return { x: bodyX + px + s.dx, y: bodyY + py + s.dy, sample: s };
+      const destH = clamp(bodyH - s.dy, bodyH - 2, bodyH + 4);
+      const scaleY = destH / bodyH;
+      const mappedY = bodyBottom - (bodyH - py) * scaleY;
+      return { x: bodyX + px + s.dx, y: mappedY, sample: s };
     };
     const tailTipLocalX = mapBodyPoint(4, 68).x;
     const throatLocalX = mapBodyPoint(270, 68).x;
@@ -2128,7 +2134,7 @@ export const TankSnailBoss: BossEntity & {
       isFar: boolean
     ) => {
       const wave = Math.sin(this.stalkWavePhase * 0.72 + phaseOffset) * 0.04;
-      const crawlNod = Math.cos(this.crawlPhase + 0.85 + phaseOffset * 0.35) * 0.06 * this.crawlAmp;
+      const crawlNod = Math.cos(this.crawlPhase + 0.85 + phaseOffset * 0.35) * 0.035 * this.crawlAmp;
       const ang = baseAng + this.stalkLookAngle * 0.4 + wave + crawlNod;
       // Start near root cleanly inside the bright dorsal crest (flares smoothly over the black brow line!)
       const rootOffset = isFar ? 2 : 4.5;
@@ -2189,13 +2195,12 @@ export const TankSnailBoss: BossEntity & {
       const ty = Math.min(-3, fy + 2 + sway);
       drawPixelTentacle(fx, fy, fx + 4, fy + 0.5, tx, ty, 1.5, 1.0, true, true);
     }
-    // 4b. Snail body drawn with gap-free vertical slices when crawling (exact 1:1 sprite when idle)
+    // 4b. Snail body drawn with ground-anchored, gap-free vertical slices when crawling
     if (crawlAmp <= 0.005) {
       ctx.drawImage(sp.snailBody, bodyX, bodyY);
     } else {
       const sliceW = 2;
       const bodyW = sp.snailBody.width;
-      const bodyH = sp.snailBody.height;
       let prevX = Math.round(
         bodyX + sampleSnailDeform(0, crawlPhase, crawlAmp, breathPhase).dx
       );
@@ -2211,8 +2216,9 @@ export const TankSnailBoss: BossEntity & {
           crawlAmp,
           breathPhase
         );
-        const destY = Math.round(bodyY + midSample.dy);
-        ctx.drawImage(sp.snailBody, sx, 0, nextSx - sx, bodyH, prevX, destY, destW, bodyH);
+        const destH = Math.round(clamp(bodyH - midSample.dy, bodyH - 2, bodyH + 4));
+        const destY = bodyBottom - destH;
+        ctx.drawImage(sp.snailBody, sx, 0, nextSx - sx, bodyH, prevX, destY, destW, destH);
         prevX = nextX;
       }
     }
@@ -2316,18 +2322,18 @@ export const TankSnailBoss: BossEntity & {
 
     ctx.restore(); // end tank-shell transform
 
-    // Subtle muscular ground-grip pulses locked directly to planted crests of the peristaltic wave
+    // Subtle muscular ground-grip pulses strictly along the grounded sole fringe
     if (crawlAmp > 0.08) {
-      const rippleAlpha = clamp(crawlAmp * 0.58, 0, 0.52);
+      const rippleAlpha = clamp(crawlAmp * 0.42, 0, 0.38);
       ctx.save();
       ctx.globalAlpha = rippleAlpha;
       for (let px = 18; px <= 236; px += 8) {
         const pt = mapBodyPoint(px, 68);
-        if (pt.sample.planted > 0.25) {
+        if (pt.sample.planted > 0.3) {
           const rx = Math.round(pt.x);
           ctx.fillStyle = PAL.footFringeDark;
-          ctx.fillRect(rx - 3, -2, 6, 2);
-          if (pt.sample.planted > 0.65) {
+          ctx.fillRect(rx - 3, -1, 6, 1);
+          if (pt.sample.planted > 0.68) {
             ctx.fillStyle = PAL.footFringeHi;
             ctx.fillRect(rx - 2, -2, 4, 1);
           }
