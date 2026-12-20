@@ -1596,24 +1596,35 @@ export const TankSnailBoss: BossEntity & {
     ctx.translate(Math.round(this.x), Math.round(gy));
     ctx.scale(dir, 1);
 
+    // 4. CRISP PIXEL-ART SNAIL BODY (drawn behind the tank so the caterpillar tracks sit on the outside!)
+    const headBob = Math.sin(this.slimeWavePhase * 0.85) * (0.3 + this.crawlSpeed * 0.4);
+    const footStretch = Math.cos(this.treadPhase * 0.6) * (this.crawlSpeed * 0.9);
+    const bodyX = Math.round(-152 + footStretch * 0.25);
+    const bodyY = Math.round(-69 + headBob * 0.1);
+
+    ctx.save();
+    if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
+    ctx.drawImage(sp.snailBody, bodyX, bodyY);
+    ctx.restore();
+
     // Subtle natural upward tilt (-4.3 deg) matching reference — all 5 roadwheels visible!
     const shellTilt = -0.075 + pitch;
     const shellX = -32;
     const shellY = Math.round(-48 + bounce);
 
-    // 4. HEAVY BATTLE-TANK SHELL + 5 ROTATING ROADWHEELS + 4 BOLTED SIDE SKIRTS
+    // 5. HEAVY BATTLE-TANK SHELL + 5 ROTATING ROADWHEELS + 4 BOLTED SIDE SKIRTS (in front of snail body)
     ctx.save();
     ctx.translate(shellX, shellY);
     ctx.rotate(shellTilt);
 
-    // 4a. Far exhaust smokestack
+    // 5a. Far exhaust smokestack
     ctx.save();
     ctx.translate(-74, -31);
     ctx.rotate(-0.2);
     ctx.drawImage(sp.exhaustFar, -12, -40);
     ctx.restore();
 
-    // 4b. Long heavy stepped main cannon emerging cleanly from turret mantlet
+    // 5b. Long heavy stepped main cannon emerging cleanly from turret mantlet
     ctx.save();
     ctx.translate(34, -61);
     ctx.rotate(this.cannonAngle);
@@ -1622,13 +1633,13 @@ export const TankSnailBoss: BossEntity & {
     ctx.drawImage(sp.mainCannon, -12, -15);
     ctx.restore();
 
-    // 4c. Tall heavy tank hull + blocky turret + cupola
+    // 5c. Tall heavy tank hull + blocky turret + cupola
     ctx.save();
     if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
     ctx.drawImage(sp.tankShell, -TANK_CX, -TANK_CY);
     ctx.restore();
 
-    // 4d. Track housing + animated scrolling tread lugs + 5 genuinely rotating roadwheels!
+    // 5d. Track housing + animated scrolling tread lugs + 5 genuinely rotating roadwheels!
     const trackX = -TANK_CX;
     const trackY = -12;
     ctx.save();
@@ -1662,7 +1673,7 @@ export const TankSnailBoss: BossEntity & {
     }
     ctx.restore();
 
-    // 4e. Springy procedural radio whip antenna behind cupola
+    // 5e. Springy procedural radio whip antenna behind cupola
     const antBaseX = -32;
     const antBaseY = -93;
     const antTipX = antBaseX + Math.sin(this.antennaAngle) * 20;
@@ -1678,7 +1689,7 @@ export const TankSnailBoss: BossEntity & {
     ctx.fillStyle = PAL.glowCore;
     ctx.fillRect(Math.round(antTipX), Math.round(antTipY - 1), 1, 1);
 
-    // 4f. Near exhaust smokestack bolted to rear engine deck
+    // 5f. Near exhaust smokestack bolted to rear engine deck
     ctx.save();
     ctx.translate(-81, -22);
     ctx.rotate(-0.24);
@@ -1686,24 +1697,13 @@ export const TankSnailBoss: BossEntity & {
     ctx.drawImage(sp.exhaustNear, -12, -40);
     ctx.restore();
 
-    // 4g. Foreground bolted side armor skirts (シュルツェン) & front fender
+    // 5g. Foreground bolted side armor skirts (シュルツェン) & front fender
     ctx.save();
     if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
     ctx.drawImage(sp.sideSkirts, -TANK_CX, -33);
     ctx.restore();
 
     ctx.restore(); // end tank-shell transform
-
-    // 5. CRISP PIXEL-ART SNAIL BODY (drawn cleanly to cradle bottom of track & rise onto front glacis!)
-    const headBob = Math.sin(this.slimeWavePhase * 0.85) * (0.3 + this.crawlSpeed * 0.4);
-    const footStretch = Math.cos(this.treadPhase * 0.6) * (this.crawlSpeed * 0.9);
-    const bodyX = Math.round(-152 + footStretch * 0.25);
-    const bodyY = Math.round(-69 + headBob * 0.1);
-
-    ctx.save();
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
-    ctx.drawImage(sp.snailBody, bodyX, bodyY);
-    ctx.restore();
 
     // Subtle muscular ground-grip pulses strictly when moving (completely invisible when idle!)
     if (this.crawlSpeed > 0.08) {
