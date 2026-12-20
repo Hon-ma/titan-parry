@@ -3,6 +3,11 @@ import { Effects } from '../effects';
 import { Sound } from '../sound';
 import { BossEntity, HitTarget, PlayerInterface, WireTarget } from '../types';
 import { BossUtil } from './baseBoss';
+import antennaUrl from '../../assets/tank_snail/antenna.png';
+import bodyUrl from '../../assets/tank_snail/body.png';
+import cannonUrl from '../../assets/tank_snail/cannon.png';
+import stalkBackUrl from '../../assets/tank_snail/stalk_back.png';
+import stalkFrontUrl from '../../assets/tank_snail/stalk_front.png';
 
 const GY = () => Const.GROUND_Y;
 const WW = () => Const.WORLD_W;
@@ -123,20 +128,29 @@ function buildSharpLayerCanvas(img: HTMLImageElement, targetW: number, targetH: 
 }
 
 function loadPartAsset(url: string, targetW: number, targetH: number): PartAsset {
+  const img = new Image();
   const asset: PartAsset = {
-    img: new Image(),
+    img,
     canvas: null,
     ready: false,
   };
-  asset.img.onload = () => {
+  const finalize = () => {
+    if (asset.ready || img.naturalWidth === 0) return;
     try {
-      asset.canvas = buildSharpLayerCanvas(asset.img, targetW, targetH);
+      asset.canvas = buildSharpLayerCanvas(img, targetW, targetH);
     } catch {
       asset.canvas = null;
     }
     asset.ready = true;
   };
-  asset.img.src = url;
+  img.onload = finalize;
+  img.onerror = (err) => {
+    console.error('[TankSnail] Failed to load sprite part:', url, err);
+  };
+  img.src = url;
+  if (img.complete && img.naturalWidth > 0) {
+    finalize();
+  }
   return asset;
 }
 
@@ -147,20 +161,20 @@ function ensureParts(): TankSnailParts | null {
     // Pre-bake at 2x supersampled pixel dimensions so slight rotation/scaling stays razor sharp
     const bakeScale = s * 2;
     parts = {
-      body: loadPartAsset('/assets/tank_snail/body.png', SRC.w * bakeScale, SRC.h * bakeScale),
-      cannon: loadPartAsset('/assets/tank_snail/cannon.png', SRC.cannon.w * bakeScale, SRC.cannon.h * bakeScale),
+      body: loadPartAsset(bodyUrl, SRC.w * bakeScale, SRC.h * bakeScale),
+      cannon: loadPartAsset(cannonUrl, SRC.cannon.w * bakeScale, SRC.cannon.h * bakeScale),
       stalkBack: loadPartAsset(
-        '/assets/tank_snail/stalk_back.png',
+        stalkBackUrl,
         SRC.stalkBack.w * bakeScale,
         SRC.stalkBack.h * bakeScale
       ),
       stalkFront: loadPartAsset(
-        '/assets/tank_snail/stalk_front.png',
+        stalkFrontUrl,
         SRC.stalkFront.w * bakeScale,
         SRC.stalkFront.h * bakeScale
       ),
       antenna: loadPartAsset(
-        '/assets/tank_snail/antenna.png',
+        antennaUrl,
         SRC.antenna.w * bakeScale,
         SRC.antenna.h * bakeScale
       ),
