@@ -72,15 +72,15 @@ const PAL = {
 
   outlineSlime: '#071718',
   slimeDeep: '#0a4a42',
-  slimeDark: '#0f685a',
-  slimeMid: '#18886e',
-  slimeLight: '#28be96',
-  slimeHi: '#6ce2ba',
-  slimeSpec: '#c8fff0',
+  slimeDark: '#0f5f55',
+  slimeMid: '#16826e',
+  slimeLight: '#1fba94',
+  slimeHi: '#82f9d3',
+  slimeSpec: '#ddfff6',
 
-  footFringeDark: '#127060',
-  footFringe: '#68c4a0',
-  footFringeHi: '#a4e8c4',
+  footFringeDark: '#2a8f7a',
+  footFringe: '#6ac2a6',
+  footFringeHi: '#a4e8cb',
 
   glowDeep: '#12856c',
   glowMid: '#38f0b8',
@@ -999,112 +999,179 @@ function buildTankSnailSprites(): TankSnailSprites {
 
   sbCtx.save();
   traceSnailSilhouette(sbCtx);
-  sbCtx.fillStyle = PAL.slimeDark;
+  // Base fill: dominant curved jade-teal midtone flank (gives strong 3D volume beneath the top-lit crest!)
+  sbCtx.fillStyle = PAL.slimeMid;
   sbCtx.fill();
   sbCtx.clip();
 
-  // Broad rich jade-teal midtone volume
+  // 1. Narrow bright top-lit turquoise-emerald dorsal band (occupies only upper ~25-30% like reference)
   sbCtx.beginPath();
-  sbCtx.moveTo(9, 66);
-  sbCtx.bezierCurveTo(26, 62, 42, 57, 54, 50);
-  sbCtx.bezierCurveTo(86, 46, 122, 44, 148, 44);
-  sbCtx.bezierCurveTo(165, 39, 177, 22, 189, 16);
-  sbCtx.bezierCurveTo(196, 23, 211, 36.5, 235, 38.5);
-  sbCtx.bezierCurveTo(248, 39, 257, 30, 268, 30);
-  sbCtx.bezierCurveTo(280, 30, 292.5, 35.5, 293.5, 46.5);
-  sbCtx.bezierCurveTo(293.5, 52.5, 286, 56.5, 268, 56.5);
-  sbCtx.quadraticCurveTo(258, 57.5, 246, 61.5);
-  sbCtx.quadraticCurveTo(128, 63.5, 9, 66);
-  sbCtx.closePath();
-  sbCtx.fillStyle = PAL.slimeMid;
-  sbCtx.fill();
-
-  // Crisp bright turquoise-emerald cel-shaded flank band
-  sbCtx.beginPath();
-  sbCtx.moveTo(16, 64);
-  sbCtx.bezierCurveTo(34, 60, 48, 55, 62, 50);
-  sbCtx.bezierCurveTo(94, 47, 130, 46, 152, 45);
-  sbCtx.bezierCurveTo(168, 40, 179, 25, 190, 20);
-  sbCtx.bezierCurveTo(198, 27, 212, 38.5, 235, 40.5);
-  sbCtx.bezierCurveTo(248, 41, 258, 32.5, 268, 32.5);
-  sbCtx.bezierCurveTo(279, 32.5, 290, 37.5, 291, 46.5);
-  sbCtx.bezierCurveTo(291, 51, 284, 53.5, 268, 54);
-  sbCtx.quadraticCurveTo(248, 55.5, 224, 57);
-  sbCtx.bezierCurveTo(158, 59, 86, 61, 16, 64);
+  sbCtx.moveTo(4, 67);
+  sbCtx.bezierCurveTo(22, 64, 40, 58, 52, 50);
+  sbCtx.bezierCurveTo(84, 46, 120, 43, 146, 43);
+  sbCtx.bezierCurveTo(164, 38, 176, 20, 189, 14);
+  sbCtx.bezierCurveTo(196, 21, 211, 35, 235, 37);
+  sbCtx.bezierCurveTo(248, 37.5, 257, 28.5, 268, 28.5);
+  sbCtx.bezierCurveTo(280, 28.5, 294, 34, 295, 46);
+  // Inner curve of top-lit band — stays compact along top ridge so lower flank stays rich midtone
+  sbCtx.bezierCurveTo(288, 39, 276, 36, 265, 37.5);
+  sbCtx.bezierCurveTo(254, 39, 245, 45, 231, 45);
+  sbCtx.bezierCurveTo(207, 44.5, 193, 35, 181, 29);
+  sbCtx.bezierCurveTo(168, 36, 156, 47, 142, 48);
+  sbCtx.bezierCurveTo(116, 49, 82, 52, 52, 55);
+  sbCtx.bezierCurveTo(36, 61, 20, 65, 4, 68);
   sbCtx.closePath();
   sbCtx.fillStyle = PAL.slimeLight;
   sbCtx.fill();
 
-  // Deep-teal contact shadow cast directly under the 5 roadwheels & sloped track
+  // 2. Soft underside shadow rounding the lower chin, throat arch, and rear cheek
   sbCtx.beginPath();
-  sbCtx.moveTo(46, 51);
-  sbCtx.bezierCurveTo(84, 45, 124, 42, 152, 41);
-  sbCtx.lineTo(188, 15);
-  sbCtx.lineTo(188, 23);
-  sbCtx.lineTo(152, 48);
-  sbCtx.bezierCurveTo(120, 49, 84, 51, 50, 54);
+  sbCtx.moveTo(295, 47);
+  sbCtx.bezierCurveTo(295.5, 53.5, 287, 58.5, 268, 58.5);
+  sbCtx.bezierCurveTo(259, 58.5, 254, 64.5, 246, 68);
+  sbCtx.lineTo(240, 68);
+  sbCtx.bezierCurveTo(248, 62, 255, 55.5, 266, 54.5);
+  sbCtx.bezierCurveTo(280, 53.5, 290, 51, 295, 47);
   sbCtx.closePath();
   sbCtx.fillStyle = PAL.slimeDark;
   sbCtx.fill();
 
-  // Crisp glossy wet dorsal highlights on tail ridge, neck trough, and plump head dome
-  sbCtx.lineCap = 'round';
-  sbCtx.strokeStyle = PAL.slimeHi;
-  sbCtx.lineWidth = 1.9;
+  // 3. Cast depth shadow on the forehead directly behind/right of the near eye-stalk base
   sbCtx.beginPath();
-  sbCtx.moveTo(12, 64);
-  sbCtx.bezierCurveTo(28, 60, 40, 55, 50, 50);
-  sbCtx.stroke();
+  sbCtx.moveTo(271, 29);
+  sbCtx.bezierCurveTo(279, 29.5, 286, 33, 289, 41);
+  sbCtx.quadraticCurveTo(280, 42, 273, 45);
+  sbCtx.quadraticCurveTo(271, 38, 271, 29);
+  sbCtx.closePath();
+  sbCtx.fillStyle = PAL.slimeDark;
+  sbCtx.fill();
 
+  // 4. Strong ambient-occlusion shadow directly beneath the 5 roadwheels & sloped front track
   sbCtx.beginPath();
-  sbCtx.moveTo(194, 19);
-  sbCtx.bezierCurveTo(203, 27, 215, 36.2, 235, 38);
-  sbCtx.bezierCurveTo(248, 38.2, 257, 30.2, 268, 30);
-  sbCtx.bezierCurveTo(278, 30, 287, 33, 291, 39);
-  sbCtx.stroke();
+  sbCtx.moveTo(42, 52);
+  sbCtx.bezierCurveTo(84, 45, 124, 42, 152, 41);
+  sbCtx.lineTo(188, 14);
+  sbCtx.lineTo(192, 21);
+  sbCtx.lineTo(154, 49);
+  sbCtx.bezierCurveTo(122, 51, 84, 53, 46, 56);
+  sbCtx.closePath();
+  sbCtx.fillStyle = PAL.slimeDark;
+  sbCtx.fill();
 
-  // Tiny wet specular glint resting along the gentle middle neck & forehead dome
-  sbCtx.strokeStyle = PAL.slimeSpec;
-  sbCtx.lineWidth = 1.1;
+  // Deepest track crevice occlusion strip right under the tank hull edge
   sbCtx.beginPath();
-  sbCtx.moveTo(222, 36.8);
-  sbCtx.quadraticCurveTo(234, 38.6, 245, 36.8);
-  sbCtx.stroke();
+  sbCtx.moveTo(48, 50);
+  sbCtx.bezierCurveTo(84, 45, 122, 42.5, 150, 41.5);
+  sbCtx.lineTo(186, 15);
+  sbCtx.lineTo(188, 18.5);
+  sbCtx.lineTo(151, 45);
+  sbCtx.bezierCurveTo(122, 46, 84, 48, 50, 52);
+  sbCtx.closePath();
+  sbCtx.fillStyle = PAL.slimeDeep;
+  sbCtx.fill();
 
+  // 5. Undulating scalloped dark-teal shadow groove directly above the pale foot fringe
   sbCtx.beginPath();
-  sbCtx.moveTo(263, 29.8);
-  sbCtx.quadraticCurveTo(272, 29.2, 280, 31.2);
-  sbCtx.stroke();
-
-  // Soft shaded trough directly above the pale lime-sage pleated foot fringe
-  sbCtx.beginPath();
-  sbCtx.moveTo(6, 67);
-  sbCtx.quadraticCurveTo(128, 62, 244, 62);
-  sbCtx.quadraticCurveTo(256, 62, 264, 57.5);
-  sbCtx.lineTo(268, 69);
+  sbCtx.moveTo(4, 67);
+  sbCtx.quadraticCurveTo(26, 65.5, 48, 63.2);
+  sbCtx.quadraticCurveTo(64, 61.5, 80, 63.8);
+  sbCtx.quadraticCurveTo(98, 66.0, 118, 63.0);
+  sbCtx.quadraticCurveTo(138, 60.5, 158, 63.5);
+  sbCtx.quadraticCurveTo(180, 66.0, 202, 62.6);
+  sbCtx.quadraticCurveTo(220, 60.2, 236, 62.8);
+  sbCtx.quadraticCurveTo(246, 63.8, 254, 60.0);
+  sbCtx.lineTo(258, 69);
   sbCtx.lineTo(4, 69);
+  sbCtx.closePath();
+  sbCtx.fillStyle = PAL.slimeDark;
+  sbCtx.fill();
+
+  // 6. Soft sage-teal transition lip separating groove from bright foot ridge
+  sbCtx.beginPath();
+  sbCtx.moveTo(4, 67.5);
+  sbCtx.quadraticCurveTo(28, 66.5, 50, 64.8);
+  sbCtx.quadraticCurveTo(66, 63.6, 82, 65.5);
+  sbCtx.quadraticCurveTo(100, 67.2, 120, 64.6);
+  sbCtx.quadraticCurveTo(140, 62.8, 160, 65.2);
+  sbCtx.quadraticCurveTo(182, 67.2, 204, 64.3);
+  sbCtx.quadraticCurveTo(222, 62.5, 238, 64.6);
+  sbCtx.quadraticCurveTo(248, 65.2, 256, 61.2);
+  sbCtx.lineTo(258, 70);
+  sbCtx.lineTo(4, 70);
   sbCtx.closePath();
   sbCtx.fillStyle = PAL.footFringeDark;
   sbCtx.fill();
 
-  // Continuous pale yellow-green pleated foot fringe tapering smoothly to the razor tail tip
+  // 7. Continuous scalloped pale-sage pleated foot fringe catching bounced ground light
   sbCtx.beginPath();
-  sbCtx.moveTo(5, 67.5);
-  sbCtx.quadraticCurveTo(126, 64, 245, 64.2);
-  sbCtx.quadraticCurveTo(254, 63.5, 260, 58.8);
-  sbCtx.lineTo(264, 70);
+  sbCtx.moveTo(5, 67.8);
+  sbCtx.quadraticCurveTo(28, 67.2, 50, 65.8);
+  sbCtx.quadraticCurveTo(66, 64.8, 82, 66.6);
+  sbCtx.quadraticCurveTo(100, 68.0, 120, 65.8);
+  sbCtx.quadraticCurveTo(140, 64.2, 160, 66.4);
+  sbCtx.quadraticCurveTo(182, 68.0, 204, 65.6);
+  sbCtx.quadraticCurveTo(222, 64.0, 238, 65.8);
+  sbCtx.quadraticCurveTo(248, 66.4, 254, 62.4);
+  sbCtx.lineTo(256, 70);
   sbCtx.lineTo(4, 70);
   sbCtx.closePath();
   sbCtx.fillStyle = PAL.footFringe;
   sbCtx.fill();
 
-  // Bright pale-lime ground-edge catch highlight
+  // Crisp pale-mint crest catchlights on the undulating foot pleats
+  sbCtx.lineCap = 'round';
   sbCtx.strokeStyle = PAL.footFringeHi;
-  sbCtx.lineWidth = 1.2;
+  sbCtx.lineWidth = 1.1;
   sbCtx.beginPath();
-  sbCtx.moveTo(8, 67.3);
-  sbCtx.quadraticCurveTo(126, 65.2, 244, 65.4);
+  sbCtx.moveTo(10, 67.4);
+  sbCtx.quadraticCurveTo(50, 65.8, 64, 65.2);
   sbCtx.stroke();
+  sbCtx.beginPath();
+  sbCtx.moveTo(120, 65.8);
+  sbCtx.quadraticCurveTo(138, 64.4, 152, 65.6);
+  sbCtx.stroke();
+  sbCtx.beginPath();
+  sbCtx.moveTo(206, 65.5);
+  sbCtx.quadraticCurveTo(224, 64.2, 236, 65.4);
+  sbCtx.stroke();
+
+  // Small dark underside tuck along the bottom contact shadows between ripples
+  sbCtx.fillStyle = PAL.slimeDeep;
+  sbCtx.fillRect(88, 67, 16, 2);
+  sbCtx.fillRect(172, 67, 18, 2);
+
+  // 8. Crisp glossy wet mint dorsal rim highlights along sky-facing top curves
+  sbCtx.strokeStyle = PAL.slimeHi;
+  sbCtx.lineWidth = 2.0;
+  sbCtx.beginPath();
+  sbCtx.moveTo(10, 65);
+  sbCtx.bezierCurveTo(26, 61.5, 40, 56, 51, 50.5);
+  sbCtx.stroke();
+
+  sbCtx.beginPath();
+  sbCtx.moveTo(193, 18.5);
+  sbCtx.bezierCurveTo(201, 26.5, 215, 36.2, 235, 37.8);
+  sbCtx.bezierCurveTo(248, 38.0, 257, 30.0, 268, 29.6);
+  sbCtx.stroke();
+
+  // Crisp top-edge wet specular glints (tail ridge, neck hollow, forehead crest)
+  sbCtx.strokeStyle = PAL.slimeSpec;
+  sbCtx.lineWidth = 1.0;
+  sbCtx.beginPath();
+  sbCtx.moveTo(222, 36.6);
+  sbCtx.quadraticCurveTo(234, 38.4, 244, 36.6);
+  sbCtx.stroke();
+
+  sbCtx.beginPath();
+  sbCtx.moveTo(261, 30.0);
+  sbCtx.quadraticCurveTo(266, 29.2, 270, 29.6);
+  sbCtx.stroke();
+
+  // Subtle shadow tuck directly under the near mouth-feeler root on the front cheek
+  sbCtx.beginPath();
+  sbCtx.ellipse(285, 55, 4.5, 2.2, 0.25, 0, Math.PI * 2);
+  sbCtx.fillStyle = PAL.slimeDark;
+  sbCtx.fill();
 
   sbCtx.restore();
 
@@ -1602,14 +1669,146 @@ export const TankSnailBoss: BossEntity & {
     ctx.translate(Math.round(this.x), Math.round(gy));
     ctx.scale(dir, 1);
 
-    // 4. CRISP PIXEL-ART SNAIL BODY (drawn behind the tank so the caterpillar tracks sit on the outside!)
+    // 4. CRISP PIXEL-ART SNAIL BODY (far appendages behind body -> body -> tank -> near appendages!)
     const headBob = Math.sin(this.slimeWavePhase * 0.85) * (0.3 + this.crawlSpeed * 0.4);
     const footStretch = Math.cos(this.treadPhase * 0.6) * (this.crawlSpeed * 0.9);
     const bodyX = Math.round(-152 + footStretch * 0.25);
     const bodyY = Math.round(-69 + headBob * 0.1);
 
+    // Helper: crisp stepped 3D cel-shaded tapered pixel tentacle
+    // Near tentacles skip the root outline so they fuse seamlessly into the cheek/brow;
+    // far tentacles keep full outline and tuck naturally behind the snail body silhouette.
+    const drawPixelTentacle = (
+      x0: number,
+      y0: number,
+      cpx: number,
+      cpy: number,
+      x1: number,
+      y1: number,
+      rStart: number,
+      rEnd: number,
+      isFar: boolean,
+      isMouthFeeler = false
+    ) => {
+      const steps = Math.max(10, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.5));
+      const pts: Array<{ x: number; y: number; r: number; t: number }> = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const inv = 1 - t;
+        const flare = !isFar && t < 0.26 ? Math.pow(1 - t / 0.26, 1.8) * (isMouthFeeler ? 1.0 : 1.7) : 0;
+        pts.push({
+          x: Math.round(inv * inv * x0 + 2 * inv * t * cpx + t * t * x1),
+          y: Math.round(inv * inv * y0 + 2 * inv * t * cpy + t * t * y1),
+          r: lerp(rStart, rEnd, t) + flare,
+          t,
+        });
+      }
+      // Pass 1: 1px dark outline (skip near-side root cap so NO black line cuts across the head/cheek!)
+      ctx.fillStyle = PAL.outlineSlime;
+      for (const p of pts) {
+        if (!isFar && p.t < 0.16) continue;
+        const or = Math.max(1.5, p.r + 1.0);
+        const s = Math.round(or * 2);
+        ctx.fillRect(p.x - Math.floor(s / 2), p.y - Math.floor(s / 2), s, s);
+      }
+      // Pass 2: Shaded underside/right shadow edge (fills the exact inner core inside the outline)
+      ctx.fillStyle = isFar ? PAL.slimeDeep : PAL.slimeDark;
+      for (const p of pts) {
+        const s = Math.max(2, Math.round(p.r * 2));
+        ctx.fillRect(p.x - Math.floor(s / 2), p.y - Math.floor(s / 2), s, s);
+      }
+      // Pass 3: Midtone / lit flesh clipped strictly inside Pass 2, leaving a crisp shadow edge on right/bottom
+      ctx.fillStyle = isFar ? PAL.slimeMid : PAL.slimeLight;
+      for (const p of pts) {
+        const s = Math.max(2, Math.round(p.r * 2));
+        const lx = p.x - Math.floor(s / 2);
+        const ly = p.y - Math.floor(s / 2);
+        if (isMouthFeeler) {
+          ctx.fillRect(lx, ly, s, Math.max(1, s - 1));
+        } else {
+          ctx.fillRect(lx, ly, Math.max(1, s - 1), s);
+        }
+      }
+      // Pass 4: Crisp inner rim highlight ribbon along the sky-lit top-left edge
+      ctx.fillStyle = isFar ? PAL.slimeLight : PAL.slimeHi;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const p = pts[i];
+        const s = Math.max(2, Math.round(p.r * 2));
+        const lx = p.x - Math.floor(s / 2);
+        const ly = p.y - Math.floor(s / 2);
+        if (isMouthFeeler) {
+          ctx.fillRect(lx, ly, 1, 1);
+        } else if (s >= 3 || !isFar) {
+          ctx.fillRect(lx, ly, 1, 2);
+        }
+      }
+    };
+
+    const drawSensorStalk = (
+      baseX: number,
+      baseY: number,
+      len: number,
+      baseAng: number,
+      phaseOffset: number,
+      isFar: boolean
+    ) => {
+      const wave = Math.sin(this.stalkWavePhase * 0.72 + phaseOffset) * 0.04;
+      const ang = baseAng + this.stalkLookAngle * 0.4 + wave;
+      // Extend near root deeper into the dome so flesh bridges seamlessly over the head outline
+      const rootOffset = isFar ? 2 : 5;
+      const rootX = baseX - Math.cos(ang) * rootOffset;
+      const rootY = baseY - Math.sin(ang) * rootOffset;
+      const midX = baseX + Math.cos(ang - 0.04) * (len * 0.52);
+      const midY = baseY + Math.sin(ang - 0.04) * (len * 0.52);
+      const tipX = baseX + Math.cos(ang) * len;
+      const tipY = baseY + Math.sin(ang) * len;
+
+      drawPixelTentacle(
+        rootX,
+        rootY,
+        midX,
+        midY,
+        tipX,
+        tipY,
+        isFar ? 2.5 : 3.2,
+        isFar ? 1.3 : 1.45,
+        isFar,
+        false
+      );
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const glowPulse = (isFar ? 0.16 : 0.22) + Math.sin(this.breathPhase * 1.65 + phaseOffset) * 0.07;
+      const gx = Math.round(tipX);
+      const gy2 = Math.round(tipY);
+      ctx.fillStyle = `rgba(56, 240, 184, ${glowPulse.toFixed(2)})`;
+      ctx.fillRect(gx - 5, gy2 - 6, 10, 12);
+      ctx.fillRect(gx - 6, gy2 - 5, 12, 10);
+      ctx.fillStyle = `rgba(140, 255, 224, ${(glowPulse * 0.6).toFixed(2)})`;
+      ctx.fillRect(gx - 3, gy2 - 8, 6, 16);
+      ctx.fillRect(gx - 8, gy2 - 3, 16, 6);
+      ctx.globalCompositeOperation = 'source-over';
+
+      const orb = isFar ? sp.eyeOrbBack : sp.eyeOrbFront;
+      ctx.drawImage(orb, Math.round(tipX - orb.width / 2), Math.round(tipY - orb.height / 2));
+      ctx.restore();
+    };
+
+    // 4a. FAR-side appendages drawn BEHIND the snail head for natural 3/4 depth overlap (matches reference!)
     ctx.save();
     if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
+    // Far eye-stalk (right / tilted forward, tucked behind the rounded brow)
+    drawSensorStalk(bodyX + 279, bodyY + 34, 42, -0.78, 1.4, true);
+    // Far mouth feeler (upper-right on far cheek, tucked behind the rounded snout)
+    {
+      const fx = bodyX + 291;
+      const fy = bodyY + 49;
+      const sway = Math.sin(this.stalkWavePhase * 1.15 + 1.8) * 0.8;
+      const tx = fx + 8;
+      const ty = Math.min(-3, fy + 2 + sway);
+      drawPixelTentacle(fx, fy, fx + 4, fy + 0.5, tx, ty, 1.5, 1.0, true, true);
+    }
+    // 4b. Snail body drawn over far roots so their attachment sits cleanly behind the silhouette
     ctx.drawImage(sp.snailBody, bodyX, bodyY);
     ctx.restore();
 
@@ -1730,139 +1929,29 @@ export const TankSnailBoss: BossEntity & {
       ctx.restore();
     }
 
-    // Helper: crisp stepped 1px-outlined tapered pixel tentacle that FUSES SEAMLESSLY
-    // into the head (no black dividing line across the root — continuous jade flesh!).
-    const drawPixelTentacle = (
-      x0: number,
-      y0: number,
-      cpx: number,
-      cpy: number,
-      x1: number,
-      y1: number,
-      rStart: number,
-      rEnd: number,
-      coreColor: string,
-      highlight: boolean
-    ) => {
-      const steps = Math.max(10, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.6));
-      const pts: Array<{ x: number; y: number; r: number; t: number }> = [];
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const inv = 1 - t;
-        // Organic flared root smoothly widening right where the stalk grows out of the head
-        const flare = t < 0.24 ? Math.pow(1 - t / 0.24, 1.8) * 1.4 : 0;
-        pts.push({
-          x: Math.round(inv * inv * x0 + 2 * inv * t * cpx + t * t * x1),
-          y: Math.round(inv * inv * y0 + 2 * inv * t * cpy + t * t * y1),
-          r: lerp(rStart, rEnd, t) + flare,
-          t,
-        });
-      }
-      // Pass 1: Side/tip 1px dark outline — skip the root cap (t < 0.13) so NO black seam cuts across the head!
-      ctx.fillStyle = PAL.outlineSlime;
-      for (const p of pts) {
-        if (p.t < 0.13) continue;
-        const or = Math.max(1.5, p.r + 1.0);
-        const s = Math.round(or * 2);
-        ctx.fillRect(p.x - Math.floor(s / 2), p.y - Math.floor(s / 2), s, s);
-      }
-      // Pass 2: Continuous solid flesh core extending slightly INSIDE the head to paint seamlessly over its outline
-      ctx.fillStyle = coreColor;
-      for (const p of pts) {
-        const s = Math.max(2, Math.round(p.r * 2));
-        ctx.fillRect(p.x - Math.floor(s / 2), p.y - Math.floor(s / 2), s, s);
-      }
-      if (highlight) {
-        ctx.fillStyle = PAL.slimeHi;
-        for (let i = 2; i < pts.length - 1; i += 2) {
-          const p = pts[i];
-          ctx.fillRect(p.x, p.y - Math.max(1, Math.floor(p.r * 0.65)), 2, 1);
-        }
-      }
-    };
-
-    // 6. Short stubby rounded lower feelers (小触角) growing seamlessly out of the front snout
-    for (const side of [0, 1]) {
-      const fx = bodyX + 288 + side * 2;
-      const fy = bodyY + 50 + side * 2;
-      const sway = Math.sin(this.stalkWavePhase * 1.15 + side * 1.8) * 0.9;
-      const tx = fx + 9;
-      const ty = Math.min(-3, fy + 4 + sway);
-      drawPixelTentacle(
-        fx,
-        fy,
-        fx + 4,
-        fy + 1.5,
-        tx,
-        ty,
-        1.5,
-        1.0,
-        side === 0 ? PAL.slimeMid : PAL.slimeLight,
-        side === 1
-      );
+    // 6. NEAR-side lower mouth feeler (小触角) drooping slightly down-right seamlessly from the near cheek
+    ctx.save();
+    if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
+    {
+      const fx = bodyX + 286;
+      const fy = bodyY + 53;
+      const sway = Math.sin(this.stalkWavePhase * 1.15) * 0.9;
+      const tx = fx + 5;
+      const ty = Math.min(-3, fy + 7 + sway);
+      drawPixelTentacle(fx, fy, fx + 3, fy + 2.5, tx, ty, 1.8, 1.15, false, true);
       ctx.fillStyle = PAL.slimeHi;
-      ctx.fillRect(Math.round(tx - 1), Math.round(ty - 1), 2, 2);
+      ctx.fillRect(Math.round(tx - 1), Math.round(ty - 1), 2, 1);
     }
 
-    // 7. Long sleek angled-upward EYELESS upper tentacles (大触角) fused seamlessly into the head crown
-    const drawSensorStalk = (
-      baseX: number,
-      baseY: number,
-      len: number,
-      baseAng: number,
-      phaseOffset: number,
-      isBack: boolean
-    ) => {
-      const wave = Math.sin(this.stalkWavePhase * 0.72 + phaseOffset) * 0.04;
-      const ang = baseAng + this.stalkLookAngle * 0.4 + wave;
-      // Start root 4px deeper inside the head fill so flesh bridges continuously over the head outline
-      const rootX = baseX - Math.cos(ang) * 4;
-      const rootY = baseY - Math.sin(ang) * 4;
-      const midX = baseX + Math.cos(ang - 0.04) * (len * 0.52);
-      const midY = baseY + Math.sin(ang - 0.04) * (len * 0.52);
-      const tipX = baseX + Math.cos(ang) * len;
-      const tipY = baseY + Math.sin(ang) * len;
+    // 7. NEAR-side eye-stalk (大触角) — taller, steeper, brighter, fused seamlessly into the near crown!
+    drawSensorStalk(bodyX + 269, bodyY + 33, 47, -1.04, 0.0, false);
 
-      drawPixelTentacle(
-        rootX,
-        rootY,
-        midX,
-        midY,
-        tipX,
-        tipY,
-        isBack ? 2.4 : 2.9,
-        1.35,
-        isBack ? PAL.slimeMid : PAL.slimeLight,
-        !isBack
-      );
-
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const glowPulse = 0.2 + Math.sin(this.breathPhase * 1.65 + phaseOffset) * 0.08;
-      const gx = Math.round(tipX);
-      const gy2 = Math.round(tipY);
-      ctx.fillStyle = `rgba(56, 240, 184, ${glowPulse.toFixed(2)})`;
-      ctx.fillRect(gx - 5, gy2 - 6, 10, 12);
-      ctx.fillRect(gx - 6, gy2 - 5, 12, 10);
-      ctx.fillStyle = `rgba(140, 255, 224, ${(glowPulse * 0.6).toFixed(2)})`;
-      ctx.fillRect(gx - 3, gy2 - 8, 6, 16);
-      ctx.fillRect(gx - 8, gy2 - 3, 16, 6);
-      ctx.globalCompositeOperation = 'source-over';
-
-      const orb = isBack ? sp.eyeOrbBack : sp.eyeOrbFront;
-      ctx.drawImage(orb, Math.round(tipX - orb.width / 2), Math.round(tipY - orb.height / 2));
-      ctx.restore();
-    };
-
-    // Draw back stalk first, then front stalk; both share a seamless continuous jade root on the plump dome
-    drawSensorStalk(bodyX + 271, bodyY + 32, 43, -1.06, 1.4, true);
-    drawSensorStalk(bodyX + 279, bodyY + 33, 46, -0.80, 0.0, false);
-
-    // Extra tiny organic jade collar patch strictly inside the dome junction so zero black pixel bleeds through
+    // Extra tiny organic jade collar patch strictly inside the near-stalk brow junction (zero black bleed)
     ctx.fillStyle = PAL.slimeLight;
-    ctx.fillRect(bodyX + 270, bodyY + 30, 11, 7);
+    ctx.fillRect(bodyX + 264, bodyY + 31, 8, 6);
     ctx.fillStyle = PAL.slimeMid;
-    ctx.fillRect(bodyX + 267, bodyY + 31, 4, 5);
+    ctx.fillRect(bodyX + 263, bodyY + 34, 9, 4);
+    ctx.restore();
 
     ctx.restore(); // end body facing transform
 
