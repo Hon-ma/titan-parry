@@ -37,1120 +37,140 @@ interface SlimeTrailNode {
   hasGlint: boolean;
 }
 
-interface TankSnailSprites {
-  tankShell: HTMLCanvasElement;
-  trackBelt: HTMLCanvasElement;
-  apertureLip: HTMLCanvasElement;
-  spiralHub: HTMLCanvasElement;
-  mainCannon: HTMLCanvasElement;
-  exhaustFar: HTMLCanvasElement;
-  exhaustNear: HTMLCanvasElement;
-  snailBody: HTMLCanvasElement;
-  eyeOrbFront: HTMLCanvasElement;
-  eyeOrbBack: HTMLCanvasElement;
+interface PartAsset {
+  img: HTMLImageElement;
+  canvas: HTMLCanvasElement | null;
+  ready: boolean;
 }
 
-let sprites: TankSnailSprites | null = null;
+interface TankSnailParts {
+  body: PartAsset;
+  cannon: PartAsset;
+  stalkBack: PartAsset;
+  stalkFront: PartAsset;
+  antenna: PartAsset;
+}
 
-// Crisp hand-crafted cel-shaded pixel-art palette matched closely to reference
+// Source trimmed PNG coordinate system (1245 x 632) derived from image_7df10570_97464f16.png
+const SRC = {
+  w: 1245,
+  h: 632,
+  centerX: 622,
+  groundY: 626,
+  scale: 0.24, // 1245x632 -> ~299x152 logical px on 480x270 canvas
+
+  // Cannon layer (cropped x=680..1110, y=55..232)
+  cannon: { ox: 680, oy: 55, w: 430, h: 177, pivotX: 692, pivotY: 188, muzzleX: 1049, muzzleY: 110 },
+  // Antenna layer (cropped x=336..376, y=0..58)
+  antenna: { ox: 336, oy: 0, w: 40, h: 58, pivotX: 360, pivotY: 52, tipX: 346, tipY: 6 },
+  // Back upper eye stalk (cropped x=1060..1180, y=330..490)
+  stalkBack: { ox: 1060, oy: 330, w: 120, h: 160, pivotX: 1084, pivotY: 480, orbX: 1144, orbY: 366 },
+  // Front upper eye stalk (cropped x=1090..1245, y=330..490)
+  stalkFront: { ox: 1090, oy: 330, w: 155, h: 160, pivotX: 1116, pivotY: 480, orbX: 1215, orbY: 385 },
+
+  // Dynamic exhaust pipe mouths (source coords)
+  pipeNear: { x: 118, y: 248 },
+  pipeFar: { x: 168, y: 196 },
+
+  // Static cyan glowing vents/slits on body (source coords)
+  turretVents: { x: 332, y: 197 },
+  cupolaSlit: { x: 469, y: 87 },
+  driverSlit: { x: 674, y: 297 },
+
+  // Crawl foot slice zone (only animated when actually moving)
+  footSliceStartY: 556,
+  footSliceCount: 8,
+} as const;
+
+const BARREL_AXIS_ANGLE = Math.atan2(
+  SRC.cannon.muzzleY - SRC.cannon.pivotY,
+  SRC.cannon.muzzleX - SRC.cannon.pivotX
+);
+
 const PAL = {
-  outlineIron: '#0d0c11',
-  ironDeep: '#181a21',
-  ironDark: '#262b35',
-  ironMid: '#3d4554',
-  ironLight: '#5a6678',
-  ironHi: '#8595a8',
-  ironSpec: '#b0bfd0',
-
-  rustDeep: '#3d1914',
-  rustDark: '#6b2819',
-  rustMid: '#a8411f',
-  rustLight: '#d45a28',
-  rustHi: '#e67e42',
-
-  brassDark: '#7a5a26',
-  brassMid: '#b58b3a',
-
-  outlineSlime: '#051a18',
-  slimeDeep: '#0a332f',
   slimeDark: '#125950',
-  slimeMid: '#239680',
   slimeLight: '#38c7aa',
-  slimeHi: '#7cf2d0',
   slimeSpec: '#d2fff3',
-  footFringeDark: '#52ad82',
-  footFringe: '#88d99b',
-  footFringeHi: '#c5f2b3',
-
-  glowDeep: '#197865',
   glowMid: '#42f2b8',
   glowCore: '#e2fff6',
 };
 
-function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+let parts: TankSnailParts | null = null;
+
+/** Pre-bake a crisp alpha-sharpened offscreen canvas from a high-res PNG layer. */
+function buildSharpLayerCanvas(img: HTMLImageElement, targetW: number, targetH: number): HTMLCanvasElement {
   const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
+  c.width = Math.max(1, Math.round(targetW));
+  c.height = Math.max(1, Math.round(targetH));
   const ctx = c.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-  return [c, ctx];
-}
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, c.width, c.height);
 
-function parseHex(hex: string): [number, number, number] {
-  const clean = hex.replace('#', '');
-  return [
-    parseInt(clean.slice(0, 2), 16),
-    parseInt(clean.slice(2, 4), 16),
-    parseInt(clean.slice(4, 6), 16),
-  ];
-}
-
-function applyPixelOutline(canvas: HTMLCanvasElement, hex: string, alpha = 255) {
-  const ctx = canvas.getContext('2d')!;
-  const { width: w, height: h } = canvas;
-  const img = ctx.getImageData(0, 0, w, h);
-  const d = img.data;
-  const solid = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) solid[i] = d[i * 4 + 3] > 20 ? 1 : 0;
-  const [r, g, b] = parseHex(hex);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const idx = y * w + x;
-      if (solid[idx]) continue;
-      const touches =
-        (x > 0 && solid[idx - 1]) ||
-        (x < w - 1 && solid[idx + 1]) ||
-        (y > 0 && solid[idx - w]) ||
-        (y < h - 1 && solid[idx + w]);
-      if (touches) {
-        const p = idx * 4;
-        d[p] = r;
-        d[p + 1] = g;
-        d[p + 2] = b;
-        d[p + 3] = alpha;
-      }
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-}
-
-/** Snap anti-aliased Bezier alpha edges to crisp pixel-art opacity before outlining. */
-function quantizeCanvasAlpha(canvas: HTMLCanvasElement, threshold = 115) {
-  const ctx = canvas.getContext('2d')!;
-  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const d = img.data;
+  // Gently crisp semi-transparent outline halo while preserving rich anti-aliased interior detail
+  const imgData = ctx.getImageData(0, 0, c.width, c.height);
+  const d = imgData.data;
   for (let i = 0; i < d.length; i += 4) {
-    d[i + 3] = d[i + 3] >= threshold ? 255 : 0;
+    const a = d[i + 3];
+    if (a < 55) {
+      d[i + 3] = 0;
+    } else if (a > 195) {
+      d[i + 3] = 255;
+    }
   }
-  ctx.putImageData(img, 0, 0);
+  ctx.putImageData(imgData, 0, 0);
+  return c;
 }
 
-function fillPoly(ctx: CanvasRenderingContext2D, pts: Array<[number, number]>, color: string) {
-  const h = ctx.canvas.height;
-  let minY = h;
-  let maxY = 0;
-  for (const [, y] of pts) {
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
-  }
-  minY = Math.max(0, Math.floor(minY));
-  maxY = Math.min(h - 1, Math.ceil(maxY));
-  ctx.fillStyle = color;
-  for (let y = minY; y <= maxY; y++) {
-    const py = y + 0.5;
-    const xs: number[] = [];
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [x1, y1] = pts[i];
-      const [x2, y2] = pts[j];
-      if ((y1 <= py && y2 > py) || (y2 <= py && y1 > py)) {
-        xs.push(x1 + ((py - y1) * (x2 - x1)) / (y2 - y1));
-      }
-    }
-    xs.sort((a, b) => a - b);
-    for (let k = 0; k + 1 < xs.length; k += 2) {
-      const x0 = Math.round(xs[k]);
-      const x1 = Math.round(xs[k + 1]);
-      if (x1 >= x0) ctx.fillRect(x0, y, x1 - x0 + 1, 1);
-    }
-  }
-}
-
-function fillEllipse(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  rx: number,
-  ry: number,
-  color: string
-) {
-  const minY = Math.floor(cy - ry);
-  const maxY = Math.ceil(cy + ry);
-  ctx.fillStyle = color;
-  for (let y = minY; y <= maxY; y++) {
-    const ny = (y - cy) / ry;
-    if (Math.abs(ny) >= 1) continue;
-    const halfW = rx * Math.sqrt(1 - ny * ny);
-    const x0 = Math.round(cx - halfW);
-    const x1 = Math.round(cx + halfW);
-    if (x1 >= x0) ctx.fillRect(x0, y, x1 - x0 + 1, 1);
-  }
-}
-
-function drawRustStreak(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  len: number,
-  width = 2,
-  heavy = false
-) {
-  ctx.fillStyle = PAL.rustDark;
-  ctx.fillRect(x, y, width, len);
-  ctx.fillStyle = PAL.rustMid;
-  ctx.fillRect(x, y, Math.max(1, width - 1), Math.max(2, Math.floor(len * 0.78)));
-  if (heavy) {
-    ctx.fillStyle = PAL.rustLight;
-    ctx.fillRect(x, y + 1, Math.max(1, width - 1), Math.max(2, Math.floor(len * 0.45)));
-  }
-}
-
-/** Angular, stepped pixel-art corrosion patch. */
-function drawRustCluster(
-  ctx: CanvasRenderingContext2D,
-  pts: Array<[number, number]>,
-  streakX?: number,
-  streakY?: number,
-  streakLen = 0
-) {
-  fillPoly(ctx, pts, PAL.rustDeep);
-  let cx = 0;
-  let cy = 0;
-  for (const [x, y] of pts) {
-    cx += x;
-    cy += y;
-  }
-  cx /= pts.length;
-  cy /= pts.length;
-  const inner = pts.map(([x, y]): [number, number] => [
-    cx + (x - cx) * 0.72,
-    cy + (y - cy) * 0.68 - 0.5,
-  ]);
-  fillPoly(ctx, inner, PAL.rustDark);
-  const core = pts.map(([x, y]): [number, number] => [
-    cx + (x - cx) * 0.36,
-    cy + (y - cy) * 0.32 - 0.6,
-  ]);
-  fillPoly(ctx, core, PAL.rustMid);
-  if (streakX !== undefined && streakY !== undefined && streakLen > 0) {
-    drawRustStreak(ctx, streakX, streakY, streakLen, 2, false);
-  }
-}
-
-function drawRivet(ctx: CanvasRenderingContext2D, x: number, y: number, rusted = false) {
-  ctx.fillStyle = PAL.ironDeep;
-  ctx.fillRect(x, y + 1, 2, 1);
-  ctx.fillStyle = rusted ? PAL.rustLight : PAL.ironHi;
-  ctx.fillRect(x, y, 2, 1);
-  if (!rusted) {
-    ctx.fillStyle = PAL.ironSpec;
-    ctx.fillRect(x, y, 1, 1);
-  }
-}
-
-function drawPixelLine(
-  ctx: CanvasRenderingContext2D,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  color: string,
-  size = 1
-) {
-  let ix0 = Math.round(x0);
-  let iy0 = Math.round(y0);
-  const ix1 = Math.round(x1);
-  const iy1 = Math.round(y1);
-  const dx = Math.abs(ix1 - ix0);
-  const dy = Math.abs(iy1 - iy0);
-  const sx = ix0 < ix1 ? 1 : -1;
-  const sy = iy0 < iy1 ? 1 : -1;
-  let err = dx - dy;
-  ctx.fillStyle = color;
-  const off = Math.floor(size / 2);
-  while (true) {
-    ctx.fillRect(ix0 - off, iy0 - off, size, size);
-    if (ix0 === ix1 && iy0 === iy1) break;
-    const e2 = 2 * err;
-    if (e2 > -dy) {
-      err -= dy;
-      ix0 += sx;
-    }
-    if (e2 < dx) {
-      err += dx;
-      iy0 += sy;
-    }
-  }
-}
-
-/** Shared tank datum: canvas pixel (px, py) -> tank local (lx = px - 100, ly = py - 104). */
-const TANK_CX = 100;
-const TANK_CY = 104;
-
-function buildTankSnailSprites(): TankSnailSprites {
-  // ------------------------------------------------------------------
-  // 1. TALL, CHUNKY HEAVY BATTLE-TANK SHELL (200 x 146, pivot (100, 104))
-  //    Reference-matched silhouette:
-  //    • Tall heavy angular turret with rear glowing louvers & brass emblem
-  //    • Sloped commander cupola with glowing cyan-emerald periscope slit
-  //    • Lower armored hull & sloped front glacis with driver slit
-  // ------------------------------------------------------------------
-  const [tankShell, tsCtx] = makeCanvas(200, 146);
-
-  // Dark inner hull chassis shadow behind wheels & skirts
-  fillPoly(
-    tsCtx,
-    [
-      [24, 92],
-      [162, 82],
-      [166, 118],
-      [34, 122],
-    ],
-    '#0b0d13'
-  );
-
-  // --- LOWER HULL & ENGINE DECK (ly = -38..-16 => py = 66..88) ---
-  fillPoly(
-    tsCtx,
-    [
-      [22, 68],
-      [54, 65],
-      [138, 63],
-      [168, 77],
-      [166, 92],
-      [24, 92],
-    ],
-    PAL.ironDark
-  );
-  // Top armor deck plane
-  fillPoly(
-    tsCtx,
-    [
-      [24, 68],
-      [54, 65],
-      [138, 63],
-      [166, 77],
-      [158, 82],
-      [26, 82],
-    ],
-    PAL.ironMid
-  );
-  // Crisp sky-lit sloped front glacis bevel
-  fillPoly(
-    tsCtx,
-    [
-      [132, 63],
-      [140, 63],
-      [168, 77],
-      [158, 81],
-    ],
-    PAL.ironLight
-  );
-  drawPixelLine(tsCtx, 138, 64, 166, 77, PAL.ironHi, 2);
-  drawPixelLine(tsCtx, 24, 68, 54, 65, PAL.ironLight, 2);
-
-  // Armored dark recessed horizontal shadow strip right above side skirts
-  tsCtx.fillStyle = PAL.ironDeep;
-  tsCtx.fillRect(24, 80, 138, 5);
-  tsCtx.fillStyle = PAL.ironLight;
-  tsCtx.fillRect(24, 80, 132, 1);
-
-  // Bright cyan-emerald driver's vision slit on front glacis slope
-  tsCtx.fillStyle = PAL.ironDeep;
-  tsCtx.fillRect(131, 74, 13, 5);
-  tsCtx.fillStyle = PAL.glowDeep;
-  tsCtx.fillRect(133, 75, 9, 3);
-  tsCtx.fillStyle = PAL.glowMid;
-  tsCtx.fillRect(135, 75, 6, 2);
-  tsCtx.fillStyle = PAL.glowCore;
-  tsCtx.fillRect(136, 76, 3, 1);
-
-  // Front glacis deck armored headlight/smoke pod cluster (matches ref!)
-  fillPoly(
-    tsCtx,
-    [
-      [140, 56],
-      [148, 56],
-      [153, 62],
-      [151, 67],
-      [138, 66],
-    ],
-    PAL.ironDark
-  );
-  fillEllipse(tsCtx, 147, 61, 3.5, 4, PAL.rustDeep);
-  fillEllipse(tsCtx, 147, 61, 2.2, 2.6, PAL.rustMid);
-  fillEllipse(tsCtx, 141, 62, 2.5, 2.5, PAL.ironLight);
-  tsCtx.fillStyle = PAL.ironSpec;
-  tsCtx.fillRect(140, 61, 1, 1);
-
-  // Rear engine deck cooling slits
-  for (let vy = 70; vy <= 78; vy += 3) {
-    tsCtx.fillStyle = PAL.ironDeep;
-    tsCtx.fillRect(30, vy, 18, 2);
-  }
-  drawRivet(tsCtx, 52, 72, false);
-  drawRivet(tsCtx, 74, 72, true);
-  drawRivet(tsCtx, 118, 70, false);
-
-  // --- TALL, HEAVY, COMMANDING ANGULAR TANK TURRET (ly = -78..-38 => py = 26..66) ---
-  fillPoly(
-    tsCtx,
-    [
-      [48, 65],
-      [44, 34],
-      [52, 26],
-      [112, 26],
-      [130, 39],
-      [133, 64],
-    ],
-    PAL.ironDark
-  );
-  // Main lit mid-tone side armor face
-  fillPoly(
-    tsCtx,
-    [
-      [50, 58],
-      [46, 35],
-      [53, 27],
-      [110, 27],
-      [127, 40],
-      [127, 58],
-    ],
-    PAL.ironMid
-  );
-  // Strong sky-lit upper sloped turret armor & front cheek
-  fillPoly(
-    tsCtx,
-    [
-      [53, 27],
-      [110, 27],
-      [127, 40],
-      [110, 41],
-      [50, 36],
-    ],
-    PAL.ironLight
-  );
-  fillPoly(
-    tsCtx,
-    [
-      [54, 26],
-      [111, 26],
-      [116, 31],
-      [52, 31],
-    ],
-    PAL.ironHi
-  );
-  tsCtx.fillStyle = PAL.ironSpec;
-  tsCtx.fillRect(58, 26, 48, 1);
-
-  // Bold vertical weld seams dividing bustle, crew turret & front cheek
-  drawPixelLine(tsCtx, 77, 28, 77, 64, PAL.outlineIron, 2);
-  drawPixelLine(tsCtx, 79, 28, 79, 64, PAL.ironLight, 1);
-  drawPixelLine(tsCtx, 108, 28, 111, 64, PAL.outlineIron, 2);
-  drawPixelLine(tsCtx, 110, 28, 113, 64, PAL.ironLight, 1);
-
-  // Rear turret bustle cooling louvers with glowing emerald furnace vents
-  for (let ly = 36; ly <= 53; ly += 5) {
-    tsCtx.fillStyle = PAL.ironDeep;
-    tsCtx.fillRect(52, ly, 21, 4);
-    if (ly === 41 || ly === 46) {
-      tsCtx.fillStyle = PAL.glowDeep;
-      tsCtx.fillRect(53, ly + 1, 19, 2);
-      tsCtx.fillStyle = PAL.glowMid;
-      tsCtx.fillRect(54, ly + 1, 16, 1);
-      tsCtx.fillStyle = PAL.glowCore;
-      tsCtx.fillRect(56, ly + 1, 5, 1);
-      tsCtx.fillRect(64, ly + 1, 4, 1);
-    } else {
-      tsCtx.fillStyle = PAL.glowDeep;
-      tsCtx.fillRect(54, ly + 1, 15, 2);
-      tsCtx.fillStyle = PAL.glowMid;
-      tsCtx.fillRect(56, ly + 1, 9, 1);
-    }
-  }
-
-  // Draped wet sunken-ruin algae/moss over top-rear corner of turret bustle
-  tsCtx.fillStyle = PAL.slimeDeep;
-  tsCtx.fillRect(46, 29, 11, 5);
-  tsCtx.fillRect(44, 34, 6, 6);
-  tsCtx.fillStyle = PAL.slimeDark;
-  tsCtx.fillRect(47, 28, 9, 4);
-  tsCtx.fillRect(45, 32, 5, 5);
-  tsCtx.fillRect(52, 32, 2, 5);
-  tsCtx.fillStyle = PAL.slimeMid;
-  tsCtx.fillRect(47, 28, 6, 2);
-  tsCtx.fillRect(46, 33, 2, 2);
-
-  // Center turret stowage rail & weathered brass tactical square emblem
-  tsCtx.fillStyle = PAL.ironDeep;
-  tsCtx.fillRect(83, 33, 21, 2);
-  tsCtx.fillStyle = PAL.ironHi;
-  tsCtx.fillRect(84, 32, 19, 1);
-  tsCtx.fillStyle = PAL.brassDark;
-  tsCtx.fillRect(85, 39, 16, 15);
-  tsCtx.fillStyle = PAL.brassMid;
-  tsCtx.fillRect(85, 39, 14, 7);
-  tsCtx.fillStyle = PAL.ironMid;
-  tsCtx.fillRect(92, 41, 2, 11);
-
-  // Crisp bright orange-rust streaks running vertically down turret bolts & seams
-  drawRustStreak(tsCtx, 81, 35, 13, 2, true);
-  drawRustStreak(tsCtx, 98, 46, 14, 2, true);
-  drawRustStreak(tsCtx, 74, 49, 12, 2, false);
-  drawRustStreak(tsCtx, 108, 38, 17, 2, true);
-  drawRustStreak(tsCtx, 51, 55, 9, 2, false);
-
-  // Heavy Cast-Steel Gun Mantlet Shield on front turret face
-  fillPoly(
-    tsCtx,
-    [
-      [117, 34],
-      [139, 37],
-      [142, 50],
-      [138, 63],
-      [117, 62],
-    ],
-    PAL.ironDark
-  );
-  fillPoly(
-    tsCtx,
-    [
-      [119, 35],
-      [138, 38],
-      [140, 47],
-      [119, 46],
-    ],
-    PAL.ironLight
-  );
-  tsCtx.fillStyle = PAL.ironHi;
-  tsCtx.fillRect(120, 36, 16, 2);
-  drawRivet(tsCtx, 121, 50, false);
-  drawRivet(tsCtx, 121, 56, true);
-  drawRustStreak(tsCtx, 133, 47, 13, 2, true);
-
-  for (const [rx, ry, r] of [
-    [82, 30, false],
-    [98, 30, true],
-    [82, 58, true],
-    [102, 58, false],
-    [113, 33, false],
-    [114, 57, true],
-    [60, 59, false],
-  ] as Array<[number, number, boolean]>) {
-    drawRivet(tsCtx, rx, ry, r);
-  }
-
-  // Dark turret ring seam meeting the hull deck
-  tsCtx.fillStyle = PAL.outlineIron;
-  tsCtx.fillRect(48, 63, 84, 3);
-
-  // --- COMMANDER CUPOLA ---
-  fillPoly(
-    tsCtx,
-    [
-      [71, 26],
-      [76, 13],
-      [104, 13],
-      [109, 26],
-    ],
-    PAL.ironMid
-  );
-  fillPoly(
-    tsCtx,
-    [
-      [76, 13],
-      [104, 13],
-      [107, 18],
-      [74, 18],
-    ],
-    PAL.ironLight
-  );
-  tsCtx.fillStyle = PAL.ironHi;
-  tsCtx.fillRect(78, 11, 23, 3);
-  tsCtx.fillStyle = PAL.ironSpec;
-  tsCtx.fillRect(81, 11, 16, 1);
-  // Bright glowing cyan-emerald periscope visor slit
-  tsCtx.fillStyle = PAL.ironDeep;
-  tsCtx.fillRect(91, 17, 12, 4);
-  tsCtx.fillStyle = PAL.glowDeep;
-  tsCtx.fillRect(93, 18, 8, 2);
-  tsCtx.fillStyle = PAL.glowMid;
-  tsCtx.fillRect(95, 18, 5, 1);
-  tsCtx.fillStyle = PAL.glowCore;
-  tsCtx.fillRect(96, 18, 3, 1);
-  drawRivet(tsCtx, 78, 21, false);
-  drawRivet(tsCtx, 86, 22, true);
-  drawRivet(tsCtx, 102, 22, false);
-
-  // Chunky rusted radio antenna socket mount behind cupola
-  tsCtx.fillStyle = PAL.rustDark;
-  tsCtx.fillRect(68, 18, 6, 7);
-  tsCtx.fillStyle = PAL.rustMid;
-  tsCtx.fillRect(69, 18, 4, 4);
-  tsCtx.fillStyle = PAL.ironHi;
-  tsCtx.fillRect(69, 16, 4, 2);
-
-  applyPixelOutline(tankShell, PAL.outlineIron);
-
-  const [spiralHub] = makeCanvas(2, 2);
-
-  // ------------------------------------------------------------------
-  // 2. EXPOSED CATERPILLAR TRACK & 5 ROADWHEELS (200 x 60, pivot (100, 4))
-  //    Drawn directly below the side armor skirts & angled front fender,
-  //    rising cleanly toward the front idler sprocket just like reference!
-  // ------------------------------------------------------------------
-  const [trackBelt, tbCtx] = makeCanvas(200, 60);
-
-  // Outer chunky dark track silhouette polygon wrapping rear sprocket, 5 roadwheels & raised front sprocket
-  const trackOuter: Array<[number, number]> = [
-    [29, 25],
-    [31, 13],
-    [152, 8],
-    [172, 11],
-    [175, 19],
-    [164, 33],
-    [146, 42],
-    [39, 43],
-    [29, 36],
-  ];
-  fillPoly(tbCtx, trackOuter, PAL.ironDeep);
-
-  // Recessed track interior cavity behind roadwheels
-  const trackInner: Array<[number, number]> = [
-    [34, 27],
-    [36, 16],
-    [150, 12],
-    [166, 14],
-    [168, 19],
-    [159, 30],
-    [143, 37],
-    [42, 38],
-    [34, 33],
-  ];
-  fillPoly(tbCtx, trackInner, '#12141a');
-
-  // Subtle upper/lower dark steel track link band ridges
-  drawPixelLine(tbCtx, 39, 42, 146, 41, PAL.ironDark, 3);
-  drawPixelLine(tbCtx, 146, 41, 164, 32, PAL.ironDark, 3);
-  drawPixelLine(tbCtx, 164, 32, 174, 18, PAL.ironDark, 3);
-  // Crisp metallic edge catches along outer bottom tread blocks
-  for (let tx = 42; tx <= 142; tx += 7) {
-    tbCtx.fillStyle = PAL.ironMid;
-    tbCtx.fillRect(tx, 41, 4, 2);
-  }
-  for (let k = 0; k < 4; k++) {
-    const px = 148 + k * 6;
-    const py = 39 - k * 4.5;
-    tbCtx.fillStyle = PAL.ironMid;
-    tbCtx.fillRect(Math.round(px), Math.round(py), 3, 2);
-  }
-
-  // Rear drive sprocket tucked under rear skirt corner
-  fillEllipse(tbCtx, 42, 27, 9, 9, PAL.ironDark);
-  fillEllipse(tbCtx, 42, 27, 6, 6, PAL.ironDeep);
-  fillEllipse(tbCtx, 42, 27, 3, 3, PAL.rustMid);
-
-  // 5 distinct heavy steel roadwheels running cleanly beneath the armor skirts
-  for (let i = 0; i < 5; i++) {
-    const wx = 55 + i * 22;
-    const wy = 28;
-    // Outer tire rim
-    fillEllipse(tbCtx, wx, wy, 9.5, 9.5, PAL.ironDark);
-    fillEllipse(tbCtx, wx, wy, 8.2, 8.2, PAL.ironMid);
-    // Recessed wheel dish
-    fillEllipse(tbCtx, wx, wy, 6.2, 6.2, PAL.ironDeep);
-    fillEllipse(tbCtx, wx, wy, 5.0, 5.0, '#1d212a');
-    // Subtle lower-right rim highlight arc so every wheel pops crisply!
-    fillEllipse(tbCtx, wx, wy, 3.2, 3.2, PAL.ironDark);
-    tbCtx.fillStyle = PAL.ironLight;
-    tbCtx.fillRect(wx - 4, wy + 5, 7, 1);
-    tbCtx.fillRect(wx + 5, wy - 2, 1, 5);
-    tbCtx.fillRect(wx - 2, wy - 6, 5, 1);
-    // Center bolt hub
-    fillEllipse(tbCtx, wx, wy, 2.2, 2.2, i === 0 || i === 4 ? PAL.rustMid : PAL.ironMid);
-    tbCtx.fillStyle = PAL.ironHi;
-    tbCtx.fillRect(wx - 1, wy - 1, 1, 1);
-  }
-
-  // Angled raised front idler sprocket framed beneath the sloped front fender
-  fillEllipse(tbCtx, 159, 20, 7.5, 7.5, PAL.ironDark);
-  fillEllipse(tbCtx, 159, 20, 5.5, 5.5, PAL.ironMid);
-  fillEllipse(tbCtx, 159, 20, 3.6, 3.6, PAL.ironDeep);
-  fillEllipse(tbCtx, 159, 20, 1.8, 1.8, PAL.ironHi);
-
-  // Subtle wet emerald slime ooze clinging along the top front track angle
-  drawPixelLine(tbCtx, 146, 12, 168, 11, PAL.slimeMid, 2);
-  tbCtx.fillStyle = PAL.slimeLight;
-  tbCtx.fillRect(150, 11, 8, 1);
-  tbCtx.fillRect(160, 10, 5, 1);
-
-  applyPixelOutline(trackBelt, PAL.outlineIron);
-
-  // ------------------------------------------------------------------
-  // 3. FOREGROUND SIDE ARMOR SKIRTS (シュルツェン) + FRONT FENDER (200 x 56)
-  //    Shared pivot (100, 28) -> covers ly = -28..+28 in tank-local space!
-  //    Sits cleanly right OVER the top 1/4 of the roadwheels so all 5
-  //    wheels & angled front track belt remain prominently visible!
-  // ------------------------------------------------------------------
-  const [apertureLip, alCtx] = makeCanvas(200, 56);
-
-  // 3 chunky bolted vertical armor skirt panels framing rear & center wheels
-  const fgSkirts: Array<[number, number, number, number]> = [
-    [22, 8, 28, 32],
-    [52, 8, 32, 32],
-    [86, 8, 33, 32],
-  ];
-  for (let i = 0; i < fgSkirts.length; i++) {
-    const [sx, sy, sw, sh] = fgSkirts[i];
-    alCtx.fillStyle = PAL.ironDark;
-    alCtx.fillRect(sx, sy, sw, sh);
-    alCtx.fillStyle = PAL.ironMid;
-    alCtx.fillRect(sx, sy, sw, Math.floor(sh * 0.72));
-    alCtx.fillStyle = PAL.ironLight;
-    alCtx.fillRect(sx, sy, sw, 4);
-    alCtx.fillStyle = PAL.ironHi;
-    alCtx.fillRect(sx, sy, sw, 2);
-    // Bold vertical seam dividers
-    alCtx.fillStyle = PAL.outlineIron;
-    alCtx.fillRect(sx + sw, sy, 2, sh);
-    // Crisp rivets top & bottom
-    drawRivet(alCtx, sx + 3, sy + 6, i === 1);
-    drawRivet(alCtx, sx + sw - 5, sy + 6, false);
-    drawRivet(alCtx, sx + 3, sy + sh - 7, i === 0);
-    drawRivet(alCtx, sx + sw - 5, sy + sh - 7, i === 2);
-    // Dark lower edge shadow right above wheels
-    alCtx.fillStyle = PAL.ironDeep;
-    alCtx.fillRect(sx, sy + sh - 3, sw, 3);
-  }
-
-  // Bold vertical orange-rust streaks running down the bolted armor skirts
-  drawRustStreak(alCtx, 31, 14, 18, 2, true);
-  drawRustStreak(alCtx, 57, 15, 19, 2, true);
-  drawRustStreak(alCtx, 74, 19, 13, 2, false);
-  drawRustStreak(alCtx, 95, 13, 21, 2, true);
-  drawRustStreak(alCtx, 111, 22, 11, 2, false);
-
-  // Oxidized rust corrosion patch hugging rear-bottom corner of skirt 1
-  drawRustCluster(
-    alCtx,
-    [
-      [25, 29],
-      [38, 27],
-      [41, 35],
-      [35, 39],
-      [26, 38],
-    ],
-    31,
-    33,
-    6
-  );
-
-  // 4th front-arch armor fender stepped forward over the angled front track slope
-  fillPoly(
-    alCtx,
-    [
-      [121, 8],
-      [152, 8],
-      [172, 14],
-      [172, 27],
-      [156, 31],
-      [142, 37],
-      [121, 39],
-    ],
-    PAL.ironMid
-  );
-  fillPoly(
-    alCtx,
-    [
-      [121, 8],
-      [152, 8],
-      [172, 14],
-      [166, 17],
-      [149, 12],
-      [121, 12],
-    ],
-    PAL.ironLight
-  );
-  alCtx.fillStyle = PAL.ironHi;
-  alCtx.fillRect(122, 8, 29, 2);
-  alCtx.fillStyle = PAL.ironSpec;
-  alCtx.fillRect(125, 8, 20, 1);
-  // Dark underside bevel casting shadow onto front sprocket
-  fillPoly(
-    alCtx,
-    [
-      [141, 35],
-      [172, 25],
-      [168, 29],
-      [144, 39],
-      [121, 40],
-      [121, 37],
-    ],
-    PAL.ironDark
-  );
-  drawRivet(alCtx, 125, 14, false);
-  drawRivet(alCtx, 140, 14, true);
-  drawRivet(alCtx, 158, 17, false);
-  drawRivet(alCtx, 126, 29, true);
-  drawRustStreak(alCtx, 143, 17, 13, 2, true);
-  drawRustStreak(alCtx, 161, 19, 8, 2, false);
-
-  // Wet teal-emerald slime & algae dripping along the bottom hems above the wheels!
-  alCtx.fillStyle = PAL.slimeDeep;
-  alCtx.fillRect(22, 38, 28, 3);
-  alCtx.fillRect(52, 38, 32, 3);
-  alCtx.fillRect(86, 38, 33, 3);
-  alCtx.fillStyle = PAL.slimeMid;
-  alCtx.fillRect(25, 39, 15, 2);
-  alCtx.fillRect(59, 39, 16, 2);
-  alCtx.fillRect(92, 39, 14, 2);
-  alCtx.fillStyle = PAL.slimeLight;
-  alCtx.fillRect(29, 39, 6, 1);
-  alCtx.fillRect(63, 39, 6, 1);
-  alCtx.fillRect(96, 39, 5, 1);
-  // Prominent slime drips dangling off skirt seam corners & front fender bevel
-  alCtx.fillStyle = PAL.slimeDark;
-  alCtx.fillRect(20, 38, 4, 7);
-  alCtx.fillStyle = PAL.slimeLight;
-  alCtx.fillRect(21, 39, 2, 5);
-  alCtx.fillStyle = PAL.slimeLight;
-  alCtx.fillRect(50, 39, 2, 6);
-  alCtx.fillStyle = PAL.slimeSpec;
-  alCtx.fillRect(50, 44, 1, 1);
-  drawPixelLine(alCtx, 126, 39, 145, 36, PAL.slimeDark, 2);
-  drawPixelLine(alCtx, 145, 36, 169, 29, PAL.slimeMid, 2);
-  alCtx.fillStyle = PAL.slimeLight;
-  alCtx.fillRect(149, 34, 6, 1);
-  alCtx.fillRect(166, 28, 2, 6);
-  alCtx.fillStyle = PAL.slimeSpec;
-  alCtx.fillRect(166, 33, 1, 1);
-
-  applyPixelOutline(apertureLip, PAL.outlineIron);
-
-  // ------------------------------------------------------------------
-  // 4. LONG STEPPED HEAVY MAIN CANNON (126 x 28, pivot x=12, y=14)
-  // ------------------------------------------------------------------
-  const [mainCannon, cCtx] = makeCanvas(126, 28);
-
-  // Heavy breech recoil collar
-  cCtx.fillStyle = PAL.ironDark;
-  cCtx.fillRect(2, 6, 20, 16);
-  cCtx.fillStyle = PAL.ironMid;
-  cCtx.fillRect(3, 7, 18, 10);
-  cCtx.fillStyle = PAL.ironLight;
-  cCtx.fillRect(3, 7, 18, 5);
-  cCtx.fillStyle = PAL.ironHi;
-  cCtx.fillRect(3, 7, 18, 2);
-  drawRustStreak(cCtx, 11, 12, 9, 2, true);
-
-  // Armored recoil sleeve with bold orange-rust ring band
-  cCtx.fillStyle = PAL.ironDark;
-  cCtx.fillRect(22, 8, 26, 12);
-  cCtx.fillStyle = PAL.ironMid;
-  cCtx.fillRect(22, 8, 26, 8);
-  cCtx.fillStyle = PAL.ironLight;
-  cCtx.fillRect(22, 8, 26, 4);
-  cCtx.fillStyle = PAL.ironHi;
-  cCtx.fillRect(22, 8, 26, 2);
-  cCtx.fillStyle = PAL.rustDark;
-  cCtx.fillRect(42, 8, 6, 12);
-  cCtx.fillStyle = PAL.rustMid;
-  cCtx.fillRect(43, 8, 4, 8);
-  cCtx.fillStyle = PAL.rustLight;
-  cCtx.fillRect(43, 9, 2, 4);
-
-  // Long slender main barrel tube
-  cCtx.fillStyle = PAL.ironDark;
-  cCtx.fillRect(48, 10, 54, 8);
-  cCtx.fillStyle = PAL.ironMid;
-  cCtx.fillRect(48, 10, 54, 5);
-  cCtx.fillStyle = PAL.ironLight;
-  cCtx.fillRect(48, 10, 54, 3);
-  cCtx.fillStyle = PAL.ironSpec;
-  cCtx.fillRect(48, 10, 54, 1);
-
-  // Cylindrical Bore Evacuator Bulge (排煙エジェクター)
-  fillPoly(
-    cCtx,
-    [
-      [66, 7],
-      [88, 7],
-      [90, 10],
-      [90, 18],
-      [88, 21],
-      [66, 21],
-      [64, 18],
-      [64, 10],
-    ],
-    PAL.ironDark
-  );
-  cCtx.fillStyle = PAL.ironMid;
-  cCtx.fillRect(65, 8, 24, 9);
-  cCtx.fillStyle = PAL.ironLight;
-  cCtx.fillRect(66, 7, 22, 5);
-  cCtx.fillStyle = PAL.ironHi;
-  cCtx.fillRect(67, 7, 20, 2);
-  cCtx.fillStyle = PAL.ironSpec;
-  cCtx.fillRect(68, 7, 16, 1);
-  drawRustStreak(cCtx, 66, 11, 9, 2, true);
-  drawRustStreak(cCtx, 86, 12, 8, 2, false);
-
-  // Heavy Slotted Muzzle Brake with bright glowing emerald ports!
-  cCtx.fillStyle = PAL.ironDark;
-  cCtx.fillRect(100, 5, 24, 18);
-  cCtx.fillStyle = PAL.ironMid;
-  cCtx.fillRect(100, 5, 24, 12);
-  cCtx.fillStyle = PAL.ironLight;
-  cCtx.fillRect(100, 5, 24, 5);
-  cCtx.fillStyle = PAL.ironHi;
-  cCtx.fillRect(100, 5, 24, 2);
-  cCtx.fillStyle = PAL.ironDeep;
-  cCtx.fillRect(105, 10, 5, 8);
-  cCtx.fillRect(113, 10, 5, 8);
-  cCtx.fillRect(121, 10, 3, 8);
-  cCtx.fillStyle = PAL.glowDeep;
-  cCtx.fillRect(106, 12, 3, 4);
-  cCtx.fillRect(114, 12, 3, 4);
-  cCtx.fillStyle = PAL.glowMid;
-  cCtx.fillRect(106, 13, 3, 2);
-  cCtx.fillRect(114, 13, 3, 2);
-  cCtx.fillStyle = PAL.glowCore;
-  cCtx.fillRect(107, 13, 1, 1);
-  cCtx.fillRect(115, 13, 1, 1);
-  cCtx.fillStyle = PAL.rustDark;
-  cCtx.fillRect(100, 17, 5, 6);
-  cCtx.fillRect(110, 18, 3, 5);
-
-  applyPixelOutline(mainCannon, PAL.outlineIron);
-
-  // ------------------------------------------------------------------
-  // 5. CHUNKY FLANGED CAST-IRON EXHAUST SMOKESTACKS (24 x 48)
-  // ------------------------------------------------------------------
-  const makeExhaust = (far: boolean) => {
-    const [ex, eCtx] = makeCanvas(24, 48);
-    eCtx.fillStyle = far ? PAL.ironDeep : PAL.ironDark;
-    eCtx.fillRect(6, 7, 12, 38);
-    eCtx.fillStyle = far ? PAL.ironDark : PAL.ironMid;
-    eCtx.fillRect(8, 7, 8, 37);
-    if (!far) {
-      eCtx.fillStyle = PAL.ironLight;
-      eCtx.fillRect(12, 7, 4, 36);
-      eCtx.fillStyle = PAL.ironHi;
-      eCtx.fillRect(13, 7, 2, 34);
-    }
-    eCtx.fillStyle = far ? PAL.ironDark : PAL.ironMid;
-    eCtx.fillRect(4, 36, 16, 8);
-    eCtx.fillStyle = far ? PAL.rustDeep : PAL.rustDark;
-    eCtx.fillRect(4, 40, 16, 4);
-    for (const by of [14, 22, 30]) {
-      eCtx.fillStyle = far ? PAL.ironDeep : PAL.ironHi;
-      eCtx.fillRect(5, by, 14, 2);
-      eCtx.fillStyle = PAL.ironDeep;
-      eCtx.fillRect(5, by + 2, 14, 1);
-    }
-    if (!far) {
-      drawRustStreak(eCtx, 7, 27, 12, 2, true);
-    }
-    eCtx.fillStyle = PAL.ironDeep;
-    eCtx.fillRect(4, 2, 16, 6);
-    eCtx.fillStyle = far ? PAL.ironDark : PAL.ironMid;
-    eCtx.fillRect(4, 4, 16, 4);
-    if (!far) {
-      eCtx.fillStyle = PAL.ironLight;
-      eCtx.fillRect(12, 4, 7, 2);
-    }
-    applyPixelOutline(ex, PAL.outlineIron);
-    return ex;
+function loadPartAsset(url: string, targetW: number, targetH: number): PartAsset {
+  const asset: PartAsset = {
+    img: new Image(),
+    canvas: null,
+    ready: false,
   };
-
-  // ------------------------------------------------------------------
-  // 6. SMOOTH BEZIER-CURVED SNAIL BODY (320 x 84, flat sole y=79)
-  //    Drawn at bodyX = -164, bodyY = -80 => local wx = px - 164, wy = py - 80:
-  //    • Sharp long sweeping TAIL tip:            px=4..68   (wx=-160..-96)
-  //    • Big upward-arching MOUNTAIN BACK curve:  px=68..192 (wx=-96..+28)
-  //      deeply burying the tank's lower hull (NO exposed wheels!)
-  //    • Deep downward-dipping U-CURVE NECK:      px=192..246 (wx=+28..+82)
-  //    • Short compact rounded HEAD + chin arch:  px=246..275 (wx=+82..+111)
-  //    • Pale yellow-green foot fringe tapering smoothly to the tail tip!
-  // ------------------------------------------------------------------
-  const [snailBody, sbCtx] = makeCanvas(320, 84);
-  sbCtx.imageSmoothingEnabled = true;
-
-  const traceSnailSilhouette = (c: CanvasRenderingContext2D) => {
-    c.beginPath();
-    // Sharp tail tip at bottom-left
-    c.moveTo(4, 79);
-    // Low sweeping tail (prevents becoming a steep green hill)
-    c.bezierCurveTo(32, 76, 56, 70, 74, 63);
-    // 1a. Mounded back curve swallowing the lower half of the tank tracks
-    c.bezierCurveTo(114, 52, 158, 39, 190, 44);
-    // 1b. Deep downward-dipping U-CURVE NECK VALLEY (slender organic throat)
-    c.bezierCurveTo(203, 47, 208, 63, 228, 63);
-    // 1c. Tight short rise up into the compact rounded snail head
-    c.quadraticCurveTo(242, 63, 250, 51);
-    c.bezierCurveTo(255, 43, 263, 43, 266, 52);
-    // Plump rounded front cheek & gentle chin tuck
-    c.bezierCurveTo(270, 60, 270, 69, 265, 74);
-    c.quadraticCurveTo(259, 78, 250, 76);
-    // Subtle snail belly arch right beneath the throat
-    c.quadraticCurveTo(241, 75, 234, 79);
-    // Continuous flat ground-hugging sole tapering smoothly to sharp tail tip
-    c.quadraticCurveTo(120, 80, 4, 79);
-    c.closePath();
+  asset.img.onload = () => {
+    try {
+      asset.canvas = buildSharpLayerCanvas(asset.img, targetW, targetH);
+    } catch {
+      asset.canvas = null;
+    }
+    asset.ready = true;
   };
-
-  // Clip all internal cel-shading & rim layers strictly inside the smooth Bezier silhouette
-  sbCtx.save();
-  traceSnailSilhouette(sbCtx);
-  sbCtx.fillStyle = PAL.slimeDark;
-  sbCtx.fill();
-  sbCtx.clip();
-
-  // Mid-jade smooth organic volume across tail, mountain arch, U-neck & head
-  sbCtx.beginPath();
-  sbCtx.moveTo(10, 78);
-  sbCtx.bezierCurveTo(36, 74, 58, 68, 76, 62);
-  sbCtx.bezierCurveTo(116, 52, 158, 41, 189, 46);
-  sbCtx.bezierCurveTo(202, 49, 208, 64, 228, 64);
-  sbCtx.quadraticCurveTo(242, 64, 250, 52);
-  sbCtx.bezierCurveTo(255, 45, 262, 45, 265, 53);
-  sbCtx.bezierCurveTo(268, 61, 267, 68, 262, 71);
-  sbCtx.quadraticCurveTo(252, 74, 234, 73);
-  sbCtx.quadraticCurveTo(126, 75, 10, 78);
-  sbCtx.closePath();
-  sbCtx.fillStyle = PAL.slimeMid;
-  sbCtx.fill();
-
-  // Broad cel-shaded light-turquoise flank band flowing smoothly tail -> U-neck -> head
-  sbCtx.beginPath();
-  sbCtx.moveTo(18, 75);
-  sbCtx.bezierCurveTo(44, 71, 64, 65, 82, 60);
-  sbCtx.bezierCurveTo(122, 51, 160, 44, 188, 49);
-  sbCtx.bezierCurveTo(201, 52, 208, 65, 228, 65);
-  sbCtx.quadraticCurveTo(244, 65, 251, 54);
-  sbCtx.bezierCurveTo(256, 48, 262, 49, 264, 56);
-  sbCtx.bezierCurveTo(266, 62, 264, 66, 258, 68);
-  sbCtx.quadraticCurveTo(238, 69, 212, 70);
-  sbCtx.bezierCurveTo(156, 72, 86, 73, 18, 75);
-  sbCtx.closePath();
-  sbCtx.fillStyle = PAL.slimeLight;
-  sbCtx.fill();
-
-  // Grounded deep-teal contact shadow cast across the upper back directly beneath the tank tracks
-  sbCtx.beginPath();
-  sbCtx.moveTo(70, 64);
-  sbCtx.bezierCurveTo(112, 50, 158, 38, 192, 44);
-  sbCtx.lineTo(188, 52);
-  sbCtx.bezierCurveTo(154, 48, 114, 56, 76, 66);
-  sbCtx.closePath();
-  sbCtx.fillStyle = PAL.slimeDark;
-  sbCtx.fill();
-
-  // Crisp glossy wet dorsal highlight tracing tail slope & deep U-curve neck valley
-  sbCtx.lineCap = 'round';
-  sbCtx.strokeStyle = PAL.slimeHi;
-  sbCtx.lineWidth = 2.0;
-  sbCtx.beginPath();
-  sbCtx.moveTo(14, 76);
-  sbCtx.bezierCurveTo(38, 72, 56, 67, 72, 62);
-  sbCtx.stroke();
-
-  sbCtx.lineWidth = 2.0;
-  sbCtx.beginPath();
-  sbCtx.moveTo(191, 46);
-  sbCtx.bezierCurveTo(203, 50, 209, 63, 228, 63.5);
-  sbCtx.quadraticCurveTo(242, 63.5, 250, 52);
-  sbCtx.stroke();
-
-  // Specular wet glint on the bottom of the U-curve neck
-  sbCtx.strokeStyle = PAL.slimeSpec;
-  sbCtx.lineWidth = 1.2;
-  sbCtx.beginPath();
-  sbCtx.moveTo(219, 62.5);
-  sbCtx.quadraticCurveTo(228, 64, 237, 62);
-  sbCtx.stroke();
-
-  // 3. Soft shaded trough directly above the pale yellow-green foot fringe
-  sbCtx.beginPath();
-  sbCtx.moveTo(6, 78);
-  sbCtx.quadraticCurveTo(128, 75, 240, 75);
-  sbCtx.quadraticCurveTo(252, 75, 263, 73);
-  sbCtx.lineTo(263, 80);
-  sbCtx.lineTo(4, 80);
-  sbCtx.closePath();
-  sbCtx.fillStyle = PAL.footFringeDark;
-  sbCtx.fill();
-
-  // Distinct pale yellow-green pleated foot fringe hugging the ground
-  sbCtx.beginPath();
-  sbCtx.moveTo(5, 78.5);
-  sbCtx.quadraticCurveTo(124, 76.5, 236, 76.5);
-  sbCtx.quadraticCurveTo(246, 75, 254, 76.2);
-  sbCtx.quadraticCurveTo(261, 77, 266, 74);
-  sbCtx.lineTo(266, 81);
-  sbCtx.lineTo(4, 81);
-  sbCtx.closePath();
-  sbCtx.fillStyle = PAL.footFringe;
-  sbCtx.fill();
-
-  // Delicate bright pale-lime bottom lip catch right along the flat ground contact edge
-  sbCtx.strokeStyle = PAL.footFringeHi;
-  sbCtx.lineWidth = 1.2;
-  sbCtx.beginPath();
-  sbCtx.moveTo(8, 78.5);
-  sbCtx.quadraticCurveTo(124, 77.2, 235, 77.4);
-  sbCtx.stroke();
-
-  sbCtx.restore();
-
-  // Snap outer Bezier alpha to razor-sharp pixel-art edge before applying crisp 1px dark outline
-  quantizeCanvasAlpha(snailBody, 115);
-  applyPixelOutline(snailBody, PAL.outlineSlime);
-
-  // ------------------------------------------------------------------
-  // 7. EYELESS BIOLUMINESCENT SENSORY BULBS (smooth eerie orbs — NO pupils!)
-  //    Slightly larger glowing cyan-white spheres matching reference!
-  // ------------------------------------------------------------------
-  const makeEyeOrb = (size: number, back: boolean) => {
-    const [orb, oCtx] = makeCanvas(size, size);
-    const c = (size - 1) / 2;
-    const r = size * 0.36;
-    fillEllipse(oCtx, c, c, r, r * 1.06, back ? PAL.slimeDark : PAL.slimeMid);
-    fillEllipse(oCtx, c, c - 0.3, r - 1.0, r - 0.8, back ? PAL.glowDeep : PAL.glowMid);
-    fillEllipse(
-      oCtx,
-      c + 0.4,
-      c - 0.7,
-      Math.max(1.2, r - 2.0),
-      Math.max(1.2, r - 1.9),
-      back ? PAL.glowMid : PAL.glowCore
-    );
-    applyPixelOutline(orb, PAL.outlineSlime);
-    return orb;
-  };
-
-  return {
-    tankShell,
-    trackBelt,
-    apertureLip,
-    spiralHub,
-    mainCannon,
-    exhaustFar: makeExhaust(true),
-    exhaustNear: makeExhaust(false),
-    snailBody,
-    eyeOrbFront: makeEyeOrb(12, false),
-    eyeOrbBack: makeEyeOrb(11, true),
-  };
+  asset.img.src = url;
+  return asset;
 }
+
+function ensureParts(): TankSnailParts | null {
+  if (typeof Image === 'undefined') return null;
+  if (!parts) {
+    const s = SRC.scale;
+    // Pre-bake at 2x supersampled pixel dimensions so slight rotation/scaling stays razor sharp
+    const bakeScale = s * 2;
+    parts = {
+      body: loadPartAsset('/assets/tank_snail/body.png', SRC.w * bakeScale, SRC.h * bakeScale),
+      cannon: loadPartAsset('/assets/tank_snail/cannon.png', SRC.cannon.w * bakeScale, SRC.cannon.h * bakeScale),
+      stalkBack: loadPartAsset(
+        '/assets/tank_snail/stalk_back.png',
+        SRC.stalkBack.w * bakeScale,
+        SRC.stalkBack.h * bakeScale
+      ),
+      stalkFront: loadPartAsset(
+        '/assets/tank_snail/stalk_front.png',
+        SRC.stalkFront.w * bakeScale,
+        SRC.stalkFront.h * bakeScale
+      ),
+      antenna: loadPartAsset(
+        '/assets/tank_snail/antenna.png',
+        SRC.antenna.w * bakeScale,
+        SRC.antenna.h * bakeScale
+      ),
+    };
+  }
+  return parts;
+}
+
+// Eagerly begin loading local PNG sprites as soon as module initializes in browser
+ensureParts();
 
 /** Crisp cel-shaded multi-lobe stepped pixel-art smoke puffs. */
 function drawPixelSmoke(ctx: CanvasRenderingContext2D, p: ExhaustPuff) {
@@ -1167,11 +187,9 @@ function drawPixelSmoke(ctx: CanvasRenderingContext2D, p: ExhaustPuff) {
 
   const drawLobe = (cx: number, cy: number, s: number) => {
     const h = Math.floor(s / 2);
-    // Crisp 1px silhouette outline block
     ctx.fillStyle = rimCol;
     ctx.fillRect(cx - h + 2, cy - h, Math.max(2, s - 4), s);
     ctx.fillRect(cx - h, cy - h + 2, s, Math.max(2, s - 4));
-    // Inner dark body
     ctx.fillStyle = darkCol;
     ctx.fillRect(cx - h + 2, cy - h + 1, Math.max(2, s - 4), Math.max(2, s - 2));
     ctx.fillRect(cx - h + 1, cy - h + 2, Math.max(2, s - 2), Math.max(2, s - 4));
@@ -1199,6 +217,28 @@ function drawPixelSmoke(ctx: CanvasRenderingContext2D, p: ExhaustPuff) {
   ctx.restore();
 }
 
+function drawGlowDot(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  alpha: number,
+  color = 'rgba(66, 242, 184,'
+) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const gx = Math.round(x);
+  const gy = Math.round(y);
+  const d = Math.max(2, Math.round(r * 2));
+  const h = Math.floor(d / 2);
+  ctx.fillStyle = `${color} ${alpha.toFixed(2)})`;
+  ctx.fillRect(gx - h, gy - h + 1, d, Math.max(1, d - 2));
+  ctx.fillRect(gx - h + 1, gy - h, Math.max(1, d - 2), d);
+  ctx.fillStyle = `rgba(210, 255, 243, ${(alpha * 0.65).toFixed(2)})`;
+  ctx.fillRect(gx - Math.max(1, Math.floor(h * 0.45)), gy - Math.max(1, Math.floor(h * 0.45)), Math.max(2, Math.floor(d * 0.45)), Math.max(2, Math.floor(d * 0.45)));
+  ctx.restore();
+}
+
 export const TankSnailBoss: BossEntity & {
   x: number;
   y: number;
@@ -1210,12 +250,15 @@ export const TankSnailBoss: BossEntity & {
   bodyPitch: number;
   cannonAngle: number;
   cannonSpringVel: number;
+  cannonRecoil: number;
+  cannonRecoilVel: number;
   antennaAngle: number;
   antennaVel: number;
   crawlSpeed: number;
   stalkLookAngle: number;
   stalkWavePhase: number;
   slimeWavePhase: number;
+  glowBoost: number;
   moveMode: 'PAUSE' | 'ADVANCE' | 'RETREAT';
   modeTimer: number;
   turnCooldown: number;
@@ -1247,8 +290,8 @@ export const TankSnailBoss: BossEntity & {
   state: 'IDLE',
   stateTimer: 0,
   breathPhase: 0,
-  corePos: { x: 670, y: 150, r: 34 },
-  headPos: { x: 592, y: 220, r: 26 },
+  corePos: { x: 654, y: 154, r: 36 },
+  headPos: { x: 578, y: 218, r: 28 },
 
   x: 690,
   y: 238,
@@ -1257,14 +300,17 @@ export const TankSnailBoss: BossEntity & {
   treadPhase: 0,
   bodyBounce: 0,
   bodyPitch: 0,
-  cannonAngle: -0.06,
+  cannonAngle: 0,
   cannonSpringVel: 0,
+  cannonRecoil: 0,
+  cannonRecoilVel: 0,
   antennaAngle: 0,
   antennaVel: 0,
   crawlSpeed: 0,
   stalkLookAngle: 0,
   stalkWavePhase: 0,
   slimeWavePhase: 0,
+  glowBoost: 0,
   moveMode: 'PAUSE',
   modeTimer: 55,
   turnCooldown: 0,
@@ -1279,9 +325,7 @@ export const TankSnailBoss: BossEntity & {
   slimeTrail: [],
 
   initSprites() {
-    if (!sprites) {
-      sprites = buildTankSnailSprites();
-    }
+    ensureParts();
   },
 
   reset() {
@@ -1299,14 +343,17 @@ export const TankSnailBoss: BossEntity & {
     this.treadPhase = 0;
     this.bodyBounce = 0;
     this.bodyPitch = 0;
-    this.cannonAngle = -0.06;
+    this.cannonAngle = 0;
     this.cannonSpringVel = 0;
+    this.cannonRecoil = 0;
+    this.cannonRecoilVel = 0;
     this.antennaAngle = 0;
     this.antennaVel = 0;
     this.crawlSpeed = 0;
     this.stalkLookAngle = 0;
     this.stalkWavePhase = 0;
     this.slimeWavePhase = 0;
+    this.glowBoost = 0;
     this.moveMode = 'PAUSE';
     this.modeTimer = 48;
     this.turnCooldown = 0;
@@ -1318,8 +365,8 @@ export const TankSnailBoss: BossEntity & {
     this.exhaustPuffs = [];
     this.slimeDrops = [];
     this.slimeTrail = [];
-    this.corePos = { x: this.x - this.facing * 24, y: GY() - 82, r: 34 };
-    this.headPos = { x: this.x + this.facing * 94, y: GY() - 18, r: 26 };
+    this.corePos = { x: this.x - this.facing * 36, y: GY() - 84, r: 36 };
+    this.headPos = { x: this.x + this.facing * 112, y: GY() - 20, r: 28 };
   },
 
   updateMovie() {
@@ -1353,19 +400,22 @@ export const TankSnailBoss: BossEntity & {
   },
 
   getWireTargets(): WireTarget[] {
-    return [{ x: this.x - this.facing * 22, y: GY() - 118, type: 'BOSS' }];
+    return [{ x: this.x - this.facing * 36, y: GY() - 128, type: 'BOSS' }];
   },
 
   getHitTargets(): HitTarget[] {
     return [
-      { id: 'HEAD', x: this.headPos!.x, y: this.headPos!.y, r: 26, mult: 1.0, crit: true },
-      { id: 'SHELL', x: this.x - this.facing * 24, y: GY() - 82, r: 58, mult: 0.4, crit: false },
+      { id: 'HEAD', x: this.headPos!.x, y: this.headPos!.y, r: 28, mult: 1.0, crit: true },
+      { id: 'SHELL', x: this.x - this.facing * 36, y: GY() - 84, r: 64, mult: 0.4, crit: false },
     ];
   },
 
   onHit(dmg, hitX, hitY) {
     if (this.state === 'DEAD') return;
     this.hitFlash = 4;
+    this.antennaVel += 0.14;
+    this.cannonSpringVel += 0.015;
+    this.glowBoost = Math.max(this.glowBoost, 0.35);
     Effects.spawnParticles(hitX, hitY, '#3ee8a8', 4, 2.2, 1.4);
     Effects.spawnFloatingText(hitX, hitY - 14, `${dmg}`, '#a8f6db', 15);
     Sound.hit(false);
@@ -1375,6 +425,7 @@ export const TankSnailBoss: BossEntity & {
     this.breathPhase += 0.036 * dt;
     this.stalkWavePhase += 0.048 * dt;
     this.slimeWavePhase += 0.056 * dt;
+    if (this.glowBoost > 0) this.glowBoost = Math.max(0, this.glowBoost - 0.02 * dt);
 
     for (let i = this.exhaustPuffs.length - 1; i >= 0; i--) {
       const p = this.exhaustPuffs[i];
@@ -1418,7 +469,8 @@ export const TankSnailBoss: BossEntity & {
       if (desiredDir !== this.facing) {
         this.facing = desiredDir;
         this.turnCooldown = 72;
-        this.cannonSpringVel += 0.02;
+        this.cannonSpringVel += 0.025;
+        this.antennaVel -= 0.16;
       }
     }
 
@@ -1453,64 +505,68 @@ export const TankSnailBoss: BossEntity & {
     const isMoving = Math.abs(movedDx) > 0.05;
     this.state = isMoving ? 'MOVE' : 'IDLE';
 
-    // Drive organic pedal wave strictly from real movement (stops smoothly when idle!)
+    // Crawling muscular foot wave strictly driven by real movement (freezes cleanly when idle)
     const speedRatio = clamp(Math.abs(this.vx) / 1.1, 0, 1);
     this.crawlSpeed = lerp(this.crawlSpeed, isMoving ? speedRatio : 0, Math.min(1, 0.14 * dt));
-    this.treadPhase += movedDx * this.facing * 0.16;
+    this.treadPhase += movedDx * this.facing * 0.18;
 
-    // Weighty slow rocking of the forward-mounted tank shell on the snail's back
+    // Weighty slow rocking & breathing squash
     const targetBounce = isMoving
-      ? Math.sin(this.slimeWavePhase * 0.9) * 2.0 * speedRatio
-      : Math.sin(this.breathPhase) * 0.85;
+      ? Math.sin(this.slimeWavePhase * 0.9) * 1.5 * speedRatio
+      : Math.sin(this.breathPhase) * 0.7;
     this.bodyBounce = lerp(this.bodyBounce, targetBounce, Math.min(1, 0.22 * dt));
 
     const targetPitch =
-      -this.vx * this.facing * 0.014 +
+      -this.vx * this.facing * 0.012 +
       (isMoving
-        ? Math.cos(this.slimeWavePhase * 0.45) * 0.016
-        : Math.sin(this.breathPhase * 0.7) * 0.007);
+        ? Math.cos(this.slimeWavePhase * 0.45) * 0.012
+        : Math.sin(this.breathPhase * 0.7) * 0.004);
     const prevPitch = this.bodyPitch;
     this.bodyPitch = lerp(this.bodyPitch, targetPitch, Math.min(1, 0.12 * dt));
 
-    // Elevated main cannon secondary spring suspension
-    const pitchImpulse = (this.bodyPitch - prevPitch) * 0.75;
+    // Main cannon independent suspension & attack recoil spring (0 = resting natural PNG pose)
+    const pitchImpulse = (this.bodyPitch - prevPitch) * 0.85;
     const restCannon =
-      -0.06 +
       (isMoving
-        ? Math.sin(this.slimeWavePhase * 0.9 - 0.8) * 0.025 * speedRatio
-        : Math.sin(this.breathPhase * 0.8) * 0.008);
+        ? Math.sin(this.slimeWavePhase * 0.9 - 0.8) * 0.022 * speedRatio
+        : Math.sin(this.breathPhase * 0.8) * 0.007);
     const springForce =
       (restCannon - this.cannonAngle) * 0.08 - this.cannonSpringVel * 0.24 - pitchImpulse;
     this.cannonSpringVel += springForce * dt;
-    this.cannonAngle = clamp(this.cannonAngle + this.cannonSpringVel * dt, -0.22, 0.06);
+    this.cannonAngle = clamp(this.cannonAngle + this.cannonSpringVel * dt, -0.14, 0.12);
 
-    // Springy radio whip antenna swaying with acceleration, pitch, and gentle wind
+    this.cannonRecoilVel += (-this.cannonRecoil * 0.16 - this.cannonRecoilVel * 0.28) * dt;
+    this.cannonRecoil = clamp(this.cannonRecoil + this.cannonRecoilVel * dt, 0, 12);
+
+    // Whip antenna spring sway with acceleration & wind
     const accelKick = (this.vx - prevVx) * this.facing * -0.55;
-    const antRest = -0.04 + Math.sin(this.breathPhase * 1.4) * 0.05;
+    const antRest = Math.sin(this.breathPhase * 1.4) * 0.045;
     this.antennaVel += ((antRest - this.antennaAngle) * 0.11 - this.antennaVel * 0.18 + accelKick) * dt;
-    this.antennaAngle = clamp(this.antennaAngle + this.antennaVel * dt, -0.68, 0.52);
+    this.antennaAngle = clamp(this.antennaAngle + this.antennaVel * dt, -0.45, 0.45);
 
-    // Subtle eerie directional lean of the eyeless glowing sensory tentacles
-    const eyeBaseX = this.x + this.facing * 98;
-    const eyeBaseY = gy - 32;
+    // Subtle directional lean of the upper eyeless glowing eye stalks
+    const s = SRC.scale;
+    const eyeBaseX = this.x + this.facing * (SRC.stalkFront.pivotX - SRC.centerX) * s;
+    const eyeBaseY = gy + (SRC.stalkFront.pivotY - SRC.groundY) * s;
     const targetLookDy = player.y - 16 - eyeBaseY;
     const targetLookDx = Math.max(54, Math.abs(player.x - eyeBaseX));
-    const targetStalkAngle = clamp(Math.atan2(targetLookDy, targetLookDx) * 0.24, -0.24, 0.14);
+    const targetStalkAngle = clamp(Math.atan2(targetLookDy, targetLookDx) * 0.18, -0.14, 0.12);
     this.stalkLookAngle = lerp(this.stalkLookAngle, targetStalkAngle, Math.min(1, 0.08 * dt));
 
-    // Exhaust soot puffs from high rear-mounted twin tank exhaust stacks
+    // Exhaust smoke puffs spawned cleanly from the EXACT two exhaust pipe mouths (not baked in!)
     this.puffTimer += dt;
     const puffInterval = isMoving ? 10 : 22;
     if (this.puffTimer >= puffInterval) {
       this.puffTimer = 0;
       const rearDir = -this.facing;
-      const pipe =
-        Math.random() < 0.5 ? { ox: rearDir * 98, oy: -88 } : { ox: rearDir * 106, oy: -80 };
+      const pSrc = Math.random() < 0.55 ? SRC.pipeNear : SRC.pipeFar;
+      const ox = this.facing * (pSrc.x - SRC.centerX) * s;
+      const oy = (pSrc.y - SRC.groundY) * s;
       this.exhaustPuffs.push({
-        x: this.x + pipe.ox,
-        y: gy + pipe.oy + this.bodyBounce,
-        vx: rearDir * (0.42 + Math.random() * 0.28) - this.vx * 0.2,
-        vy: -(0.68 + Math.random() * 0.42),
+        x: this.x + ox,
+        y: gy + oy + this.bodyBounce,
+        vx: rearDir * (0.45 + Math.random() * 0.28) - this.vx * 0.2,
+        vy: -(0.7 + Math.random() * 0.42),
         size: isMoving ? 9 : 6,
         maxSize: isMoving ? 20 + Math.random() * 6 : 13 + Math.random() * 4,
         life: 0,
@@ -1526,19 +582,19 @@ export const TankSnailBoss: BossEntity & {
       this.dropTimer = 0;
       const isFront = Math.random() < 0.65;
       this.slimeDrops.push({
-        x: this.x + this.facing * (isFront ? 36 + Math.random() * 6 : -(94 + Math.random() * 6)),
-        y: gy + (isFront ? -34 : -22) + this.bodyBounce,
+        x: this.x + this.facing * (isFront ? 22 + Math.random() * 8 : -(104 + Math.random() * 8)),
+        y: gy + (isFront ? -40 : -28) + this.bodyBounce,
         vy: 0.18,
         len: 4 + Math.random() * 2,
       });
     }
 
-    // Wet glistening slime trail spawned cleanly right at the sharp rear tail tip
+    // Wet glistening slime trail spawned right at the sharp rear tail tip
     this.trailTimer += dt;
     if (isMoving && this.trailTimer >= 6) {
       this.trailTimer = 0;
       this.slimeTrail.push({
-        x: this.x - this.facing * (156 + Math.random() * 8),
+        x: this.x - this.facing * (142 + Math.random() * 8),
         w: 14 + Math.random() * 10,
         life: 0,
         maxLife: 165,
@@ -1546,21 +602,24 @@ export const TankSnailBoss: BossEntity & {
       });
     }
 
-    this.corePos!.x = this.x - this.facing * 24;
-    this.corePos!.y = gy - 82 + this.bodyBounce;
-    this.headPos!.x = this.x + this.facing * 94;
-    this.headPos!.y = gy - 18 + this.bodyBounce * 0.15;
+    this.corePos!.x = this.x - this.facing * 36;
+    this.corePos!.y = gy - 84 + this.bodyBounce;
+    this.headPos!.x = this.x + this.facing * 112;
+    this.headPos!.y = gy - 20 + this.bodyBounce * 0.15;
 
     this.updateVisuals(dt);
   },
 
   draw(ctx: CanvasRenderingContext2D) {
-    this.initSprites();
-    const sp = sprites!;
+    const p = ensureParts();
     const gy = GY();
     const dir = this.facing;
     const bounce = this.bodyBounce;
     const pitch = this.bodyPitch;
+    const s = SRC.scale;
+
+    const toLocalX = (srcX: number) => (srcX - SRC.centerX) * s;
+    const toLocalY = (srcY: number) => (srcY - SRC.groundY) * s;
 
     // 1. Fading wet slime trail on road behind tail
     for (const tr of this.slimeTrail) {
@@ -1580,221 +639,232 @@ export const TankSnailBoss: BossEntity & {
 
     // 2. Grounded contact shadow spanning full sharp tail tip to throat arch
     ctx.save();
-    ctx.fillStyle = 'rgba(6, 12, 16, 0.58)';
-    ctx.fillRect(Math.round(this.x + (dir === 1 ? -160 : -78)), gy - 2, 238, 4);
+    ctx.fillStyle = 'rgba(6, 12, 16, 0.56)';
+    ctx.fillRect(Math.round(this.x + (dir === 1 ? -148 : -94)), gy - 2, 242, 4);
     ctx.fillStyle = 'rgba(18, 92, 76, 0.28)';
-    ctx.fillRect(Math.round(this.x + (dir === 1 ? -150 : -68)), gy - 1, 218, 2);
+    ctx.fillRect(Math.round(this.x + (dir === 1 ? -136 : -84)), gy - 1, 220, 2);
     ctx.restore();
 
-    // 3. Billowy pixel-art exhaust smoke clouds
-    for (const p of this.exhaustPuffs) {
-      drawPixelSmoke(ctx, p);
+    // 3. Billowy pixel-art exhaust smoke clouds spawned from the two exhaust pipe mouths
+    for (const puff of this.exhaustPuffs) {
+      drawPixelSmoke(ctx, puff);
     }
+
+    if (!p || !p.body.ready) {
+      return;
+    }
+
+    const bodySrc = p.body.canvas ?? p.body.img;
+    const bodySrcW = bodySrc.width;
+    const bodySrcH = bodySrc.height;
+    const dstW = SRC.w * s;
+    const dstH = SRC.h * s;
+    const dstX0 = toLocalX(0);
+    const dstY0 = toLocalY(0);
 
     // Body local transform: +X is forward, y=0 is GROUND
     ctx.save();
     ctx.translate(Math.round(this.x), Math.round(gy));
     ctx.scale(dir, 1);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
 
-    // Tank tilted backward (~14 deg) and seated low so the bottom half of the tracks sinks into the snail flesh
-    const shellTilt = -0.24 + pitch;
-    const shellX = -24;
-    const shellY = Math.round(-36 + bounce);
+    const hitBright = this.hitFlash > 0 ? 'brightness(1.42)' : 'none';
+    const breathScaleY = 1 + (bounce / 150) * -0.45;
+    const breathScaleX = 1 + (bounce / 150) * 0.22;
+    const glowPulse = 0.2 + Math.sin(this.breathPhase * 1.65) * 0.08 + this.glowBoost;
 
-    // 4. HEAVY BATTLE-TANK SHELL + PARTIALLY BURIED TRACKS & WHEELS
+    // Animated group pivot grounded firmly at sole center so bottom edge never detaches from road
     ctx.save();
-    ctx.translate(shellX, shellY);
-    ctx.rotate(shellTilt);
+    ctx.scale(breathScaleX, breathScaleY);
 
-    // 4a. Far exhaust smokestack
+    // --- 4. BASE BODY: split into steady upper body + moving-only slice-rippled foot sole ---
+    const splitRatio = SRC.footSliceStartY / SRC.h;
+    const upperSrcH = Math.round(bodySrcH * splitRatio);
+    const upperDstH = dstH * splitRatio;
+
+    // Upper body rocks subtly with weight/pitch
     ctx.save();
-    ctx.translate(-70, -28);
-    ctx.rotate(-0.12);
-    ctx.drawImage(sp.exhaustFar, -12, -40);
-    ctx.restore();
+    ctx.translate(0, -14);
+    ctx.rotate(pitch);
+    ctx.translate(0, 14);
+    if (hitBright !== 'none') ctx.filter = hitBright;
 
-    // 4b. Long heavy stepped main cannon
-    ctx.save();
-    ctx.translate(32, -56);
-    ctx.rotate(this.cannonAngle);
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
-    ctx.drawImage(sp.mainCannon, -12, -14);
-    ctx.restore();
-
-    // 4c. Tall heavy tank hull + turret + cupola
-    ctx.save();
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
-    ctx.drawImage(sp.tankShell, -TANK_CX, -TANK_CY);
-    ctx.restore();
-
-    // 4d. Caterpillar track & 5 roadwheels (lower half swallowed by the snail body)
-    ctx.save();
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
-    ctx.drawImage(sp.trackBelt, -TANK_CX, -4);
-    ctx.restore();
-
-    // 4e. Springy radio whip antenna
-    const antBaseX = -29;
-    const antBaseY = -86;
-    const antTipX = antBaseX + Math.sin(this.antennaAngle) * 21;
-    const antTipY = antBaseY - Math.cos(this.antennaAngle) * 21;
-    const antMidX = antBaseX + Math.sin(this.antennaAngle * 0.45) * 11;
-    const antMidY = antBaseY - Math.cos(this.antennaAngle * 0.45) * 11;
-    drawPixelLine(ctx, antBaseX, antBaseY, antMidX, antMidY, PAL.outlineIron, 3);
-    drawPixelLine(ctx, antMidX, antMidY, antTipX, antTipY, PAL.outlineIron, 2);
-    drawPixelLine(ctx, antBaseX, antBaseY, antMidX, antMidY, PAL.ironLight, 1);
-    drawPixelLine(ctx, antMidX, antMidY, antTipX, antTipY, PAL.ironHi, 1);
-    ctx.fillStyle = PAL.glowMid;
-    ctx.fillRect(Math.round(antTipX - 1), Math.round(antTipY - 1), 2, 2);
-    ctx.fillStyle = PAL.glowCore;
-    ctx.fillRect(Math.round(antTipX), Math.round(antTipY - 1), 1, 1);
-
-    // 4f. Near exhaust smokestack
-    ctx.save();
-    ctx.translate(-76, -20);
-    ctx.rotate(-0.16);
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.32)';
-    ctx.drawImage(sp.exhaustNear, -12, -40);
-    ctx.restore();
-
-    // 4g. Foreground bolted side armor skirts (シュルツェン) & front fender
-    ctx.save();
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
-    ctx.drawImage(sp.apertureLip, -TANK_CX, -30);
-    ctx.restore();
-
-    ctx.restore(); // end tank-shell transform
-
-    // 5. BEZIER-CURVED SNAIL BODY (swallows lower half of tracks, slender neck extends forward)
-    const headBob = Math.sin(this.slimeWavePhase * 0.85) * (0.35 + this.crawlSpeed * 0.45);
-    const footStretch = Math.cos(this.treadPhase * 0.6) * (this.crawlSpeed * 1.0);
-    const bodyX = Math.round(-164 + footStretch * 0.25);
-    const bodyY = Math.round(-80 + headBob * 0.12);
-
-    ctx.save();
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
-    ctx.drawImage(sp.snailBody, bodyX, bodyY);
-    ctx.restore();
-
-    // Subtle organic muscular ground-grip pulses strictly when actually crawling (stops completely when idle!)
-    if (this.crawlSpeed > 0.08) {
-      const rippleAlpha = clamp(this.crawlSpeed * 0.56, 0, 0.5);
+    // 4a. Radio Whip Antenna (springy physics pivot behind cupola)
+    if (p.antenna.ready) {
+      const antSrc = p.antenna.canvas ?? p.antenna.img;
+      const apx = toLocalX(SRC.antenna.pivotX);
+      const apy = toLocalY(SRC.antenna.pivotY);
       ctx.save();
-      ctx.globalAlpha = rippleAlpha;
-      for (let i = 0; i < 4; i++) {
-        const u = ((i * 0.25 + this.treadPhase * 0.14) % 1 + 1) % 1;
-        const rx = Math.round(bodyX + 34 + u * 196);
-        const bulge = Math.sin(u * Math.PI);
-        if (bulge > 0.12) {
-          ctx.fillStyle = PAL.footFringeDark;
-          ctx.fillRect(rx - 4, -2, 8, 2);
-          ctx.fillStyle = PAL.footFringeHi;
-          ctx.fillRect(rx - 2, -3, 4, 1);
-        }
-      }
+      ctx.translate(apx, apy);
+      ctx.rotate(this.antennaAngle);
+      ctx.drawImage(
+        antSrc,
+        (SRC.antenna.ox - SRC.antenna.pivotX) * s,
+        (SRC.antenna.oy - SRC.antenna.pivotY) * s,
+        SRC.antenna.w * s,
+        SRC.antenna.h * s
+      );
+      if (hitBright !== 'none') ctx.filter = 'none';
+      drawGlowDot(
+        ctx,
+        (SRC.antenna.tipX - SRC.antenna.pivotX) * s,
+        (SRC.antenna.tipY - SRC.antenna.pivotY) * s,
+        3.2,
+        0.24 + glowPulse * 0.55
+      );
       ctx.restore();
     }
 
-    // Helper: crisp stepped pixel-art tapered curve (matches cel-shaded pixel body!)
-    const drawPixelTentacle = (
-      x0: number,
-      y0: number,
-      cpx: number,
-      cpy: number,
-      x1: number,
-      y1: number,
-      rStart: number,
-      rEnd: number,
-      isBack: boolean
-    ) => {
-      const steps = Math.max(8, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.8));
-      const pts: Array<{ x: number; y: number; r: number }> = [];
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const inv = 1 - t;
-        pts.push({
-          x: Math.round(inv * inv * x0 + 2 * inv * t * cpx + t * t * x1),
-          y: Math.round(inv * inv * y0 + 2 * inv * t * cpy + t * t * y1),
-          r: lerp(rStart, rEnd, t),
-        });
-      }
-      // Pass 1: Crisp 1px pixel outline
-      ctx.fillStyle = PAL.outlineSlime;
-      for (const p of pts) {
-        const or = Math.max(1.5, p.r + 1.0);
-        const s = Math.round(or * 2);
-        ctx.fillRect(p.x - Math.floor(s / 2), p.y - Math.floor(s / 2), s, s);
-      }
-      // Pass 2: Shaded jade flesh core
-      ctx.fillStyle = isBack ? PAL.slimeDark : PAL.slimeMid;
-      for (const p of pts) {
-        const s = Math.max(2, Math.round(p.r * 2));
-        ctx.fillRect(p.x - Math.floor(s / 2), p.y - Math.floor(s / 2), s, s);
-      }
-      // Pass 3: Subtle glossy wet top moisture ridge on foreground tentacles
-      if (!isBack) {
-        ctx.fillStyle = PAL.slimeHi;
-        for (let i = 1; i < pts.length - 1; i += 2) {
-          const p = pts[i];
-          ctx.fillRect(p.x, p.y - Math.max(1, Math.floor(p.r * 0.65)), 2, 1);
-        }
-      }
-    };
-
-    // 6. Short stubby rounded lower feelers (小触角)
-    for (const side of [0, 1]) {
-      const fx = bodyX + 267 + side * 2;
-      const fy = bodyY + 65 + side * 3;
-      const sway = Math.sin(this.stalkWavePhase * 1.15 + side * 1.8) * 1.0;
-      const tx = fx + 8;
-      const ty = Math.min(-3, fy + 4 + sway);
-      drawPixelTentacle(fx, fy, fx + 4, fy + 1.5, tx, ty, 1.5, 1.0, side === 0);
-      ctx.fillStyle = PAL.slimeHi;
-      ctx.fillRect(Math.round(tx - 1), Math.round(ty - 1), 2, 2);
+    // 4b. Back Upper Eye-Stalk (independent sway + subtle look tracking + glowing orb)
+    if (p.stalkBack.ready) {
+      const sbSrc = p.stalkBack.canvas ?? p.stalkBack.img;
+      const wave = Math.sin(this.stalkWavePhase * 0.72 + 1.4) * 0.045;
+      const spx = toLocalX(SRC.stalkBack.pivotX);
+      const spy = toLocalY(SRC.stalkBack.pivotY);
+      ctx.save();
+      if (hitBright !== 'none') ctx.filter = hitBright;
+      ctx.translate(spx, spy);
+      ctx.rotate(this.stalkLookAngle * 0.45 + wave);
+      ctx.drawImage(
+        sbSrc,
+        (SRC.stalkBack.ox - SRC.stalkBack.pivotX) * s,
+        (SRC.stalkBack.oy - SRC.stalkBack.pivotY) * s,
+        SRC.stalkBack.w * s,
+        SRC.stalkBack.h * s
+      );
+      if (hitBright !== 'none') ctx.filter = 'none';
+      drawGlowDot(
+        ctx,
+        (SRC.stalkBack.orbX - SRC.stalkBack.pivotX) * s,
+        (SRC.stalkBack.orbY - SRC.stalkBack.pivotY) * s,
+        6.5,
+        glowPulse * 0.78
+      );
+      ctx.restore();
     }
 
-    // 7. Long sleek angled-upward EYELESS upper tentacles (no pupils, no blink — eerie glowing orbs!)
-    const drawSensorStalk = (
-      baseX: number,
-      baseY: number,
-      len: number,
-      baseAng: number,
-      phaseOffset: number,
-      isBack: boolean
-    ) => {
-      const wave = Math.sin(this.stalkWavePhase * 0.72 + phaseOffset) * 0.04;
-      const ang = baseAng + this.stalkLookAngle * 0.4 + wave;
-      const midX = baseX + Math.cos(ang - 0.06) * (len * 0.52);
-      const midY = baseY + Math.sin(ang - 0.06) * (len * 0.52);
-      const tipX = baseX + Math.cos(ang) * len;
-      const tipY = baseY + Math.sin(ang) * len;
-
-      drawPixelTentacle(baseX, baseY, midX, midY, tipX, tipY, isBack ? 2.6 : 3.1, 1.35, isBack);
-
+    // 4c. Main Cannon (independent aim angle & barrel-axis recoil kickback!)
+    if (p.cannon.ready) {
+      const cSrc = p.cannon.canvas ?? p.cannon.img;
+      const cpx = toLocalX(SRC.cannon.pivotX);
+      const cpy = toLocalY(SRC.cannon.pivotY);
+      const recX = -Math.cos(BARREL_AXIS_ANGLE) * this.cannonRecoil;
+      const recY = -Math.sin(BARREL_AXIS_ANGLE) * this.cannonRecoil;
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const glowPulse = 0.2 + Math.sin(this.breathPhase * 1.65 + phaseOffset) * 0.08;
-      const gx = Math.round(tipX);
-      const gy2 = Math.round(tipY);
-      ctx.fillStyle = `rgba(66, 242, 184, ${glowPulse.toFixed(2)})`;
-      ctx.fillRect(gx - 5, gy2 - 6, 10, 12);
-      ctx.fillRect(gx - 6, gy2 - 5, 12, 10);
-      ctx.fillStyle = `rgba(140, 255, 224, ${(glowPulse * 0.6).toFixed(2)})`;
-      ctx.fillRect(gx - 3, gy2 - 8, 6, 16);
-      ctx.fillRect(gx - 8, gy2 - 3, 16, 6);
-      ctx.globalCompositeOperation = 'source-over';
-
-      const orb = isBack ? sp.eyeOrbBack : sp.eyeOrbFront;
-      ctx.drawImage(orb, Math.round(tipX - orb.width / 2), Math.round(tipY - orb.height / 2));
+      if (hitBright !== 'none') ctx.filter = hitBright;
+      ctx.translate(cpx + recX, cpy + recY);
+      ctx.rotate(this.cannonAngle);
+      ctx.drawImage(
+        cSrc,
+        (SRC.cannon.ox - SRC.cannon.pivotX) * s,
+        (SRC.cannon.oy - SRC.cannon.pivotY) * s,
+        SRC.cannon.w * s,
+        SRC.cannon.h * s
+      );
+      if (hitBright !== 'none') ctx.filter = 'none';
+      // Dynamic glow pulse on the two muzzle-brake cyan ports
+      drawGlowDot(
+        ctx,
+        (SRC.cannon.muzzleX - SRC.cannon.pivotX) * s - 2,
+        (SRC.cannon.muzzleY - SRC.cannon.pivotY) * s,
+        4.6,
+        glowPulse * 0.7
+      );
+      drawGlowDot(
+        ctx,
+        (SRC.cannon.muzzleX - SRC.cannon.pivotX) * s + 5,
+        (SRC.cannon.muzzleY - SRC.cannon.pivotY) * s - 1,
+        4.2,
+        glowPulse * 0.65
+      );
       ctx.restore();
-    };
+    }
 
-    drawSensorStalk(bodyX + 256, bodyY + 49, 44, -1.12, 1.4, true);
-    drawSensorStalk(bodyX + 263, bodyY + 50, 47, -0.84, 0.0, false);
+    // 4d. Upper Main Body (exact PNG pixels — tank hull, turret, 5 wheels, exhaust pipes, snail back & head)
+    if (hitBright !== 'none') ctx.filter = hitBright;
+    ctx.drawImage(bodySrc, 0, 0, bodySrcW, upperSrcH, dstX0, dstY0, dstW, upperDstH);
+    if (hitBright !== 'none') ctx.filter = 'none';
 
+    // 4e. Front Upper Eye-Stalk (independent sway out of phase with back stalk + glowing orb)
+    if (p.stalkFront.ready) {
+      const sfSrc = p.stalkFront.canvas ?? p.stalkFront.img;
+      const wave = Math.sin(this.stalkWavePhase * 0.72) * 0.045;
+      const spx = toLocalX(SRC.stalkFront.pivotX);
+      const spy = toLocalY(SRC.stalkFront.pivotY);
+      ctx.save();
+      if (hitBright !== 'none') ctx.filter = hitBright;
+      ctx.translate(spx, spy);
+      ctx.rotate(this.stalkLookAngle * 0.48 + wave);
+      ctx.drawImage(
+        sfSrc,
+        (SRC.stalkFront.ox - SRC.stalkFront.pivotX) * s,
+        (SRC.stalkFront.oy - SRC.stalkFront.pivotY) * s,
+        SRC.stalkFront.w * s,
+        SRC.stalkFront.h * s
+      );
+      if (hitBright !== 'none') ctx.filter = 'none';
+      drawGlowDot(
+        ctx,
+        (SRC.stalkFront.orbX - SRC.stalkFront.pivotX) * s,
+        (SRC.stalkFront.orbY - SRC.stalkFront.pivotY) * s,
+        7.0,
+        glowPulse * 0.88
+      );
+      ctx.restore();
+    }
+
+    // 4f. Dynamic breathing glow accents on tank cyan vents/slits
+    drawGlowDot(ctx, toLocalX(SRC.turretVents.x), toLocalY(SRC.turretVents.y), 6.5, glowPulse * 0.42);
+    drawGlowDot(ctx, toLocalX(SRC.cupolaSlit.x), toLocalY(SRC.cupolaSlit.y), 4.2, glowPulse * 0.55);
+    drawGlowDot(ctx, toLocalX(SRC.driverSlit.x), toLocalY(SRC.driverSlit.y), 4.5, glowPulse * 0.52);
+
+    ctx.restore(); // end upper pitch transform
+
+    // 5. Lower Foot Sole Strip (smoothly frozen when idle; muscular horizontal crawl wave when moving!)
+    if (hitBright !== 'none') ctx.filter = hitBright;
+    if (this.crawlSpeed <= 0.08) {
+      ctx.drawImage(
+        bodySrc,
+        0,
+        upperSrcH,
+        bodySrcW,
+        bodySrcH - upperSrcH,
+        dstX0,
+        dstY0 + upperDstH,
+        dstW,
+        dstH - upperDstH
+      );
+    } else {
+      const slices = SRC.footSliceCount;
+      const sliceSrcH = (bodySrcH - upperSrcH) / slices;
+      const sliceDstH = (dstH - upperDstH) / slices;
+      for (let i = 0; i < slices; i++) {
+        const sy = upperSrcH + i * sliceSrcH;
+        const dy = dstY0 + upperDstH + i * sliceDstH;
+        const phase = this.treadPhase * 1.4 - i * 0.65;
+        const env = Math.sin(((i + 0.5) / slices) * Math.PI);
+        const shiftX = Math.sin(phase) * 1.45 * this.crawlSpeed * env;
+        // Slight overlap (+0.35px) prevents hairline gaps between slices
+        ctx.drawImage(
+          bodySrc,
+          0,
+          sy,
+          bodySrcW,
+          sliceSrcH,
+          dstX0 + shiftX,
+          dy,
+          dstW,
+          sliceDstH + 0.35
+        );
+      }
+    }
+    if (hitBright !== 'none') ctx.filter = 'none';
+
+    ctx.restore(); // end breath scale
     ctx.restore(); // end body facing transform
 
-    // 8. Falling emerald slime drops
+    // 6. Falling emerald slime drops
     for (const d of this.slimeDrops) {
       ctx.fillStyle = PAL.slimeLight;
       ctx.fillRect(Math.round(d.x), Math.round(d.y - d.len), 1, Math.round(d.len));
