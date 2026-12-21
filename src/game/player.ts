@@ -47,6 +47,7 @@ export const Player: PlayerInterface & {
   plungeCooldown: number;
   dashCooldown: number;
   wireCooldown: number;
+  reverseTimer: number;
   justDodgedThisDash: boolean;
   quickChargeTimer: number;
   comboStep: number;
@@ -130,6 +131,7 @@ export const Player: PlayerInterface & {
   dashCooldown: 0,
   wireCooldown: 0,
   slowTimer: 0,
+  reverseTimer: 0,
   justDodgedThisDash: false,
   quickChargeTimer: 0,
   comboStep: 0,
@@ -203,6 +205,7 @@ export const Player: PlayerInterface & {
     this.dashCooldown = 0;
     this.wireCooldown = 0;
     this.slowTimer = 0;
+    this.reverseTimer = 0;
     this.justDodgedThisDash = false;
     this.quickChargeTimer = 0;
     this.comboStep = 0;
@@ -705,6 +708,7 @@ export const Player: PlayerInterface & {
     if (this.dashCooldown > 0) this.dashCooldown -= dt;
     if (this.wireCooldown > 0) this.wireCooldown -= dt;
     if (this.slowTimer > 0) this.slowTimer -= dt;
+    if (this.reverseTimer > 0) this.reverseTimer = Math.max(0, this.reverseTimer - dt);
     if (this.quickChargeTimer > 0) this.quickChargeTimer -= dt;
     if (this.staminaRegenDelay > 0) this.staminaRegenDelay -= dt;
     if (this.chargePeakFlash > 0) this.chargePeakFlash -= dt;
@@ -730,7 +734,8 @@ export const Player: PlayerInterface & {
     }
 
     this.gauge = Math.min(this.maxGauge, this.gauge + 0.022 * dt);
-    const moveDir = (Input.isDown('right') ? 1 : 0) - (Input.isDown('left') ? 1 : 0);
+    const rawMoveDir = (Input.isDown('right') ? 1 : 0) - (Input.isDown('left') ? 1 : 0);
+    const moveDir = this.reverseTimer > 0 ? -rawMoveDir : rawMoveDir;
 
     const canAct = this.state === 'IDLE' || this.state === 'RUN' || this.state === 'JUMP';
     const isLightAttack = this.state === 'ATTACK' && (this.attackType === 'NORMAL1' || this.attackType === 'NORMAL2');
@@ -1605,9 +1610,11 @@ export const Player: PlayerInterface & {
           ? '#66eeff'
           : this.state === 'HEAL'
             ? '#55ff99'
-            : this.slowTimer > 0
-              ? '#44ffaa'
-              : '#ff3355';
+            : this.reverseTimer > 0
+              ? '#ff44cc'
+              : this.slowTimer > 0
+                ? '#44ffaa'
+                : '#ff3355';
     for (let i = 0; i < this.scarf.length; i++) {
       const sz = i < 3 ? 2 : 1;
       ctx.fillRect(Math.round(this.scarf[i].x), Math.round(this.scarf[i].y), sz, sz);
@@ -1713,6 +1720,28 @@ export const Player: PlayerInterface & {
       ctx.fillRect(bx, by, 32, 4);
       ctx.fillStyle = '#ffe055';
       ctx.fillRect(bx, by, Math.round(32 * ratio), 4);
+      ctx.restore();
+    }
+
+    if (this.reverseTimer > 0 && this.state !== 'DEAD') {
+      const px = Math.round(this.x);
+      const py = Math.round(this.y - 28 + Math.sin(performance.now() * 0.014) * 2);
+      const pulse = Math.sin(performance.now() * 0.022);
+      const warnFade = this.reverseTimer < 60 ? (Math.floor(this.reverseTimer / 6) % 2 === 0 ? 0.95 : 0.45) : 0.95;
+      ctx.save();
+      ctx.globalAlpha = warnFade;
+      ctx.strokeStyle = '#ff44aa';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(px, py, 5 + pulse * 1.1, 0, Math.PI * 1.45);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffd2f0';
+      ctx.beginPath();
+      ctx.arc(px, py, 3, Math.PI, Math.PI * 2.25);
+      ctx.stroke();
+      ctx.fillStyle = '#ffdd66';
+      ctx.fillRect(px - 6, py - 1, 2, 2);
+      ctx.fillRect(px + 4, py - 1, 2, 2);
       ctx.restore();
     }
   },

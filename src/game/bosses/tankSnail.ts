@@ -1526,6 +1526,96 @@ function sampleSnailDeform(
   };
 }
 
+type TankAttackState =
+  | 'IDLE'
+  | 'VENT'
+  | 'CANNON'
+  | 'BOOST'
+  | 'MISSILES'
+  | 'SMOKE'
+  | 'FOLLOWUP_SHOT';
+
+type SnailAttackState =
+  | 'IDLE'
+  | 'SHELL_RETREAT'
+  | 'BRAINWASH'
+  | 'HEADBUTT'
+  | 'DEAD';
+
+type ShellTone = 'YELLOW' | 'RED' | 'PURPLE';
+
+interface Landmine {
+  id: number;
+  x: number;
+  armedTimer: number;
+  fuseTimer: number; // >= 0 when triggered for staggered chain detonation
+  chainCount: number;
+  life: number;
+  maxLife: number;
+  blinkPhase: number;
+}
+
+interface CannonShell {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  tone: ShellTone;
+  reflected: boolean;
+  radius: number;
+  life: number;
+  hitBoss?: boolean;
+}
+
+interface MortarMissile {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  targetX: number;
+  phase: 'RISE' | 'WAIT' | 'FALL';
+  timer: number;
+}
+
+interface FallingRubble {
+  x: number;
+  y: number;
+  vy: number;
+  targetX: number;
+  warnTimer: number;
+  size: number;
+  rot: number;
+}
+
+interface CombatWave {
+  x: number;
+  y: number;
+  vx: number;
+  life: number;
+  maxLife: number;
+  hitPlayer: boolean;
+  kind: 'BRAINWASH' | 'SHOCKWAVE';
+  r: number;
+}
+
+interface SmokeCloud {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  maxR: number;
+  life: number;
+  maxLife: number;
+  seed: number;
+}
+
+const TONE_HEX: Record<ShellTone, { rim: string; mid: string; core: string }> = {
+  YELLOW: { rim: '#c48610', mid: '#ffe044', core: '#fffbe0' },
+  RED: { rim: '#8f1616', mid: '#ff3b30', core: '#ffe2dd' },
+  PURPLE: { rim: '#5e1499', mid: '#c855ff', core: '#f6d8ff' },
+};
+
 export const TankSnailBoss: BossEntity & {
   x: number;
   y: number;
@@ -1559,18 +1649,81 @@ export const TankSnailBoss: BossEntity & {
   hitFlash: number;
   posture: number;
   maxPosture: number;
+  postureDelay: number;
+  fatalTaken: boolean;
+  staggerTimer: number;
   exhaustPuffs: ExhaustPuff[];
   slimeDrops: SlimeDrop[];
   slimeTrail: SlimeTrailNode[];
+
+  // Phase 1 dual-AI & gimmick state
+  tankState: TankAttackState;
+  tankTimer: number;
+  tankCooldown: number;
+  lastTankAttack: Exclude<TankAttackState, 'IDLE' | 'FOLLOWUP_SHOT'> | null;
+  cannonTone: ShellTone;
+  cannonDelayFeint: boolean;
+  cannonFired: boolean;
+  cannonAimAngle: number;
+  nonYellowStreak: number;
+  ventBlastFlash: number;
+  hatchOpen: number;
+  boostCharge: number;
+  smokeActiveTimer: number;
+  recentMineHitTimer: number;
+  mineSpawnTimer: number;
+  nextMineId: number;
+  deathSmokeTimer: number;
+
+  snailState: SnailAttackState;
+  snailTimer: number;
+  snailCooldown: number;
+  shellRetreatCooldown: number;
+  headbuttCooldown: number;
+  tankRetract: number;
+  headRearAngle: number;
+  headReachOffset: number;
+  headbuttHitDone: boolean;
+  headbuttWaveDone: boolean;
+  headbuttFollowupDone: boolean;
+  brainwashFired: boolean;
+  healTickTimer: number;
+
+  mines: Landmine[];
+  shells: CannonShell[];
+  missiles: MortarMissile[];
+  rubble: FallingRubble[];
+  waves: CombatWave[];
+  smokeClouds: SmokeCloud[];
+
   initSprites(): void;
   updateVisuals(dt: number): void;
+  getMuzzleWorldPos(): { x: number; y: number; ang: number };
+  pickCannonTone(): ShellTone;
+  spawnMine(x: number): void;
+  detonateMine(mine: Landmine, player: PlayerInterface | null): void;
+  triggerMinesInRadius(x: number, y: number, radius: number, chainCount: number): void;
+  crackShellRetreat(sourceLabel: string, player?: PlayerInterface | null): void;
+  applyGimmickDamage(
+    dmg: number,
+    postureDmg: number,
+    hitX: number,
+    hitY: number,
+    label: string,
+    color?: string,
+    fontSize?: number
+  ): void;
+  spawnSmokeBurst(count: number, wide?: boolean): void;
+  updateTankAI(dt: number, player: PlayerInterface): void;
+  updateSnailAI(dt: number, player: PlayerInterface): void;
+  updateCombatEntities(dt: number, player: PlayerInterface): void;
 } = {
   id: 'gar_scheltzer',
   name: '重殻の砲戦蝸牛 ガル・シェルツァー',
   subName: 'IRONCLAD TANK SNAIL',
   stageTheme: 'urban_ruins',
   phase2Label: '第2形態：全開砲塔・総力戦',
-  desc: '水没した廃都の底を這い回る、赤錆の鉄甲戦車を背負う巨大蝸牛。蒼緑に発光する触角と主砲を備えた重装甲殻で泥濘を進む（現在は造形・歩行モーションの先行公開中）。',
+  desc: '水没した廃都の底を這い回る、赤錆の鉄甲戦車を背負う巨大蝸牛。通常攻撃を弾く重殻を持ち、地雷の連鎖爆発や砲撃跳弾でしか崩せない難敵（第1形態・開発中）。',
   color: '#3ee8a8',
   p2Color: '#ffaa44',
 
@@ -1614,10 +1767,52 @@ export const TankSnailBoss: BossEntity & {
   trailTimer: 0,
   hitFlash: 0,
   posture: 0,
-  maxPosture: 185,
+  maxPosture: 160,
+  postureDelay: 0,
+  fatalTaken: false,
+  staggerTimer: 0,
   exhaustPuffs: [],
   slimeDrops: [],
   slimeTrail: [],
+
+  tankState: 'IDLE',
+  tankTimer: 0,
+  tankCooldown: 95,
+  lastTankAttack: null,
+  cannonTone: 'YELLOW',
+  cannonDelayFeint: false,
+  cannonFired: false,
+  cannonAimAngle: -0.14,
+  nonYellowStreak: 0,
+  ventBlastFlash: 0,
+  hatchOpen: 0,
+  boostCharge: 0,
+  smokeActiveTimer: 0,
+  recentMineHitTimer: 0,
+  mineSpawnTimer: 110,
+  nextMineId: 1,
+  deathSmokeTimer: 0,
+
+  snailState: 'IDLE',
+  snailTimer: 0,
+  snailCooldown: 145,
+  shellRetreatCooldown: 260,
+  headbuttCooldown: 280,
+  tankRetract: 0,
+  headRearAngle: 0,
+  headReachOffset: 0,
+  headbuttHitDone: false,
+  headbuttWaveDone: false,
+  headbuttFollowupDone: false,
+  brainwashFired: false,
+  healTickTimer: 0,
+
+  mines: [],
+  shells: [],
+  missiles: [],
+  rubble: [],
+  waves: [],
+  smokeClouds: [],
 
   initSprites() {
     if (!sprites) {
@@ -1655,17 +1850,60 @@ export const TankSnailBoss: BossEntity & {
     this.stalkLookAngle = 0;
     this.stalkWavePhase = 0;
     this.slimeWavePhase = 0;
-    this.moveMode = 'PAUSE';
-    this.modeTimer = 48;
+    this.moveMode = 'ADVANCE';
+    this.modeTimer = 60;
     this.turnCooldown = 0;
     this.puffTimer = 0;
     this.dropTimer = 0;
     this.trailTimer = 0;
     this.hitFlash = 0;
     this.posture = 0;
+    this.postureDelay = 0;
+    this.fatalTaken = false;
+    this.staggerTimer = 0;
     this.exhaustPuffs = [];
     this.slimeDrops = [];
     this.slimeTrail = [];
+
+    this.tankState = 'IDLE';
+    this.tankTimer = 0;
+    this.tankCooldown = 80;
+    this.lastTankAttack = null;
+    this.cannonTone = 'YELLOW';
+    this.cannonDelayFeint = false;
+    this.cannonFired = false;
+    this.cannonAimAngle = -0.14;
+    this.nonYellowStreak = 0;
+    this.ventBlastFlash = 0;
+    this.hatchOpen = 0;
+    this.boostCharge = 0;
+    this.smokeActiveTimer = 0;
+    this.recentMineHitTimer = 0;
+    this.mineSpawnTimer = 95;
+    this.nextMineId = 1;
+    this.deathSmokeTimer = 0;
+
+    this.snailState = 'IDLE';
+    this.snailTimer = 0;
+    this.snailCooldown = 140;
+    this.shellRetreatCooldown = 280;
+    this.headbuttCooldown = 300;
+    this.tankRetract = 0;
+    this.headRearAngle = 0;
+    this.headReachOffset = 0;
+    this.headbuttHitDone = false;
+    this.headbuttWaveDone = false;
+    this.headbuttFollowupDone = false;
+    this.brainwashFired = false;
+    this.healTickTimer = 0;
+
+    this.mines = [];
+    this.shells = [];
+    this.missiles = [];
+    this.rubble = [];
+    this.waves = [];
+    this.smokeClouds = [];
+
     this.corePos = { x: this.x - this.facing * 34, y: GY() - 86, r: 36 };
     this.headPos = { x: this.x + this.facing * 134, y: GY() - 25, r: 28 };
   },
@@ -1679,7 +1917,7 @@ export const TankSnailBoss: BossEntity & {
   },
 
   isDeathDone() {
-    return this.state === 'DEAD' && (this.stateTimer ?? 0) > 60;
+    return this.state === 'DEAD' && (this.stateTimer ?? 0) > 78;
   },
 
   getFocusX() {
@@ -1694,31 +1932,452 @@ export const TankSnailBoss: BossEntity & {
       delayedHp: this.delayedHp,
       maxHp: this.maxHp,
       phase: this.phase,
-      p2Title: this.phase === 2 ? `【${this.phase2Label}】` : '',
+      p2Title: '',
       posture: this.posture,
       maxPosture: this.maxPosture,
     };
   },
 
+  isFatalReady() {
+    return this.state === 'STAGGER' && !this.fatalTaken && this.hp > 0;
+  },
+
+  getFatalPos() {
+    return { x: this.corePos!.x, y: this.corePos!.y + 10 };
+  },
+
+  getStaggerRatio() {
+    if (this.state !== 'STAGGER') return 0;
+    return clamp(1 - this.staggerTimer / 150, 0, 1);
+  },
+
+  addPosture(amount: number) {
+    if (this.state === 'DEAD' || this.state === 'STAGGER' || amount <= 0) return;
+    this.postureDelay = 190;
+    this.posture = Math.min(this.maxPosture, this.posture + amount);
+    if (this.posture >= this.maxPosture) {
+      this.posture = 0;
+      this.fatalTaken = false;
+      this.state = 'STAGGER';
+      this.staggerTimer = 0;
+      this.tankState = 'IDLE';
+      this.tankTimer = 0;
+      this.tankCooldown = 140;
+      if (this.snailState === 'SHELL_RETREAT' || this.snailState === 'HEADBUTT' || this.snailState === 'BRAINWASH') {
+        this.snailState = 'IDLE';
+        this.snailTimer = 0;
+        this.snailCooldown = 140;
+      }
+      this.vx = -this.facing * 2.2;
+      this.cannonSpringVel += 0.08;
+      this.antennaVel -= 0.45;
+      Sound.bossSlam();
+      Effects.triggerHitStop(9, 7);
+      Effects.triggerImpactFrame(2);
+      Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#ffe055', 115, 4);
+      Effects.spawnFloatingText(
+        this.corePos!.x,
+        this.corePos!.y - 36,
+        'STANCE BROKEN!! 致命チャンス！',
+        '#ffe055',
+        26
+      );
+    }
+  },
+
+  updatePosture(dt: number) {
+    if (this.state === 'STAGGER' || this.state === 'DEAD') return;
+    if (this.postureDelay > 0) this.postureDelay -= dt;
+    else if (this.posture > 0) this.posture = Math.max(0, this.posture - 0.14 * dt);
+  },
+
+  onFatalHit(totalDmg: number) {
+    this.fatalTaken = true;
+    this.posture = 0;
+    this.staggerTimer = Math.max(this.staggerTimer, 96);
+    this.hitFlash = 8;
+    this.cannonRecoilVel += 3.8;
+    this.antennaVel += 0.6;
+    Effects.spawnHeavyImpact(this.corePos!.x, this.corePos!.y, -this.facing, '#ffdd55');
+    Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#ffe066', 120, 4);
+    if (totalDmg > 0) {
+      this.applyGimmickDamage(260, 0, this.corePos!.x, this.corePos!.y - 16, '殻内部粉砕 +260!!', '#ffe055', 22);
+    }
+  },
+
   getWireTargets(): WireTarget[] {
-    return [{ x: this.x - this.facing * 34, y: GY() - 128, type: 'BOSS' }];
+    return [{ x: this.corePos!.x, y: GY() - 128 + this.bodyBounce + this.shellHeaveY, type: 'BOSS' }];
   },
 
   getHitTargets(): HitTarget[] {
-    return [
-      { id: 'HEAD', x: this.headPos!.x, y: this.headPos!.y, r: 28, mult: 1.0, crit: true },
-      { id: 'SHELL', x: this.x - this.facing * 34, y: GY() - 86, r: 62, mult: 0.4, crit: false },
-    ];
+    const targets: HitTarget[] = [];
+    // Active mines can be struck by ANY player attack (light slash, charged, plunge, shockwave)
+    for (const m of this.mines) {
+      if (m.armedTimer <= 0 && m.fuseTimer < 0) {
+        targets.push({
+          id: 'MINE',
+          x: m.x,
+          y: GY() - 8,
+          r: 20,
+          mult: 1.0,
+          crit: false,
+          postureMult: 0,
+          targetRef: m,
+        });
+      }
+    }
+    if (this.snailState !== 'SHELL_RETREAT') {
+      targets.push({
+        id: 'HEAD',
+        x: this.headPos!.x,
+        y: this.headPos!.y,
+        r: 28,
+        mult: 1.0,
+        crit: this.state === 'STAGGER',
+        postureMult: 0,
+      });
+    }
+    targets.push({
+      id: 'SHELL',
+      x: this.corePos!.x,
+      y: this.corePos!.y + 6,
+      r: 64,
+      mult: 1.0,
+      crit: this.state === 'STAGGER',
+      postureMult: 0,
+    });
+    return targets;
   },
 
-  onHit(dmg, hitX, hitY) {
+  getMuzzleWorldPos() {
+    const gy = GY();
+    const dir = this.facing;
+    const shellTilt = -0.075 + this.bodyPitch;
+    const shellX = -32 + this.shellShiftX;
+    const shellY = -48 + this.bodyBounce + this.shellHeaveY;
+    // Turret mantlet pivot in tank-shell local coords: (34, -61)
+    const cosS = Math.cos(shellTilt);
+    const sinS = Math.sin(shellTilt);
+    const pivotLX = shellX + 34 * cosS - -61 * sinS;
+    const pivotLY = shellY + 34 * sinS + -61 * cosS;
+    // Cannon tip distance from mantlet pivot (sprite 130 wide, pivot x=12 -> tip ~115)
+    const tipDist = 112 - this.cannonRecoil;
+    const totalAng = shellTilt + this.cannonAngle;
+    const tipLX = pivotLX + Math.cos(totalAng) * tipDist;
+    const tipLY = pivotLY + Math.sin(totalAng) * tipDist;
+    return {
+      x: this.x + dir * tipLX,
+      y: gy + tipLY,
+      ang: dir === 1 ? totalAng : Math.PI - totalAng,
+    };
+  },
+
+  pickCannonTone(): ShellTone {
+    // Never starve the player of parryable yellow rounds
+    if (this.nonYellowStreak >= 2) {
+      this.nonYellowStreak = 0;
+      return 'YELLOW';
+    }
+    const hpRatio = this.hp / this.maxHp;
+    const smokeActive = this.smokeActiveTimer > 0;
+    const r = Math.random();
+
+    // PURPLE (guard-crush): mine retaliation or right after high-load Vent / Boost
+    if (
+      this.recentMineHitTimer > 0 ||
+      this.lastTankAttack === 'VENT' ||
+      this.lastTankAttack === 'BOOST'
+    ) {
+      if (r < 0.72) {
+        this.nonYellowStreak++;
+        return 'PURPLE';
+      }
+      this.nonYellowStreak = 0;
+      return 'YELLOW';
+    }
+
+    // RED (unparryable blast, triggers mines): smoke screen or critical overheat HP < 50%
+    if (smokeActive || hpRatio < 0.5) {
+      if (r < 0.65) {
+        this.nonYellowStreak++;
+        return 'RED';
+      }
+      if (r < 0.78) {
+        this.nonYellowStreak++;
+        return 'PURPLE';
+      }
+      this.nonYellowStreak = 0;
+      return 'YELLOW';
+    }
+
+    // Baseline mixup
+    if (r < 0.16) {
+      this.nonYellowStreak++;
+      return 'PURPLE';
+    }
+    if (r < 0.34) {
+      this.nonYellowStreak++;
+      return 'RED';
+    }
+    this.nonYellowStreak = 0;
+    return 'YELLOW';
+  },
+
+  spawnMine(x: number) {
+    const mx = clamp(x, 70, WW() - 70);
+    // Keep mines decently spaced so visuals stay crisp
+    for (const m of this.mines) {
+      if (Math.abs(m.x - mx) < 42) return;
+    }
+    if (this.mines.length >= 6) {
+      // Fizz out oldest unfused mine smoothly
+      const oldestIdx = this.mines.findIndex((m) => m.fuseTimer < 0);
+      if (oldestIdx >= 0) {
+        const old = this.mines.splice(oldestIdx, 1)[0];
+        Effects.spawnParticles(old.x, GY() - 6, '#3ee8a8', 4, 1.5, 1.2);
+      }
+    }
+    this.mines.push({
+      id: this.nextMineId++,
+      x: mx,
+      armedTimer: 32,
+      fuseTimer: -1,
+      chainCount: 0,
+      life: 0,
+      maxLife: 960, // ~16s
+      blinkPhase: Math.random() * Math.PI * 2,
+    });
+    Effects.spawnParticles(mx, GY() - 4, '#38f0b8', 4, 1.4, 1.0);
+    Sound.bossStep();
+  },
+
+  triggerMinesInRadius(x: number, y: number, radius: number, chainCount: number) {
+    if (Math.abs(y - GY()) > 76) return;
+    for (const m of this.mines) {
+      if (m.fuseTimer >= 0) continue;
+      if (Math.abs(m.x - x) <= radius) {
+        m.armedTimer = 0;
+        m.fuseTimer = 9; // Snappy 0.15s domino chain beat
+        m.chainCount = Math.max(m.chainCount, chainCount);
+      }
+    }
+  },
+
+  detonateMine(mine: Landmine, player: PlayerInterface | null) {
+    const gy = GY();
+    const chain = Math.max(1, mine.chainCount || 1);
+    const blastX = mine.x;
+    const blastY = gy - 14;
+    const visualRadius = chain >= 3 ? 112 : chain === 2 ? 96 : 82;
+
+    Sound.bossSlam();
+    Effects.triggerHitStop(chain >= 2 ? 7 : 4, Math.min(10, 4 + chain * 2));
+    if (chain >= 2) Effects.triggerImpactFrame(1);
+    Effects.addShockwave(blastX, blastY, chain >= 2 ? '#ffaa33' : '#ff6644', visualRadius, 4);
+    Effects.spawnHeavyImpact(blastX, blastY, 1, chain >= 2 ? '#ffe055' : '#ff7733');
+    Effects.spawnParticles(blastX, gy - 8, '#38f0b8', 12, 3.8, 2.2, 0.08);
+    Effects.spawnParticles(blastX, gy - 10, '#ff8833', 14, 4.4, 2.6, 0.1);
+
+    // Chain-detonate neighboring mines
+    this.triggerMinesInRadius(blastX, gy, 118, chain + 1);
+
+    // Hurt PLAYER if caught inside blast (no parry; brief invuln prevents unfair chain insta-kill)
+    if (player && Math.abs(player.x - blastX) <= 68 && Math.abs(player.y - gy) <= 66) {
+      const kDir = player.x >= blastX ? 1 : -1;
+      const pDmg = chain >= 2 ? 22 : 18;
+      player.receiveAttack(pDmg, kDir, blastX, blastY, false, this, null, {
+        knockSpeedX: 5.2,
+        knockSpeedY: -3.2,
+      });
+    }
+
+    // Hurt BOSS if blast catches its hull/tail/head
+    const distBoss = Math.abs(this.x - blastX);
+    if (this.state !== 'DEAD' && distBoss <= 156) {
+      this.recentMineHitTimer = 210; // Drives PURPLE cannon retaliation!
+      this.hitFlash = 6;
+      this.antennaVel += (this.x >= blastX ? 1 : -1) * 0.42;
+      this.cannonSpringVel += 0.06;
+
+      if (this.snailState === 'SHELL_RETREAT') {
+        this.crackShellRetreat('地雷誘爆', player);
+      } else {
+        const dmg = chain >= 3 ? 580 : chain === 2 ? 410 : 260;
+        const pos = chain >= 3 ? 66 : chain === 2 ? 46 : 28;
+        const lbl = chain >= 2 ? `${chain}連鎖爆破 ${dmg}!!` : `地雷誘爆 ${dmg}!`;
+        this.applyGimmickDamage(
+          dmg,
+          pos,
+          blastX,
+          gy - 48,
+          lbl,
+          chain >= 2 ? '#ffdd44' : '#ff9944',
+          chain >= 2 ? 25 : 21
+        );
+      }
+    }
+  },
+
+  crackShellRetreat(sourceLabel: string, _player?: PlayerInterface | null) {
+    if (this.snailState !== 'SHELL_RETREAT') return;
+    this.snailState = 'IDLE';
+    this.snailTimer = 0;
+    this.snailCooldown = 130;
+    this.shellRetreatCooldown = 540;
+    this.vx = -this.facing * 2.8;
+    this.antennaVel -= 0.5;
+    this.cannonSpringVel += 0.09;
+    this.hitFlash = 8;
+    Sound.bossSlam();
+    Sound.parry();
+    Effects.triggerHitStop(9, 8);
+    Effects.triggerImpactFrame(2);
+    Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#ffdd55', 130, 4);
+    Effects.spawnHeavyImpact(this.corePos!.x, this.corePos!.y, -this.facing, '#ffe066');
+    this.applyGimmickDamage(
+      460,
+      54,
+      this.corePos!.x,
+      this.corePos!.y - 26,
+      `殻強制解除(${sourceLabel}) 460!!`,
+      '#ffe055',
+      25
+    );
+  },
+
+  applyGimmickDamage(
+    dmg: number,
+    postureDmg: number,
+    hitX: number,
+    hitY: number,
+    label: string,
+    color = '#ffdd55',
+    fontSize = 22
+  ) {
     if (this.state === 'DEAD') return;
-    this.hitFlash = 4;
-    this.antennaVel += 0.14;
-    this.cannonSpringVel += 0.015;
-    Effects.spawnParticles(hitX, hitY, '#3ee8a8', 4, 2.2, 1.4);
-    Effects.spawnFloatingText(hitX, hitY - 14, `${dmg}`, '#a8f6db', 15);
-    Sound.hit(false);
+    this.hp = Math.max(0, this.hp - dmg);
+    this.hitFlash = Math.max(this.hitFlash, 5);
+    Sound.hit(true);
+    Effects.spawnParticles(hitX, hitY, color, 12, 3.8, 2.2);
+    Effects.spawnFloatingText(hitX, hitY - 12, label, color, fontSize);
+    if (postureDmg > 0) this.addPosture!(postureDmg);
+
+    if (this.hp <= 0) {
+      this.hp = 0;
+      this.state = 'DEAD';
+      this.snailState = 'DEAD';
+      this.tankState = 'IDLE';
+      this.stateTimer = 0;
+      this.deathSmokeTimer = 0;
+      this.shells = [];
+      this.missiles = [];
+      this.rubble = [];
+      this.waves = [];
+      this.mines = [];
+      Sound.bossRoar();
+      Effects.triggerHitStop(12, 9);
+      Effects.triggerImpactFrame(3);
+      Effects.addShockwave(this.corePos!.x, this.corePos!.y, '#ff8844', 150, 5);
+      Effects.spawnHeavyImpact(this.corePos!.x, this.corePos!.y, -this.facing, '#ffaa44');
+    }
+  },
+
+  spawnSmokeBurst(count: number, wide = false) {
+    const gy = GY();
+    for (let i = 0; i < count; i++) {
+      const spreadX = wide ? (Math.random() - 0.5) * 300 : (Math.random() - 0.5) * 210;
+      const spreadY = -18 - Math.random() * (wide ? 110 : 95);
+      this.smokeClouds.push({
+        x: this.x + spreadX,
+        y: gy + spreadY,
+        vx: (Math.random() - 0.5) * 0.45,
+        vy: -0.06 - Math.random() * 0.14,
+        r: 22 + Math.random() * 14,
+        maxR: wide ? 46 + Math.random() * 24 : 38 + Math.random() * 20,
+        life: 0,
+        maxLife: 245 + Math.random() * 70,
+        seed: Math.random() * 10,
+      });
+    }
+  },
+
+  onHit(dmg, hitX, hitY, _isCrit, label, targetRef, partId) {
+    if (this.state === 'DEAD') return;
+
+    // 1. Player struck a live landmine! Detonate immediately for chain fun!
+    if (partId === 'MINE' && targetRef) {
+      const mine = targetRef as Landmine;
+      if (this.mines.includes(mine) && mine.fuseTimer < 0) {
+        mine.fuseTimer = 0;
+        mine.chainCount = 1;
+        Effects.spawnParticles(mine.x, GY() - 8, '#ffe055', 8, 3.0, 2.0);
+        Sound.hit(false);
+        return;
+      }
+      return;
+    }
+
+    // 2. Shell Retreat interrupt by charged/heavy strike!
+    if (this.snailState === 'SHELL_RETREAT' && !label) {
+      if (dmg >= 85) {
+        this.crackShellRetreat('重撃');
+      } else {
+        this.hitFlash = 2;
+        Effects.spawnParticles(hitX, hitY, '#b8c4d4', 5, 2.4, 1.4);
+        Effects.spawnFloatingText(hitX, hitY - 12, '1 (殻籠り)', '#9aa8ba', 15);
+        this.hp = Math.max(0, this.hp - 1);
+        Sound.guard();
+      }
+      return;
+    }
+
+    // 3. Fatal / Stagger / Explicit gimmick label -> full damage!
+    if (this.state === 'STAGGER' || label) {
+      const finalDmg = label ? dmg : Math.round(dmg * 1.15);
+      this.applyGimmickDamage(
+        finalDmg,
+        label ? 0 : 12,
+        hitX,
+        hitY,
+        label || `${finalDmg}!!`,
+        '#ffe055',
+        24
+      );
+      return;
+    }
+
+    // 4. Heavy charged strikes pierce ironclad shell slightly (like Gel Abyss)
+    if (dmg >= 85) {
+      const pierce = Math.max(18, Math.round(dmg * 0.22));
+      this.hp = Math.max(0, this.hp - pierce);
+      this.hitFlash = 4;
+      this.antennaVel += 0.12;
+      this.cannonSpringVel += 0.02;
+      Effects.spawnParticles(hitX, hitY, '#3ee8a8', 9, 3.2, 1.8);
+      Effects.spawnFloatingText(hitX, hitY - 12, `${pierce} (重殻貫通)`, '#88ffdd', 18);
+      Sound.hit(false);
+      this.addPosture!(6);
+      if (this.hp <= 0) {
+        this.applyGimmickDamage(0, 0, hitX, hitY, '', '#ffaa44', 22);
+      }
+      return;
+    }
+
+    // 5. Normal light attack bounced off heavy armor! (0 posture, 1-2 HP)
+    const chip = partId === 'HEAD' ? 2 : 1;
+    this.hp = Math.max(0, this.hp - chip);
+    this.hitFlash = 2;
+    this.antennaVel += 0.05;
+    Effects.spawnParticles(hitX, hitY, partId === 'HEAD' ? '#3ee8a8' : '#b8c4d4', 4, 2.2, 1.3);
+    Effects.spawnFloatingText(
+      hitX,
+      hitY - 12,
+      partId === 'HEAD' ? '2 (粘殻)' : '1 (重殻)',
+      partId === 'HEAD' ? '#88ddcc' : '#aab6c8',
+      14
+    );
+    if (partId === 'HEAD') Sound.slimeSquish();
+    else Sound.guard();
   },
 
   updateVisuals(dt: number) {
@@ -1751,67 +2410,860 @@ export const TankSnailBoss: BossEntity & {
       tr.life += dt;
       if (tr.life >= tr.maxLife) this.slimeTrail.splice(i, 1);
     }
+
+    for (let i = this.smokeClouds.length - 1; i >= 0; i--) {
+      const sc = this.smokeClouds[i];
+      sc.x += sc.vx * dt;
+      sc.y += sc.vy * dt;
+      sc.r = lerp(sc.r, sc.maxR, 0.04 * dt);
+      sc.life += dt;
+      if (sc.life >= sc.maxLife) this.smokeClouds.splice(i, 1);
+    }
+  },
+
+  updateTankAI(dt: number, player: PlayerInterface) {
+    const gy = GY();
+    const dx = player.x - this.x;
+    const absDx = Math.abs(dx);
+    const t = this.tankTimer;
+
+    // Suspend random tank actions during Stagger or Cataclysmic Headbutt
+    if (this.state === 'STAGGER' || this.state === 'DEAD') return;
+    if (this.snailState === 'HEADBUTT' && this.tankState !== 'FOLLOWUP_SHOT') return;
+
+    if (this.tankState === 'IDLE') {
+      this.tankCooldown -= dt;
+      this.hatchOpen = lerp(this.hatchOpen, 0, Math.min(1, 0.1 * dt));
+      this.boostCharge = lerp(this.boostCharge, 0, Math.min(1, 0.15 * dt));
+      if (this.tankCooldown > 0) return;
+
+      // Avoid starting a lethal attack on the exact moment Snail lands a lethal slam
+      const snailThreatSoon =
+        (this.snailState === 'BRAINWASH' && this.snailTimer >= 36 && this.snailTimer <= 68) ||
+        (this.snailState === 'HEADBUTT');
+      if (snailThreatSoon) {
+        this.tankCooldown = 26;
+        return;
+      }
+
+      // Shell Retreat: restrict Tank to light self-defense (Vent / Smoke / occasional Cannon)
+      if (this.snailState === 'SHELL_RETREAT') {
+        const r = Math.random();
+        if (absDx < 135 && r < 0.55) {
+          this.tankState = 'VENT';
+          this.lastTankAttack = 'VENT';
+        } else if (this.smokeActiveTimer <= 40 && r < 0.78) {
+          this.tankState = 'SMOKE';
+          this.lastTankAttack = 'SMOKE';
+        } else {
+          this.tankState = 'CANNON';
+          this.cannonTone = this.pickCannonTone();
+          this.cannonDelayFeint = Math.random() < 0.45;
+          this.cannonFired = false;
+          this.lastTankAttack = 'CANNON';
+        }
+        this.tankTimer = 0;
+        return;
+      }
+
+      // Normal weighted Tank attack pool (5 distinct skills!)
+      const r = Math.random();
+      if (absDx < 120 && r < 0.42 && this.lastTankAttack !== 'VENT') {
+        this.tankState = 'VENT';
+        this.lastTankAttack = 'VENT';
+      } else if (absDx > 240 && r < 0.34 && this.lastTankAttack !== 'BOOST') {
+        this.tankState = 'BOOST';
+        this.lastTankAttack = 'BOOST';
+      } else if (r < 0.2 && this.smokeActiveTimer <= 60 && this.lastTankAttack !== 'SMOKE') {
+        this.tankState = 'SMOKE';
+        this.lastTankAttack = 'SMOKE';
+      } else if (r < 0.45 && this.lastTankAttack !== 'MISSILES') {
+        this.tankState = 'MISSILES';
+        this.lastTankAttack = 'MISSILES';
+      } else if (r < 0.65 && this.lastTankAttack !== 'BOOST') {
+        this.tankState = 'BOOST';
+        this.lastTankAttack = 'BOOST';
+      } else {
+        this.tankState = 'CANNON';
+        this.cannonTone = this.pickCannonTone();
+        this.cannonDelayFeint = Math.random() < 0.46;
+        this.cannonFired = false;
+        this.lastTankAttack = 'CANNON';
+      }
+      this.tankTimer = 0;
+      return;
+    }
+
+    const nextT = t + dt;
+    this.tankTimer = nextT;
+    const crossed = (mark: number) => t < mark && nextT >= mark;
+
+    // 1. 緊急熱排出 (Anti-hug radial blast, ignites nearby landmines!)
+    if (this.tankState === 'VENT') {
+      if (t === 0) Sound.bossWarn(true);
+      if (nextT < 46) {
+        this.ventBlastFlash = nextT / 46;
+        if (Math.random() < 0.35) {
+          Effects.spawnParticles(
+            this.x + (Math.random() - 0.5) * 140,
+            gy - 22 - Math.random() * 48,
+            '#ff6633',
+            1,
+            1.6,
+            1.2
+          );
+        }
+      } else if (this.ventBlastFlash >= 0) {
+        this.ventBlastFlash = -1;
+        Sound.bossSlam();
+        Effects.addShockwave(this.x - this.facing * 26, gy - 44, '#ff5522', 165, 5);
+        Effects.spawnHeavyImpact(this.x - this.facing * 26, gy - 34, 1, '#ff7733');
+        // Ignites nearby mines for crazy risk-reward!
+        this.triggerMinesInRadius(this.x - this.facing * 20, gy, 175, 1);
+        if (absDx <= 155 && Math.abs(player.y - gy) <= 98) {
+          const kDir = player.x >= this.x ? 1 : -1;
+          player.receiveAttack(22, kDir, this.x, gy - 38, false, this, null, {
+            knockSpeedX: 7.4,
+            knockSpeedY: -3.5,
+          });
+        }
+      } else if (nextT >= 76) {
+        this.ventBlastFlash = 0;
+        this.tankState = 'IDLE';
+        this.tankCooldown = 86 + Math.random() * 34;
+      }
+      return;
+    }
+
+    // 2. ガラクタ砲撃 (3-color gimmick: YELLOW / RED / PURPLE + optional bait delay!)
+    if (this.tankState === 'CANNON' || this.tankState === 'FOLLOWUP_SHOT') {
+      const isFollowup = this.tankState === 'FOLLOWUP_SHOT';
+      const fireAt = isFollowup ? 28 : this.cannonDelayFeint ? 72 : 42;
+      const endAt = fireAt + 34;
+
+      // Track turret angle gently toward player
+      const desiredElev = clamp(Math.atan2((player.y - 16) - (gy - 108), Math.max(90, absDx)), -0.34, 0.08);
+      this.cannonAimAngle = lerp(this.cannonAimAngle, desiredElev, Math.min(1, 0.14 * dt));
+
+      // Bait glint at frame 24 on delayed shot (emerald/white steam spark — distinct from real ring!)
+      if (!isFollowup && this.cannonDelayFeint && crossed(24) && !this.cannonFired) {
+        const m = this.getMuzzleWorldPos();
+        Effects.spawnParticles(m.x, m.y, '#7ef0ce', 6, 2.8, 1.4);
+        this.cannonRecoil = 3.5;
+        Sound.eyeFlash();
+      }
+      if (t === 0 || (!isFollowup && this.cannonDelayFeint && crossed(44))) {
+        Sound.bossWarn(this.cannonTone !== 'YELLOW');
+      }
+
+      if (!this.cannonFired && nextT >= fireAt) {
+        // Fairness arbiter: if Snail is about to slam on exact same beat, slip shot by a beat
+        if (
+          !isFollowup &&
+          this.snailState === 'BRAINWASH' &&
+          Math.abs(this.snailTimer - 62) < 12
+        ) {
+          this.tankTimer -= 2;
+          return;
+        }
+        this.cannonFired = true;
+        const m = this.getMuzzleWorldPos();
+        const spd = this.cannonTone === 'PURPLE' ? 7.8 : this.cannonTone === 'RED' ? 6.6 : 6.9;
+        // Aim slightly straight across player torso height
+        const targetX = player.x;
+        const targetY = clamp(player.y - 14, gy - 84, gy - 12);
+        const dirAng = Math.atan2(targetY - m.y, targetX - m.x);
+        this.shells.push({
+          x: m.x,
+          y: m.y,
+          vx: Math.cos(dirAng) * spd,
+          vy: Math.sin(dirAng) * spd * 0.65,
+          tone: this.cannonTone,
+          reflected: false,
+          radius: this.cannonTone === 'PURPLE' ? 11 : 10,
+          life: 0,
+        });
+        this.cannonRecoil = 10;
+        this.cannonRecoilVel = 0;
+        this.cannonSpringVel -= 0.08;
+        this.antennaVel -= 0.25;
+        this.vx -= this.facing * 1.1;
+        const hex = TONE_HEX[this.cannonTone].mid;
+        Effects.addShockwave(m.x, m.y, hex, 46, 3);
+        Effects.spawnParticles(m.x, m.y, hex, 10, 3.8, 2.0);
+        Sound.bossSlam();
+      }
+
+      if (nextT >= endAt) {
+        this.tankState = 'IDLE';
+        this.tankCooldown = isFollowup ? 115 : 88 + Math.random() * 44;
+        this.cannonDelayFeint = false;
+      }
+      return;
+    }
+
+    // 3. ぶっとびブースト (Rear thermal charge -> runaway high-speed ram!)
+    if (this.tankState === 'BOOST') {
+      if (t === 0) Sound.bossWarn(true);
+      if (nextT < 46) {
+        this.boostCharge = nextT / 46;
+        // Aim facing toward player at windup start
+        if (nextT < 24 && absDx > 40) {
+          this.facing = dx >= 0 ? 1 : -1;
+        }
+        this.vx = lerp(this.vx, -this.facing * 0.35, 0.2 * dt);
+        if (Math.random() < 0.55) {
+          const rearX = this.x - this.facing * 116;
+          Effects.spawnParticles(rearX, gy - 68 + (Math.random() - 0.5) * 26, '#ff8833', 2, 2.2, 1.4);
+        }
+      } else if (nextT < 82) {
+        this.boostCharge = 1.0;
+        const dashSpd = 6.4;
+        this.vx = this.facing * dashSpd;
+        // Ram straight through mines on the road -> triggers explosive self-hit chain!
+        this.triggerMinesInRadius(this.x + this.facing * 24, gy, 88, 1);
+        // Ram player (can dash/jump over!)
+        if (absDx <= 112 && Math.abs(player.y - gy) <= 84) {
+          player.receiveAttack(28, this.facing, this.x, gy - 42, false, this, null, {
+            knockSpeedX: 8.2,
+            knockSpeedY: -3.6,
+          });
+        }
+        if (Math.random() < 0.7) {
+          const rearX = this.x - this.facing * 124;
+          Effects.spawnParticles(rearX, gy - 68, '#ffaa44', 3, 3.2, 2.2);
+          Effects.spawnParticles(rearX, gy - 26, '#38f0b8', 2, 2.4, 1.8);
+        }
+        // Hit arena boundary -> spark halt
+        if ((this.facing === 1 && this.x >= WW() - 180) || (this.facing === -1 && this.x <= 180)) {
+          this.tankTimer = 82;
+          Sound.bossSlam();
+          Effects.addShockwave(this.x + this.facing * 90, gy - 48, '#ff8833', 80, 3);
+        }
+      } else if (nextT < 108) {
+        this.boostCharge = Math.max(0, 1 - (nextT - 82) / 26);
+        this.vx = lerp(this.vx, 0, Math.min(1, 0.14 * dt));
+      } else {
+        this.boostCharge = 0;
+        this.tankState = 'IDLE';
+        this.tankCooldown = 104 + Math.random() * 44;
+      }
+      return;
+    }
+
+    // 4. 3連小型ミサイル (Hatch opens -> launch 3 rockets skyward -> staggered drop!)
+    if (this.tankState === 'MISSILES') {
+      this.hatchOpen = nextT < 56 ? lerp(this.hatchOpen, 1, 0.18 * dt) : lerp(this.hatchOpen, 0, 0.12 * dt);
+      if (t === 0) Sound.bossWarn(false);
+      const launchMarks = [18, 28, 38];
+      const offsets = [-82, 0, 88];
+      for (let idx = 0; idx < launchMarks.length; idx++) {
+        if (crossed(launchMarks[idx])) {
+          const targetX = clamp(player.x + offsets[idx] + (Math.random() - 0.5) * 28, 60, WW() - 60);
+          this.missiles.push({
+            x: this.corePos!.x - this.facing * 12,
+            y: this.corePos!.y - 26,
+            vx: (Math.random() - 0.5) * 1.4,
+            vy: -7.5 - Math.random() * 1.2,
+            targetX,
+            phase: 'RISE',
+            timer: 46 + idx * 24,
+          });
+          Sound.dash();
+          Effects.spawnParticles(this.corePos!.x, this.corePos!.y - 32, '#ffe066', 6, 2.2, 1.5);
+        }
+      }
+      if (nextT >= 76) {
+        this.tankState = 'IDLE';
+        this.tankCooldown = 108 + Math.random() * 44;
+      }
+      return;
+    }
+
+    // 5. スモークボム (Thick concealing smoke around body — read telegraphs ONLY!)
+    if (this.tankState === 'SMOKE') {
+      if (crossed(10)) {
+        Sound.dash();
+        this.smokeActiveTimer = 290;
+        this.spawnSmokeBurst(18, true);
+        Effects.addShockwave(this.x, gy - 26, '#7ef0ce', 120, 3);
+      }
+      if (nextT >= 34) {
+        this.tankState = 'IDLE';
+        this.tankCooldown = 68 + Math.random() * 30;
+      }
+    }
+  },
+
+  updateSnailAI(dt: number, player: PlayerInterface) {
+    const gy = GY();
+    const dx = player.x - this.x;
+    const absDx = Math.abs(dx);
+    const t = this.snailTimer;
+
+    if (this.state === 'STAGGER' || this.state === 'DEAD') return;
+
+    if (this.snailState === 'IDLE') {
+      this.snailCooldown -= dt;
+      this.tankRetract = lerp(this.tankRetract, 0, Math.min(1, 0.12 * dt));
+      this.headRearAngle = lerp(this.headRearAngle, 0, Math.min(1, 0.12 * dt));
+      this.headReachOffset = lerp(this.headReachOffset, 0, Math.min(1, 0.12 * dt));
+      if (this.snailCooldown > 0) return;
+
+      // Avoid launching a huge snail attack mid-Boost ram
+      if (this.tankState === 'BOOST') {
+        this.snailCooldown = 28;
+        return;
+      }
+
+      const hpRatio = this.hp / this.maxHp;
+      const canRetreat = hpRatio < 0.88 && this.shellRetreatCooldown <= 0;
+      const canHeadbutt = this.headbuttCooldown <= 0 && absDx < 380;
+
+      const r = Math.random();
+      if (canRetreat && r < 0.28) {
+        this.snailState = 'SHELL_RETREAT';
+        this.healTickTimer = 0;
+        this.snailTimer = 0;
+        Sound.slimeSquish();
+      } else if (canHeadbutt && r < 0.62) {
+        this.snailState = 'HEADBUTT';
+        this.headbuttHitDone = false;
+        this.headbuttWaveDone = false;
+        this.headbuttFollowupDone = false;
+        this.snailTimer = 0;
+        // Interrupt idle tank so it pairs cleanly into follow-up cannon shot
+        if (this.tankState !== 'MISSILES' && this.tankState !== 'SMOKE') {
+          this.tankState = 'IDLE';
+          this.tankCooldown = 999;
+        }
+        Sound.bossWarn(true);
+      } else {
+        this.snailState = 'BRAINWASH';
+        this.brainwashFired = false;
+        this.snailTimer = 0;
+        Sound.eyeFlash();
+      }
+      return;
+    }
+
+    this.snailTimer += dt;
+
+    // 1. 殻籠り (Retreats inside tank & heals HP over time; cracked by Mine OR Heavy Strike!)
+    if (this.snailState === 'SHELL_RETREAT') {
+      this.tankRetract = lerp(this.tankRetract, 1, Math.min(1, 0.08 * dt));
+      this.vx = lerp(this.vx, 0, Math.min(1, 0.12 * dt));
+      this.healTickTimer += dt;
+      if (this.healTickTimer >= 34 && this.hp < this.maxHp) {
+        this.healTickTimer = 0;
+        const healAmt = 115;
+        this.hp = Math.min(this.maxHp, this.hp + healAmt);
+        this.delayedHp = Math.max(this.delayedHp, this.hp);
+        Effects.spawnParticles(this.corePos!.x, this.corePos!.y, '#38f0b8', 7, 2.2, 1.8, -0.04);
+        Effects.spawnFloatingText(this.corePos!.x, this.corePos!.y - 24, `+${healAmt}`, '#66ffbb', 16);
+        Sound.magicCast();
+      }
+      if (t >= 340) {
+        this.snailState = 'IDLE';
+        this.shellRetreatCooldown = 480;
+        this.snailCooldown = 140;
+      }
+      return;
+    }
+
+    // 2. 洗脳でん波 (Glowing tentacles emit RED psychic wave -> reverses Left/Right for ~5s!)
+    if (this.snailState === 'BRAINWASH') {
+      this.vx = lerp(this.vx, 0, Math.min(1, 0.1 * dt));
+      if (t < 58) {
+        // Dramatic swelling charge on eyeless glowing tentacles
+        this.headRearAngle = lerp(this.headRearAngle, -0.22, Math.min(1, 0.08 * dt));
+        if (Math.random() < 0.35) {
+          Effects.spawnParticles(this.headPos!.x, this.headPos!.y - 36, '#ff44aa', 1, 2.0, 1.4);
+        }
+      } else if (!this.brainwashFired && t >= 58) {
+        this.brainwashFired = true;
+        this.headRearAngle = 0.14;
+        this.headReachOffset = 10;
+        this.waves.push({
+          x: this.headPos!.x + this.facing * 18,
+          y: gy - 34,
+          vx: this.facing * 5.2,
+          life: 0,
+          maxLife: 150,
+          hitPlayer: false,
+          kind: 'BRAINWASH',
+          r: 22,
+        });
+        Sound.bossWarn(true);
+        Effects.addShockwave(this.headPos!.x, this.headPos!.y - 26, '#ff44aa', 62, 3);
+      } else if (t >= 86) {
+        this.snailState = 'IDLE';
+        this.snailCooldown = 155 + Math.random() * 55;
+      }
+      return;
+    }
+
+    // 3. 天変地異ヘッドバット (Slow suction windup -> monstrous headbutt -> omni shockwave -> cannon follow-up -> falling rubble!)
+    if (this.snailState === 'HEADBUTT') {
+      if (t < 82) {
+        // Agonizingly slow rear-up WITH strong player suction pull!
+        const p = t / 82;
+        this.headRearAngle = lerp(this.headRearAngle, -0.52, Math.min(1, 0.05 * dt));
+        this.headReachOffset = lerp(this.headReachOffset, -14, Math.min(1, 0.06 * dt));
+        this.vx = lerp(this.vx, -this.facing * 0.25, Math.min(1, 0.1 * dt));
+        if (player.applyExternalForce && absDx > 90 && absDx < 480) {
+          const pullDir = this.x > player.x ? 1 : -1;
+          player.applyExternalForce(pullDir * (0.9 + p * 1.45) * dt, 0);
+        }
+        if (Math.random() < 0.48) {
+          const sDir = Math.random() < 0.5 ? -1 : 1;
+          Effects.spawnParticles(
+            this.x + sDir * (140 + Math.random() * 140),
+            gy - 12 - Math.random() * 34,
+            '#38f0b8',
+            1,
+            -sDir * 2.2,
+            1.4
+          );
+        }
+      } else if (t < 96) {
+        // Monstrous forward surge headbutt!
+        this.headRearAngle = lerp(this.headRearAngle, 0.36, Math.min(1, 0.35 * dt));
+        this.headReachOffset = lerp(this.headReachOffset, 24, Math.min(1, 0.35 * dt));
+        this.vx = this.facing * 4.4;
+        if (!this.headbuttHitDone && t >= 87) {
+          this.headbuttHitDone = true;
+          Sound.bossSlam();
+          Sound.bossRoar();
+          Effects.triggerHitStop(7, 8);
+          Effects.triggerImpactFrame(1);
+          const impactX = this.x + this.facing * 148;
+          Effects.addShockwave(impactX, gy - 16, '#ff4433', 140, 5);
+          Effects.spawnHeavyImpact(impactX, gy - 18, this.facing, '#38f0b8');
+          // Direct headbutt impact -> heavy knockback
+          if (Math.abs(player.x - impactX) <= 102 && Math.abs(player.y - gy) <= 78) {
+            player.receiveAttack(34, this.facing, impactX, gy - 26, false, this, null, {
+              knockSpeedX: 9.0,
+              knockSpeedY: -4.2,
+            });
+          }
+          // Omnidirectional shockwaves & mine detonation!
+          if (!this.headbuttWaveDone) {
+            this.headbuttWaveDone = true;
+            this.triggerMinesInRadius(impactX, gy, 145, 1);
+            this.waves.push(
+              {
+                x: impactX,
+                y: gy - 12,
+                vx: -5.4,
+                life: 0,
+                maxLife: 130,
+                hitPlayer: false,
+                kind: 'SHOCKWAVE',
+                r: 18,
+              },
+              {
+                x: impactX,
+                y: gy - 12,
+                vx: 5.4,
+                life: 0,
+                maxLife: 130,
+                hitPlayer: false,
+                kind: 'SHOCKWAVE',
+                r: 18,
+              }
+            );
+            // Spawn 4 falling ruin rubble rocks across the arena!
+            for (let k = 0; k < 4; k++) {
+              const rx = clamp(player.x + (k - 1.5) * 125 + (Math.random() - 0.5) * 40, 65, WW() - 65);
+              this.rubble.push({
+                x: rx,
+                y: -30 - k * 34,
+                vy: 0,
+                targetX: rx,
+                warnTimer: 32 + k * 14,
+                size: 16 + Math.floor(Math.random() * 10),
+                rot: Math.random() * Math.PI,
+              });
+            }
+          }
+        }
+      } else {
+        // Recover upright seamlessly (NO goofy stuck-in-ground opening!) and trigger tank follow-up cannon!
+        this.vx = lerp(this.vx, 0, Math.min(1, 0.16 * dt));
+        this.headRearAngle = lerp(this.headRearAngle, 0, Math.min(1, 0.12 * dt));
+        this.headReachOffset = lerp(this.headReachOffset, 0, Math.min(1, 0.12 * dt));
+        if (!this.headbuttFollowupDone && t >= 104) {
+          this.headbuttFollowupDone = true;
+          this.tankState = 'FOLLOWUP_SHOT';
+          this.tankTimer = 0;
+          this.cannonTone = Math.random() < 0.55 ? 'YELLOW' : 'PURPLE';
+          this.cannonFired = false;
+          this.cannonDelayFeint = false;
+        }
+        if (t >= 130) {
+          this.snailState = 'IDLE';
+          this.headbuttCooldown = 430;
+          this.snailCooldown = 160 + Math.random() * 50;
+          if (this.tankCooldown > 200) this.tankCooldown = 115;
+        }
+      }
+    }
+  },
+
+  updateCombatEntities(dt: number, player: PlayerInterface) {
+    const gy = GY();
+
+    // 1. Landmines (arm, blink, staggered chain fuse, auto-expire)
+    for (let i = this.mines.length - 1; i >= 0; i--) {
+      const m = this.mines[i];
+      m.blinkPhase += 0.18 * dt;
+      m.life += dt;
+      if (m.armedTimer > 0) m.armedTimer = Math.max(0, m.armedTimer - dt);
+
+      if (m.fuseTimer >= 0) {
+        m.fuseTimer -= dt;
+        if (m.fuseTimer <= 0) {
+          this.mines.splice(i, 1);
+          this.detonateMine(m, player);
+        }
+        continue;
+      }
+
+      if (m.life >= m.maxLife) {
+        Effects.spawnParticles(m.x, gy - 6, '#3ee8a8', 4, 1.4, 1.0);
+        this.mines.splice(i, 1);
+      }
+    }
+
+    // 2. Cannon Shells (YELLOW parry-reflects straight back, RED/PURPLE detonate mines!)
+    for (let i = this.shells.length - 1; i >= 0; i--) {
+      const sh = this.shells[i];
+      sh.life += dt;
+      sh.x += sh.vx * dt;
+      sh.y += sh.vy * dt;
+
+      // Any cannon shell touching a live landmine detonates it!
+      if (sh.y >= gy - 44) {
+        this.triggerMinesInRadius(sh.x, gy, 42, 1);
+      }
+
+      // Reflected YELLOW shell smashing straight back into Gar Scheltzer!
+      if (sh.reflected && !sh.hitBoss) {
+        const distCore = Math.hypot(sh.x - this.corePos!.x, sh.y - (this.corePos!.y + 8));
+        if (distCore <= 68 || (Math.abs(sh.x - this.x) <= 58 && sh.y >= gy - 120)) {
+          sh.hitBoss = true;
+          this.shells.splice(i, 1);
+          this.cannonRecoil = 9;
+          this.antennaVel += 0.45;
+          Effects.triggerHitStop(7, 6);
+          Effects.triggerImpactFrame(1);
+          Effects.addShockwave(sh.x, sh.y, '#ffe055', 96, 4);
+          Effects.spawnHeavyImpact(sh.x, sh.y, Math.sign(sh.vx) || 1, '#ffe055');
+          if (this.snailState === 'SHELL_RETREAT') {
+            this.crackShellRetreat('跳弾', player);
+          } else {
+            this.applyGimmickDamage(290, 42, sh.x, sh.y, '跳弾 290!!', '#ffe055', 24);
+          }
+          continue;
+        }
+      }
+
+      // Unreflected shell hitting player
+      if (!sh.reflected) {
+        const pDist = Math.hypot(sh.x - player.x, sh.y - (player.y - 12));
+        if (pDist <= sh.radius + 14) {
+          const canParry = sh.tone === 'YELLOW';
+          const kDir = sh.vx >= 0 ? 1 : -1;
+          const prevHp = player.hp;
+          const prevInv = player.invulnTimer;
+          player.receiveAttack(
+            sh.tone === 'PURPLE' ? 28 : sh.tone === 'RED' ? 26 : 22,
+            kDir,
+            sh.x,
+            sh.y,
+            canParry,
+            this,
+            canParry
+              ? () => {
+                  // Reflect straight back toward Gar Scheltzer's turret core!
+                  sh.reflected = true;
+                  const ang = Math.atan2(this.corePos!.y + 6 - sh.y, this.corePos!.x - sh.x);
+                  sh.vx = Math.cos(ang) * 9.8;
+                  sh.vy = Math.sin(ang) * 9.8;
+                  sh.life = 0;
+                  Effects.addShockwave(sh.x, sh.y, '#ffe055', 56, 3);
+                  Effects.spawnFloatingText(sh.x, sh.y - 20, '跳弾!!', '#ffe055', 20);
+                }
+              : null,
+            sh.tone === 'PURPLE'
+              ? { purpleGuardBreak: true, stunFrames: 42, knockSpeedX: 6.2, knockSpeedY: -2.8 }
+              : sh.tone === 'RED'
+                ? { knockSpeedX: 6.0, knockSpeedY: -2.8 }
+                : undefined
+          );
+          if (sh.reflected) continue;
+          // Remove shell if hit, guarded, or unparryable (dodge i-frames let it fly past cleanly)
+          const blocked = prevInv <= 0 && (player.state === 'GUARD' || player.state === 'PARRY');
+          if (player.hp < prevHp || blocked || player.state === 'GUARD_BREAK' || (prevInv <= 0 && !canParry)) {
+            Effects.addShockwave(sh.x, sh.y, TONE_HEX[sh.tone].mid, 60, 3);
+            this.shells.splice(i, 1);
+            continue;
+          }
+        }
+      }
+
+      // Ground impact or out-of-bounds
+      if (sh.y >= gy - 6 || sh.x < -80 || sh.x > WW() + 80 || sh.life > 240) {
+        if (sh.y >= gy - 6) {
+          Effects.addShockwave(sh.x, gy - 6, TONE_HEX[sh.tone].mid, sh.tone === 'RED' ? 76 : 48, 3);
+          this.triggerMinesInRadius(sh.x, gy, sh.tone === 'RED' ? 88 : 54, 1);
+          Sound.bossStep();
+        }
+        this.shells.splice(i, 1);
+      }
+    }
+
+    // 3. 3連小型ミサイル
+    for (let i = this.missiles.length - 1; i >= 0; i--) {
+      const ms = this.missiles[i];
+      if (ms.phase === 'RISE') {
+        ms.x += ms.vx * dt;
+        ms.y += ms.vy * dt;
+        if (Math.random() < 0.7) {
+          Effects.spawnParticles(ms.x, ms.y + 6, '#ffaa44', 1, 1.2, 1.2);
+        }
+        if (ms.y < -55) {
+          ms.phase = 'WAIT';
+          ms.x = ms.targetX;
+        }
+      } else if (ms.phase === 'WAIT') {
+        ms.timer -= dt;
+        if (ms.timer <= 0) {
+          ms.phase = 'FALL';
+          ms.y = -40;
+          ms.vy = 8.4;
+        }
+      } else {
+        ms.y += ms.vy * dt;
+        ms.vy += 0.3 * dt;
+        if (ms.y >= gy - 6) {
+          Sound.bossSlam();
+          Effects.addShockwave(ms.targetX, gy - 8, '#ff6633', 72, 4);
+          Effects.spawnHeavyImpact(ms.targetX, gy - 8, 1, '#ffaa33');
+          this.triggerMinesInRadius(ms.targetX, gy, 76, 1);
+          if (Math.abs(player.x - ms.targetX) <= 44 && Math.abs(player.y - gy) <= 68) {
+            player.receiveAttack(24, player.x >= ms.targetX ? 1 : -1, ms.targetX, gy - 14, false, this, null, {
+              knockSpeedX: 4.8,
+              knockSpeedY: -3.2,
+            });
+          }
+          this.missiles.splice(i, 1);
+        }
+      }
+    }
+
+    // 4. Falling Ruin Rubble (from 天変地異ヘッドバット)
+    for (let i = this.rubble.length - 1; i >= 0; i--) {
+      const rb = this.rubble[i];
+      if (rb.warnTimer > 0) {
+        rb.warnTimer -= dt;
+        continue;
+      }
+      rb.vy += 0.42 * dt;
+      rb.y += rb.vy * dt;
+      rb.rot += 0.08 * dt;
+      if (rb.y >= gy - rb.size * 0.5) {
+        Sound.bossStep();
+        Effects.spawnParticles(rb.targetX, gy - 4, '#6a7a74', 8, 3.2, 2.2, 0.14);
+        this.triggerMinesInRadius(rb.targetX, gy, 56, 1);
+        if (Math.abs(player.x - rb.targetX) <= rb.size + 14 && Math.abs(player.y - gy) <= 48) {
+          player.receiveAttack(18, player.x >= rb.targetX ? 1 : -1, rb.targetX, gy - 12, false, this, null, {
+            knockSpeedX: 4.0,
+            knockSpeedY: -2.4,
+          });
+        }
+        this.rubble.splice(i, 1);
+      }
+    }
+
+    // 5. Psychic Brainwash Wave & Headbutt Shockwaves
+    for (let i = this.waves.length - 1; i >= 0; i--) {
+      const wv = this.waves[i];
+      wv.life += dt;
+      wv.x += wv.vx * dt;
+      if (wv.kind === 'SHOCKWAVE') {
+        this.triggerMinesInRadius(wv.x, gy, 32, 1);
+      }
+      if (!wv.hitPlayer) {
+        const hitX = Math.abs(player.x - wv.x) <= wv.r + 12;
+        const hitY =
+          wv.kind === 'BRAINWASH'
+            ? player.y >= gy - 68 && player.y <= gy + 8
+            : player.y >= gy - 42 && player.y <= gy + 8;
+        if (hitX && hitY) {
+          const prevInv = player.invulnTimer;
+          const kDir = wv.vx >= 0 ? 1 : -1;
+          if (wv.kind === 'BRAINWASH') {
+            player.receiveAttack(12, kDir, wv.x, wv.y, false, this, null, {
+              noKnockback: true,
+            });
+            // Apply ~5 seconds Left/Right reversal if not dodged with i-frames!
+            if (prevInv <= 0) {
+              player.reverseTimer = 300;
+              Effects.spawnFloatingText(player.x, player.y - 34, '洗脳・左右反転!!', '#ff55cc', 20);
+              Sound.magicCast();
+              wv.hitPlayer = true;
+            }
+          } else {
+            player.receiveAttack(22, kDir, wv.x, wv.y, false, this, null, {
+              knockSpeedX: 6.8,
+              knockSpeedY: -3.2,
+            });
+            if (prevInv <= 0) wv.hitPlayer = true;
+          }
+        }
+      }
+      if (wv.life >= wv.maxLife || wv.x < -80 || wv.x > WW() + 80) {
+        this.waves.splice(i, 1);
+      }
+    }
   },
 
   update(dt: number, player: PlayerInterface) {
     this.initSprites();
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
     if (this.turnCooldown > 0) this.turnCooldown = Math.max(0, this.turnCooldown - dt);
-    if (this.delayedHp > this.hp) this.delayedHp = Math.max(this.hp, this.delayedHp - 5 * dt);
+    if (this.delayedHp > this.hp) this.delayedHp = Math.max(this.hp, this.delayedHp - 18 * dt);
+    if (this.smokeActiveTimer > 0) this.smokeActiveTimer = Math.max(0, this.smokeActiveTimer - dt);
+    if (this.recentMineHitTimer > 0) this.recentMineHitTimer = Math.max(0, this.recentMineHitTimer - dt);
+    if (this.shellRetreatCooldown > 0) this.shellRetreatCooldown = Math.max(0, this.shellRetreatCooldown - dt);
+    if (this.headbuttCooldown > 0) this.headbuttCooldown = Math.max(0, this.headbuttCooldown - dt);
+
+    const gy = GY();
+
+    // Death sequence
+    if (this.state === 'DEAD') {
+      this.stateTimer = (this.stateTimer ?? 0) + dt;
+      this.deathSmokeTimer += dt;
+      this.vx = lerp(this.vx, 0, Math.min(1, 0.1 * dt));
+      if (this.deathSmokeTimer >= 12) {
+        this.deathSmokeTimer = 0;
+        const rx = this.x + (Math.random() - 0.5) * 180;
+        const ry = gy - 20 - Math.random() * 90;
+        Effects.spawnHeavyImpact(rx, ry, 1, '#ff8833');
+        Effects.addShockwave(rx, ry, '#3ee8a8', 65, 3);
+        Sound.bossStep();
+      }
+      this.updateVisuals(dt);
+      return;
+    }
+
+    // Stagger state (Fatal strike window earned via posture break!)
+    if (this.state === 'STAGGER') {
+      this.staggerTimer += dt;
+      this.vx = lerp(this.vx, 0, Math.min(1, 0.15 * dt));
+      this.tankRetract = lerp(this.tankRetract, 0, Math.min(1, 0.1 * dt));
+      this.headRearAngle = lerp(this.headRearAngle, 0.12, Math.min(1, 0.1 * dt));
+      if (this.staggerTimer >= 150) {
+        this.state = 'IDLE';
+        this.staggerTimer = 0;
+        this.fatalTaken = false;
+      }
+      this.corePos!.x = this.x + this.facing * (-34 + this.shellShiftX);
+      this.corePos!.y = gy - 86 + this.bodyBounce + this.shellHeaveY;
+      this.headPos!.x = this.x + this.facing * 134;
+      this.headPos!.y = gy - 25;
+      this.updateCombatEntities(dt, player);
+      this.updateVisuals(dt);
+      return;
+    }
+
+    this.updatePosture!(dt);
 
     const dx = player.x - this.x;
     const absDx = Math.abs(dx);
-    const gy = GY();
 
-    if (this.turnCooldown <= 0 && absDx > 105) {
+    // Facing turn (suppressed during Boost ram / Headbutt / Shell Retreat)
+    if (
+      this.turnCooldown <= 0 &&
+      absDx > 105 &&
+      this.tankState !== 'BOOST' &&
+      this.snailState !== 'HEADBUTT' &&
+      this.snailState !== 'SHELL_RETREAT'
+    ) {
       const desiredDir = dx >= 0 ? 1 : -1;
       if (desiredDir !== this.facing) {
         this.facing = desiredDir;
-        this.turnCooldown = 72;
+        this.turnCooldown = 78;
         this.cannonSpringVel += 0.02;
         this.antennaVel -= 0.14;
       }
     }
 
-    this.modeTimer -= dt;
-    if (this.modeTimer <= 0) {
-      if (absDx > 250) {
-        this.moveMode = 'ADVANCE';
-        this.modeTimer = 85 + Math.random() * 55;
-      } else if (absDx < 120) {
-        this.moveMode = 'RETREAT';
-        this.modeTimer = 50 + Math.random() * 35;
-      } else if (this.moveMode === 'PAUSE') {
-        this.moveMode = Math.random() < 0.72 ? 'ADVANCE' : 'RETREAT';
-        this.modeTimer = 60 + Math.random() * 50;
-      } else {
-        this.moveMode = 'PAUSE';
-        this.modeTimer = 55 + Math.random() * 45;
+    // Slow snail locomotion (when not overridden by Boost, Headbutt, or Shell Retreat)
+    const freeMove =
+      this.tankState !== 'BOOST' &&
+      this.snailState !== 'HEADBUTT' &&
+      this.snailState !== 'SHELL_RETREAT' &&
+      this.snailState !== 'BRAINWASH';
+
+    if (freeMove) {
+      this.modeTimer -= dt;
+      if (this.modeTimer <= 0) {
+        if (absDx > 250) {
+          this.moveMode = 'ADVANCE';
+          this.modeTimer = 85 + Math.random() * 55;
+        } else if (absDx < 120) {
+          this.moveMode = 'RETREAT';
+          this.modeTimer = 50 + Math.random() * 35;
+        } else if (this.moveMode === 'PAUSE') {
+          this.moveMode = Math.random() < 0.72 ? 'ADVANCE' : 'RETREAT';
+          this.modeTimer = 60 + Math.random() * 50;
+        } else {
+          this.moveMode = 'PAUSE';
+          this.modeTimer = 55 + Math.random() * 45;
+        }
       }
+
+      let targetVx = 0;
+      const crawlStride = 0.78 + 0.36 * (0.5 + 0.5 * Math.sin(this.crawlPhase + 0.25));
+      if (this.moveMode === 'ADVANCE' && absDx > 142) {
+        targetVx = this.facing * 0.46 * crawlStride;
+      } else if (this.moveMode === 'RETREAT') {
+        targetVx = -this.facing * 0.28 * crawlStride;
+      }
+      this.vx = lerp(this.vx, targetVx, Math.min(1, 0.07 * dt));
     }
 
-    let targetVx = 0;
-    // Heavy, slow snail creep with a gentle inching surge
-    const crawlStride = 0.78 + 0.36 * (0.5 + 0.5 * Math.sin(this.crawlPhase + 0.25));
-    if (this.moveMode === 'ADVANCE' && absDx > 142) {
-      targetVx = this.facing * 0.46 * crawlStride;
-    } else if (this.moveMode === 'RETREAT') {
-      targetVx = -this.facing * 0.28 * crawlStride;
-    }
     const prevVx = this.vx;
-    this.vx = lerp(this.vx, targetVx, Math.min(1, 0.07 * dt));
     const prevX = this.x;
     this.x = clamp(this.x + this.vx * dt, 175, WW() - 175);
     const movedDx = this.x - prevX;
     const isMoving = Math.abs(movedDx) > 0.02;
     this.state = isMoving ? 'MOVE' : 'IDLE';
 
-    // Drive wheel rotation, tread scrolling, peristaltic crawl wave & pedal ripple from actual movement
+    // Run independent Tank & Snail AIs!
+    this.updateTankAI(dt, player);
+    this.updateSnailAI(dt, player);
+
+    // Passive landmine dropping behind tail while crawling!
+    if (isMoving && freeMove) {
+      this.mineSpawnTimer -= dt;
+      if (this.mineSpawnTimer <= 0) {
+        this.mineSpawnTimer = 145 + Math.random() * 90;
+        if (Math.random() < 0.78) {
+          this.spawnMine(this.x - this.facing * 144);
+        }
+      }
+    }
+
+    // Drive wheel rotation, tread scrolling, peristaltic crawl wave strictly from actual travel
     const speedRatio = clamp(Math.abs(this.vx) / 0.46, 0, 1);
     this.crawlSpeed = lerp(this.crawlSpeed, isMoving ? speedRatio : 0, Math.min(1, 0.12 * dt));
     this.crawlAmp = lerp(
       this.crawlAmp,
-      isMoving ? clamp(speedRatio * 1.15, 0.35, 1) : 0,
+      isMoving && freeMove ? clamp(speedRatio * 1.15, 0.35, 1) : 0,
       Math.min(1, (isMoving ? 0.09 : 0.08) * dt)
     );
     if (isMoving) {
@@ -1832,41 +3284,46 @@ export const TankSnailBoss: BossEntity & {
       Math.min(1, 0.1 * dt)
     );
 
-    // Heavy natural bounce & subtle pitch of the tank resting on the snail's back
     const targetBounce = isMoving
       ? Math.sin(this.crawlPhase * 2 - 0.6) * 0.75 * speedRatio
       : Math.sin(this.breathPhase) * 0.65;
     this.bodyBounce = lerp(this.bodyBounce, targetBounce, Math.min(1, 0.18 * dt));
 
+    const boostTilt = this.tankState === 'BOOST' ? -0.045 * this.boostCharge : 0;
     const targetPitch =
       -this.vx * this.facing * 0.018 +
       this.shellRoll +
+      boostTilt +
       (isMoving
         ? Math.cos(this.crawlPhase - 0.5) * 0.008
         : Math.sin(this.breathPhase * 0.7) * 0.005);
     const prevPitch = this.bodyPitch;
     this.bodyPitch = lerp(this.bodyPitch, targetPitch, Math.min(1, 0.1 * dt));
 
-    // Elevated main cannon independent suspension & attack recoil spring
+    // Main cannon independent suspension & aiming during Cannon attacks
     const pitchImpulse = (this.bodyPitch - prevPitch) * 0.75;
-    const restCannon =
-      -0.21 +
-      (isMoving
-        ? Math.sin(this.crawlPhase - 0.8) * 0.018 * speedRatio
-        : Math.sin(this.breathPhase * 0.8) * 0.008);
+    const aimingCannon = this.tankState === 'CANNON' || this.tankState === 'FOLLOWUP_SHOT';
+    const restCannon = aimingCannon
+      ? this.cannonAimAngle
+      : -0.21 +
+        (isMoving
+          ? Math.sin(this.crawlPhase - 0.8) * 0.018 * speedRatio
+          : Math.sin(this.breathPhase * 0.8) * 0.008);
     const springForce =
-      (restCannon - this.cannonAngle) * 0.08 - this.cannonSpringVel * 0.24 - pitchImpulse;
+      (restCannon - this.cannonAngle) * (aimingCannon ? 0.18 : 0.08) -
+      this.cannonSpringVel * 0.24 -
+      pitchImpulse;
     this.cannonSpringVel += springForce * dt;
-    this.cannonAngle = clamp(this.cannonAngle + this.cannonSpringVel * dt, -0.36, -0.06);
+    this.cannonAngle = clamp(this.cannonAngle + this.cannonSpringVel * dt, -0.4, 0.12);
 
     this.cannonRecoilVel += (-this.cannonRecoil * 0.16 - this.cannonRecoilVel * 0.28) * dt;
-    this.cannonRecoil = clamp(this.cannonRecoil + this.cannonRecoilVel * dt, 0, 11);
+    this.cannonRecoil = clamp(this.cannonRecoil + this.cannonRecoilVel * dt, 0, 12);
 
     // Whip antenna spring sway with acceleration & wind
     const accelKick = (this.vx - prevVx) * this.facing * -0.55;
     const antRest = -0.04 + Math.sin(this.breathPhase * 1.4) * 0.045;
     this.antennaVel += ((antRest - this.antennaAngle) * 0.11 - this.antennaVel * 0.18 + accelKick) * dt;
-    this.antennaAngle = clamp(this.antennaAngle + this.antennaVel * dt, -0.58, 0.48);
+    this.antennaAngle = clamp(this.antennaAngle + this.antennaVel * dt, -0.62, 0.52);
 
     // Subtle directional lean of the eyeless glowing upper tentacles
     const eyeBaseX = this.x + this.facing * 134;
@@ -1876,9 +3333,9 @@ export const TankSnailBoss: BossEntity & {
     const targetStalkAngle = clamp(Math.atan2(targetLookDy, targetLookDx) * 0.22, -0.2, 0.14);
     this.stalkLookAngle = lerp(this.stalkLookAngle, targetStalkAngle, Math.min(1, 0.08 * dt));
 
-    // Dynamic exhaust smoke puffs from the exact rear twin smokestack mouths
+    // Exhaust smoke puffs from twin rear smokestacks
     this.puffTimer += dt;
-    const puffInterval = isMoving ? 15 : 24;
+    const puffInterval = this.tankState === 'BOOST' ? 4 : isMoving ? 15 : 24;
     if (this.puffTimer >= puffInterval) {
       this.puffTimer = 0;
       const rearDir = -this.facing;
@@ -1887,18 +3344,23 @@ export const TankSnailBoss: BossEntity & {
       this.exhaustPuffs.push({
         x: this.x + pipe.ox + this.facing * this.shellShiftX,
         y: gy + pipe.oy + this.bodyBounce + this.shellHeaveY,
-        vx: rearDir * (0.44 + Math.random() * 0.28) - this.vx * 0.2,
+        vx: rearDir * (this.tankState === 'BOOST' ? 1.8 : 0.44 + Math.random() * 0.28) - this.vx * 0.2,
         vy: -(0.7 + Math.random() * 0.42),
         size: isMoving ? 9 : 6,
         maxSize: isMoving ? 20 + Math.random() * 6 : 13 + Math.random() * 4,
         life: 0,
         maxLife: isMoving ? 54 + Math.random() * 20 : 44 + Math.random() * 18,
-        tinted: Math.random() < 0.42,
+        tinted: this.snailState === 'SHELL_RETREAT' || Math.random() < 0.42,
         seed: Math.random() * 10,
       });
     }
 
-    // Restrained emerald slime drops falling from front fender & rear skirt rims
+    // Occasional thick smoke reinforcement while Smoke Bomb is active
+    if (this.smokeActiveTimer > 60 && Math.random() < 0.07 * dt) {
+      this.spawnSmokeBurst(1, false);
+    }
+
+    // Slime drops
     this.dropTimer += dt;
     if (this.dropTimer >= (isMoving ? 42 : 60)) {
       this.dropTimer = 0;
@@ -1914,11 +3376,11 @@ export const TankSnailBoss: BossEntity & {
       });
     }
 
-    // Wet glistening slime trail spawned cleanly right at the actual moving tail tip
+    // Slime trail spawned at tail tip
     const tailDeform = sampleSnailDeform(4 / 320, this.crawlPhase, this.crawlAmp, this.breathPhase);
     const headDeform = sampleSnailDeform(286 / 320, this.crawlPhase, this.crawlAmp, this.breathPhase);
     this.trailTimer += dt;
-    if (isMoving && this.trailTimer >= 12) {
+    if (isMoving && freeMove && this.trailTimer >= 12) {
       this.trailTimer = 0;
       this.slimeTrail.push({
         x: this.x + this.facing * (-148 + tailDeform.dx + (Math.random() - 0.5) * 6),
@@ -1931,9 +3393,11 @@ export const TankSnailBoss: BossEntity & {
 
     this.corePos!.x = this.x + this.facing * (-34 + this.shellShiftX);
     this.corePos!.y = gy - 86 + this.bodyBounce + this.shellHeaveY;
-    this.headPos!.x = this.x + this.facing * (134 + headDeform.dx);
-    this.headPos!.y = gy - 25 + headDeform.dy * 0.65;
+    this.headPos!.x =
+      this.x + this.facing * (134 + headDeform.dx + this.headReachOffset - this.tankRetract * 84);
+    this.headPos!.y = gy - 25 + headDeform.dy * 0.65 + Math.sin(this.headRearAngle) * 34;
 
+    this.updateCombatEntities(dt, player);
     this.updateVisuals(dt);
   },
 
@@ -1968,18 +3432,21 @@ export const TankSnailBoss: BossEntity & {
     const crawlPhase = this.crawlPhase;
     const crawlAmp = this.crawlAmp;
     const breathPhase = this.breathPhase;
-    // Bottom-anchored mapping: sole stays flush on ground while only the upper body undulates
     const mapBodyPoint = (px: number, py: number) => {
       const s = sampleSnailDeform(px / 320, crawlPhase, crawlAmp, breathPhase);
       const destH = clamp(bodyH - s.dy, bodyH - 2, bodyH + 4);
       const scaleY = destH / bodyH;
       const mappedY = bodyBottom - (bodyH - py) * scaleY;
-      return { x: bodyX + px + s.dx, y: mappedY, sample: s };
+      return {
+        x: bodyX + px + s.dx + this.headReachOffset * smoothstep(0.62, 0.9, px / 320),
+        y: mappedY,
+        sample: s,
+      };
     };
     const tailTipLocalX = mapBodyPoint(4, 68).x;
     const throatLocalX = mapBodyPoint(270, 68).x;
 
-    // 2. Grounded contact shadow tracking the actual stretching tail tip to throat arch
+    // 2. Grounded contact shadow
     const shLeft = dir === 1 ? this.x + tailTipLocalX : this.x - throatLocalX;
     const shWidth = Math.max(180, Math.round(throatLocalX - tailTipLocalX));
     ctx.save();
@@ -1989,23 +3456,37 @@ export const TankSnailBoss: BossEntity & {
     ctx.fillRect(Math.round(shLeft + 12), gy - 1, Math.max(150, shWidth - 24), 2);
     ctx.restore();
 
-    // 3. Billowy pixel-art exhaust smoke clouds
+    // 3. Exhaust smoke clouds
     for (const p of this.exhaustPuffs) {
       drawPixelSmoke(ctx, p);
     }
 
-    // Body local transform: +X is forward, y=0 is GROUND (crisp nearest-neighbor pixel art!)
+    // 3b. Active landmines (body drawn beneath boss/smoke; bright blink drawn again on top layer!)
+    for (const m of this.mines) {
+      const mx = Math.round(m.x);
+      ctx.save();
+      ctx.fillStyle = '#0c0c14';
+      ctx.fillRect(mx - 10, gy - 7, 20, 7);
+      ctx.fillStyle = '#363c48';
+      ctx.fillRect(mx - 8, gy - 6, 16, 5);
+      ctx.fillStyle = '#7a2b18';
+      ctx.fillRect(mx - 6, gy - 5, 12, 2);
+      ctx.fillStyle = m.fuseTimer >= 0 ? '#ffe055' : m.armedTimer > 0 ? '#3ee8a8' : '#ff4433';
+      ctx.fillRect(mx - 3, gy - 9, 6, 3);
+      ctx.restore();
+    }
+
+    // Body local transform: +X is forward, y=0 is GROUND
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.translate(Math.round(this.x), Math.round(gy));
     ctx.scale(dir, 1);
 
-    // 4. CRISP PIXEL-ART SNAIL BODY (far appendages behind body -> body -> tank -> near appendages!)
+    // 4. SNAIL BODY (slides smoothly back inside tank during 殻籠り, rears up during ヘッドバット!)
+    const retractShift = -this.tankRetract * 62;
+    const retractAlpha = clamp(1 - this.tankRetract * 0.85, 0.12, 1);
     const nearBrowY = mapBodyPoint(269, 28).y;
 
-    // Helper: silky-smooth tapered 3D cel-shaded pixel tentacle ribbon (NO lumpy square stamping!)
-    // For the near eye-stalk, the outer dark outline is mathematically clipped above the forehead
-    // contour (bodyY + 28) while the flared jade flesh flows cleanly past it — ZERO black notch/hook!
     const drawPixelTentacle = (
       x0: number,
       y0: number,
@@ -2028,7 +3509,6 @@ export const TankSnailBoss: BossEntity & {
         const dx = 2 * inv * (cpx - x0) + 2 * t * (x1 - cpx);
         const dy = 2 * inv * (cpy - y0) + 2 * t * (y1 - cpy);
         const dlen = Math.hypot(dx, dy) || 1;
-        // Organic curved root flare for seamless stalk-to-head transition
         const flare =
           !isFar && t < 0.28 ? Math.pow(1 - t / 0.28, 2.0) * (isMouthFeeler ? 0.9 : 2.8) : 0;
         spine.push({
@@ -2041,7 +3521,6 @@ export const TankSnailBoss: BossEntity & {
         });
       }
 
-      // Build left/right boundary polygons along exact curve normals
       const makeBand = (leftOff: number, rightOff: number, minT = 0): Array<[number, number]> => {
         const left: Array<[number, number]> = [];
         const right: Array<[number, number]> = [];
@@ -2055,7 +3534,6 @@ export const TankSnailBoss: BossEntity & {
         return left.concat(right.reverse());
       };
 
-      // Rasterize crisp 1px pixel-aligned scanline polygon onto the main canvas
       const fillBand = (pts: Array<[number, number]>, color: string, maxYClip = Infinity) => {
         if (pts.length < 3) return;
         let minY = Infinity;
@@ -2086,11 +3564,9 @@ export const TankSnailBoss: BossEntity & {
         }
       };
 
-      // For near eye-stalk: clip dark outline strictly ABOVE the moving rounded brow line so zero black notch pokes in!
       const outlineMaxY = !isFar && !isMouthFeeler ? nearBrowY : Infinity;
       const outlineMinT = isFar ? 0 : isMouthFeeler ? 0.24 : 0;
 
-      // Exact outline ribbon (1px wider on each side than the flesh core)
       const leftOut: Array<[number, number]> = [];
       const rightOut: Array<[number, number]> = [];
       for (const p of spine) {
@@ -2107,7 +3583,6 @@ export const TankSnailBoss: BossEntity & {
         ctx.fillRect(Math.round(end.x - or), Math.round(end.y - or + 1), or * 2, or * 2 - 1);
       }
 
-      // Core shaded edge (matches local head tone smoothly at root)
       if (isFar) {
         fillBand(makeBand(1.0, 1.0), PAL.slimeDark);
         fillBand(makeBand(1.0, 0.35), PAL.slimeMid);
@@ -2117,14 +3592,13 @@ export const TankSnailBoss: BossEntity & {
         fillBand(makeBand(1.0, 0.25), PAL.slimeMid);
         fillBand(makeBand(1.0, -0.35, 0.38), PAL.slimeLight);
       } else {
-        // Near eye-stalk: right/lower edge gets crisp 1px dark shadow only above the moving brow ridge
         fillBand(makeBand(1.0, 1.0, 0.14), PAL.slimeDark, nearBrowY);
         fillBand(makeBand(1.0, 0.45), PAL.slimeLight);
-        // Continuous bright mint top-left rim highlight smoothly merging into forehead crest
         fillBand(makeBand(1.0, -0.15, 0.12), PAL.slimeHi);
       }
     };
 
+    const isBrainwashCharging = this.snailState === 'BRAINWASH' && this.snailTimer < 60;
     const drawSensorStalk = (
       baseX: number,
       baseY: number,
@@ -2135,8 +3609,7 @@ export const TankSnailBoss: BossEntity & {
     ) => {
       const wave = Math.sin(this.stalkWavePhase * 0.72 + phaseOffset) * 0.04;
       const crawlNod = Math.cos(this.crawlPhase + 0.85 + phaseOffset * 0.35) * 0.035 * this.crawlAmp;
-      const ang = baseAng + this.stalkLookAngle * 0.4 + wave + crawlNod;
-      // Start near root cleanly inside the bright dorsal crest (flares smoothly over the black brow line!)
+      const ang = baseAng + this.stalkLookAngle * 0.4 + wave + crawlNod + this.headRearAngle * 0.55;
       const rootOffset = isFar ? 2 : 4.5;
       const rootX = baseX - Math.cos(ang) * rootOffset;
       const rootY = baseY - Math.sin(ang) * rootOffset;
@@ -2160,15 +3633,16 @@ export const TankSnailBoss: BossEntity & {
 
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const glowPulse = (isFar ? 0.16 : 0.22) + Math.sin(this.breathPhase * 1.65 + phaseOffset) * 0.07;
+      const glowPulse =
+        (isBrainwashCharging ? 0.55 : isFar ? 0.16 : 0.22) +
+        Math.sin(this.breathPhase * (isBrainwashCharging ? 5 : 1.65) + phaseOffset) * 0.1;
       const gx = Math.round(tipX);
       const gy2 = Math.round(tipY);
-      ctx.fillStyle = `rgba(56, 240, 184, ${glowPulse.toFixed(2)})`;
-      ctx.fillRect(gx - 5, gy2 - 6, 10, 12);
-      ctx.fillRect(gx - 6, gy2 - 5, 12, 10);
-      ctx.fillStyle = `rgba(140, 255, 224, ${(glowPulse * 0.6).toFixed(2)})`;
-      ctx.fillRect(gx - 3, gy2 - 8, 6, 16);
-      ctx.fillRect(gx - 8, gy2 - 3, 16, 6);
+      ctx.fillStyle = isBrainwashCharging
+        ? `rgba(255, 68, 170, ${clamp(glowPulse, 0.2, 0.85).toFixed(2)})`
+        : `rgba(56, 240, 184, ${glowPulse.toFixed(2)})`;
+      ctx.fillRect(gx - (isBrainwashCharging ? 8 : 5), gy2 - (isBrainwashCharging ? 9 : 6), isBrainwashCharging ? 16 : 10, isBrainwashCharging ? 18 : 12);
+      ctx.fillRect(gx - (isBrainwashCharging ? 9 : 6), gy2 - (isBrainwashCharging ? 8 : 5), isBrainwashCharging ? 18 : 12, isBrainwashCharging ? 16 : 10);
       ctx.globalCompositeOperation = 'source-over';
 
       const orb = isFar ? sp.eyeOrbBack : sp.eyeOrbFront;
@@ -2176,17 +3650,25 @@ export const TankSnailBoss: BossEntity & {
       ctx.restore();
     };
 
-    // 4a. FAR-side appendages drawn BEHIND the snail head for natural 3/4 depth overlap (matches reference!)
     const farEyeRoot = mapBodyPoint(279, 34);
     const farFeelerRoot = mapBodyPoint(291, 49);
     const nearFeelerRoot = mapBodyPoint(286, 53);
     const nearEyeRoot = mapBodyPoint(269, 33);
 
+    // 4a & 4b. Snail Body (retracted inside tank during 殻籠り, rear-up pivot during ヘッドバット!)
     ctx.save();
     if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
-    // Far eye-stalk (right / tilted forward, tucked behind the rounded brow)
+    ctx.globalAlpha = retractAlpha;
+    if (this.tankRetract > 0.01) {
+      ctx.translate(Math.round(retractShift), 0);
+    }
+    if (Math.abs(this.headRearAngle) > 0.01) {
+      ctx.translate(32, -8);
+      ctx.rotate(this.headRearAngle * 0.65);
+      ctx.translate(-32, 8);
+    }
+
     drawSensorStalk(farEyeRoot.x, farEyeRoot.y, 42, -0.78, 1.4, true);
-    // Far mouth feeler (upper-right on far cheek, tucked behind the rounded snout)
     {
       const fx = farFeelerRoot.x;
       const fy = farFeelerRoot.y;
@@ -2195,15 +3677,13 @@ export const TankSnailBoss: BossEntity & {
       const ty = Math.min(-3, fy + 2 + sway);
       drawPixelTentacle(fx, fy, fx + 4, fy + 0.5, tx, ty, 1.5, 1.0, true, true);
     }
-    // 4b. Snail body drawn with ground-anchored, gap-free vertical slices when crawling
+
     if (crawlAmp <= 0.005) {
-      ctx.drawImage(sp.snailBody, bodyX, bodyY);
+      ctx.drawImage(sp.snailBody, bodyX + this.headReachOffset * 0.35, bodyY);
     } else {
       const sliceW = 2;
       const bodyW = sp.snailBody.width;
-      let prevX = Math.round(
-        bodyX + sampleSnailDeform(0, crawlPhase, crawlAmp, breathPhase).dx
-      );
+      let prevX = Math.round(bodyX + sampleSnailDeform(0, crawlPhase, crawlAmp, breathPhase).dx);
       for (let sx = 0; sx < bodyW; sx += sliceW) {
         const nextSx = Math.min(bodyW, sx + sliceW);
         const nextX = Math.round(
@@ -2224,15 +3704,27 @@ export const TankSnailBoss: BossEntity & {
     }
     ctx.restore();
 
-    // Subtle natural upward tilt (-4.3 deg) matching reference — all 5 roadwheels visible!
+    // 5. HEAVY BATTLE-TANK SHELL
     const shellTilt = -0.075 + pitch;
     const shellX = Math.round(-32 + this.shellShiftX);
     const shellY = Math.round(-48 + bounce + this.shellHeaveY);
 
-    // 5. HEAVY BATTLE-TANK SHELL + 5 ROTATING ROADWHEELS + 4 BOLTED SIDE SKIRTS (in front of snail body)
     ctx.save();
     ctx.translate(shellX, shellY);
     ctx.rotate(shellTilt);
+
+    // Rear thermal boost jet flame behind exhausts
+    if (this.boostCharge > 0.08) {
+      const jLen = Math.round(18 + this.boostCharge * 42 + Math.random() * 14);
+      ctx.save();
+      ctx.fillStyle = '#ff6622';
+      ctx.fillRect(-86 - jLen, -42, jLen, 18);
+      ctx.fillStyle = '#ffdd55';
+      ctx.fillRect(-86 - Math.round(jLen * 0.65), -38, Math.round(jLen * 0.65), 10);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-86 - Math.round(jLen * 0.3), -35, Math.round(jLen * 0.3), 4);
+      ctx.restore();
+    }
 
     // 5a. Far exhaust smokestack
     ctx.save();
@@ -2241,29 +3733,66 @@ export const TankSnailBoss: BossEntity & {
     ctx.drawImage(sp.exhaustFar, -12, -40);
     ctx.restore();
 
-    // 5b. Long heavy stepped main cannon emerging cleanly from turret mantlet
+    // 5b. Long stepped main cannon
     ctx.save();
     ctx.translate(34, -61);
     ctx.rotate(this.cannonAngle);
     ctx.translate(-this.cannonRecoil, 0);
     if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
     ctx.drawImage(sp.mainCannon, -12, -15);
+    // Glow tint matching loaded ガラクタ砲撃 color!
+    if (this.tankState === 'CANNON' || this.tankState === 'FOLLOWUP_SHOT') {
+      const tc = TONE_HEX[this.cannonTone];
+      ctx.fillStyle = tc.mid;
+      ctx.globalAlpha = 0.72 + Math.sin(performance.now() * 0.04) * 0.2;
+      ctx.fillRect(94, -5, 18, 10);
+      ctx.fillStyle = tc.core;
+      ctx.fillRect(99, -2, 8, 4);
+    }
     ctx.restore();
 
-    // 5c. Tall heavy tank hull + blocky turret + cupola
+    // 5c. Tank hull + turret + cupola
     ctx.save();
     if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
+    if (this.snailState === 'SHELL_RETREAT') {
+      ctx.filter = `brightness(${(1.12 + Math.sin(performance.now() * 0.015) * 0.1).toFixed(2)})`;
+    }
     ctx.drawImage(sp.tankShell, -TANK_CX, -TANK_CY);
+    // Rear louver glow color cue matching cannon tone / emergency vent!
+    if (this.ventBlastFlash > 0) {
+      ctx.fillStyle = '#ff4422';
+      ctx.globalAlpha = clamp(this.ventBlastFlash * 0.85, 0, 0.85);
+      ctx.fillRect(-54, -74, 24, 22);
+    } else if (this.tankState === 'CANNON' || this.tankState === 'FOLLOWUP_SHOT') {
+      ctx.fillStyle = TONE_HEX[this.cannonTone].mid;
+      ctx.globalAlpha = 0.65;
+      ctx.fillRect(-53, -72, 21, 16);
+    } else if (this.snailState === 'SHELL_RETREAT') {
+      ctx.fillStyle = '#38f0b8';
+      ctx.globalAlpha = 0.45 + Math.sin(performance.now() * 0.016) * 0.2;
+      ctx.fillRect(-53, -72, 21, 16);
+    }
     ctx.restore();
 
-    // 5d. Track housing + animated scrolling tread lugs + 5 genuinely rotating roadwheels!
+    // Missile hatch door popping open on top of turret during 3連小型ミサイル
+    if (this.hatchOpen > 0.02) {
+      ctx.save();
+      ctx.translate(-14, -85);
+      ctx.rotate(-this.hatchOpen * 1.15);
+      ctx.fillStyle = PAL.outlineIron;
+      ctx.fillRect(-10, -5, 22, 6);
+      ctx.fillStyle = PAL.ironLight;
+      ctx.fillRect(-9, -4, 20, 4);
+      ctx.restore();
+    }
+
+    // 5d. Track housing + scrolling tread lugs + 5 rotating roadwheels
     const trackX = -TANK_CX;
     const trackY = -12;
     ctx.save();
     if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
     ctx.drawImage(sp.trackFrame, trackX, trackY);
 
-    // Scrolling bottom tread block highlights strictly synchronized with real movement (extended rear!)
     const treadOff = ((this.treadPhase * 5.2) % 7 + 7) % 7;
     ctx.fillStyle = PAL.ironLight;
     for (let tx = 28 + treadOff; tx <= 144; tx += 7) {
@@ -2279,7 +3808,6 @@ export const TankSnailBoss: BossEntity & {
       }
     }
 
-    // 5 crisp individually rotating steel roadwheels
     for (let i = 0; i < ROADWHEEL_CENTERS.length; i++) {
       const wc = ROADWHEEL_CENTERS[i];
       ctx.save();
@@ -2290,7 +3818,7 @@ export const TankSnailBoss: BossEntity & {
     }
     ctx.restore();
 
-    // 5e. Springy procedural radio whip antenna behind cupola
+    // 5e. Radio whip antenna
     const antBaseX = -32;
     const antBaseY = -93;
     const antTipX = antBaseX + Math.sin(this.antennaAngle) * 20;
@@ -2306,7 +3834,7 @@ export const TankSnailBoss: BossEntity & {
     ctx.fillStyle = PAL.glowCore;
     ctx.fillRect(Math.round(antTipX), Math.round(antTipY - 1), 1, 1);
 
-    // 5f. Near exhaust smokestack bolted to rear engine deck
+    // 5f. Near exhaust smokestack
     ctx.save();
     ctx.translate(-81, -22);
     ctx.rotate(-0.24);
@@ -2314,7 +3842,7 @@ export const TankSnailBoss: BossEntity & {
     ctx.drawImage(sp.exhaustNear, -12, -40);
     ctx.restore();
 
-    // 5g. Foreground bolted side armor skirts (シュルツェン) & front fender
+    // 5g. Side armor skirts
     ctx.save();
     if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
     ctx.drawImage(sp.sideSkirts, -TANK_CX, -33);
@@ -2322,8 +3850,8 @@ export const TankSnailBoss: BossEntity & {
 
     ctx.restore(); // end tank-shell transform
 
-    // Subtle muscular ground-grip pulses strictly along the grounded sole fringe
-    if (crawlAmp > 0.08) {
+    // Subtle grounded grip pulses along sole fringe
+    if (crawlAmp > 0.08 && this.tankRetract < 0.2) {
       const rippleAlpha = clamp(crawlAmp * 0.42, 0, 0.38);
       ctx.save();
       ctx.globalAlpha = rippleAlpha;
@@ -2342,9 +3870,18 @@ export const TankSnailBoss: BossEntity & {
       ctx.restore();
     }
 
-    // 6. NEAR-side lower mouth feeler (小触角) drooping slightly down-right seamlessly from the near cheek
+    // 6 & 7. NEAR-side appendages (retract inside shell during 殻籠り!)
     ctx.save();
     if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
+    ctx.globalAlpha = retractAlpha;
+    if (this.tankRetract > 0.01) {
+      ctx.translate(Math.round(retractShift), 0);
+    }
+    if (Math.abs(this.headRearAngle) > 0.01) {
+      ctx.translate(32, -8);
+      ctx.rotate(this.headRearAngle * 0.65);
+      ctx.translate(-32, 8);
+    }
     {
       const fx = nearFeelerRoot.x;
       const fy = nearFeelerRoot.y;
@@ -2353,19 +3890,190 @@ export const TankSnailBoss: BossEntity & {
       const ty = Math.min(-3, fy + 7 + sway);
       drawPixelTentacle(fx, fy, fx + 3, fy + 2.5, tx, ty, 1.8, 1.15, false, true);
     }
-
-    // 7. NEAR-side eye-stalk (大触角) — taller, steeper, brighter, fused seamlessly into the near crown!
     drawSensorStalk(nearEyeRoot.x, nearEyeRoot.y, 47, -1.04, 0.0, false);
     ctx.restore();
 
     ctx.restore(); // end body facing transform
 
-    // 8. Falling emerald slime drops
+    // 8. Falling slime drops
     for (const d of this.slimeDrops) {
       ctx.fillStyle = PAL.slimeLight;
       ctx.fillRect(Math.round(d.x), Math.round(d.y - d.len), 1, Math.round(d.len));
       ctx.fillStyle = PAL.slimeSpec;
       ctx.fillRect(Math.round(d.x), Math.round(d.y - 1), 1, 2);
+    }
+
+    // 9. Small rising/falling missiles & falling rubble bodies
+    for (const ms of this.missiles) {
+      if (ms.phase === 'WAIT') continue;
+      ctx.save();
+      ctx.translate(Math.round(ms.x), Math.round(ms.y));
+      ctx.rotate(ms.phase === 'RISE' ? -Math.PI / 2 : Math.PI / 2);
+      ctx.fillStyle = '#0c0c14';
+      ctx.fillRect(-7, -4, 14, 8);
+      ctx.fillStyle = '#7a879a';
+      ctx.fillRect(-6, -3, 10, 6);
+      ctx.fillStyle = '#ff4433';
+      ctx.fillRect(4, -2, 3, 4);
+      ctx.fillStyle = '#ffdd55';
+      ctx.fillRect(-9, -2, 3, 4);
+      ctx.restore();
+    }
+
+    for (const rb of this.rubble) {
+      if (rb.warnTimer > 0) continue;
+      ctx.save();
+      ctx.translate(Math.round(rb.x), Math.round(rb.y));
+      ctx.rotate(rb.rot);
+      const s = rb.size;
+      ctx.fillStyle = '#0c0c14';
+      ctx.fillRect(-s / 2, -s / 2, s, s);
+      ctx.fillStyle = '#4a5460';
+      ctx.fillRect(-s / 2 + 2, -s / 2 + 2, s - 4, s - 4);
+      ctx.fillStyle = '#2f6e30';
+      ctx.fillRect(-s / 2 + 2, -s / 2 + 2, Math.max(3, Math.floor(s * 0.45)), 3);
+      ctx.restore();
+    }
+
+    // 10. SMOKE BOMB VEIL (drawn OVER boss body so silhouette hides in fog!)
+    for (const sc of this.smokeClouds) {
+      const lifeRatio = sc.life / sc.maxLife;
+      const alpha = lifeRatio < 0.15 ? lifeRatio / 0.15 : 1 - Math.pow((lifeRatio - 0.15) / 0.85, 1.4);
+      ctx.save();
+      ctx.globalAlpha = clamp(alpha * 0.92, 0, 0.92);
+      const x = Math.round(sc.x);
+      const y = Math.round(sc.y);
+      const r = Math.round(sc.r);
+      ctx.fillStyle = '#182426';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2a3f42';
+      ctx.beginPath();
+      ctx.arc(x - r * 0.16, y - r * 0.16, r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#446866';
+      ctx.beginPath();
+      ctx.arc(x - r * 0.24, y - r * 0.24, r * 0.36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 11. TOP READABILITY LAYER (ALWAYS sharp even through Smoke Bomb fog!)
+    // 11a. Blinking landmine indicator cores & chain fuse rings
+    for (const m of this.mines) {
+      const mx = Math.round(m.x);
+      const fusing = m.fuseTimer >= 0;
+      const blinkOn = fusing || m.armedTimer > 0 ? true : Math.sin(m.blinkPhase) > 0;
+      ctx.save();
+      if (fusing) {
+        const p = 1 - clamp(m.fuseTimer / 9, 0, 1);
+        ctx.strokeStyle = '#ffaa33';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(mx, gy - 8, 12 + p * 44, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (blinkOn) {
+        ctx.fillStyle = fusing ? '#fff2aa' : m.armedTimer > 0 ? '#7ef0ce' : '#ff3333';
+        ctx.fillRect(mx - 2, gy - 10, 4, 4);
+      }
+      ctx.restore();
+    }
+
+    // 11b. Cannon shells
+    for (const sh of this.shells) {
+      const tc = sh.reflected ? { rim: '#ffffff', mid: '#ffe044', core: '#ffffff' } : TONE_HEX[sh.tone];
+      const sx = Math.round(sh.x);
+      const sy = Math.round(sh.y);
+      ctx.save();
+      ctx.fillStyle = tc.rim;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sh.radius + 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = tc.mid;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sh.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = tc.core;
+      ctx.beginPath();
+      ctx.arc(sx - 2, sy - 2, Math.max(2, sh.radius * 0.45), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 11c. Missile & Rubble danger zones
+    for (const ms of this.missiles) {
+      if (ms.phase === 'RISE') continue;
+      const prog = ms.phase === 'WAIT' ? clamp(1 - ms.timer / 75, 0, 0.88) : 0.96;
+      BossUtil.drawDangerZone(ctx, ms.targetX, gy, 62, 56, prog, 'RED');
+    }
+    for (const rb of this.rubble) {
+      if (rb.warnTimer > 0) {
+        BossUtil.drawDangerZone(ctx, rb.targetX, gy, rb.size * 2.2, 48, clamp(1 - rb.warnTimer / 46, 0, 0.9), 'RED');
+      }
+    }
+
+    // 11d. Brainwash psychic waves & Headbutt shockwaves
+    for (const wv of this.waves) {
+      const wx = Math.round(wv.x);
+      const wy = Math.round(wv.y);
+      ctx.save();
+      if (wv.kind === 'BRAINWASH') {
+        ctx.strokeStyle = '#ff2a55';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(wx, wy, wv.r, -Math.PI * 0.48, Math.PI * 0.48, wv.vx < 0);
+        ctx.stroke();
+        ctx.strokeStyle = '#ff77dd';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(wx - Math.sign(wv.vx) * 7, wy, wv.r * 0.72, -Math.PI * 0.42, Math.PI * 0.42, wv.vx < 0);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = 'rgba(255, 58, 48, 0.65)';
+        ctx.fillRect(wx - 10, gy - 32, 20, 32);
+        ctx.fillStyle = '#a8ffdf';
+        ctx.fillRect(wx - 4, gy - 26, 8, 26);
+      }
+      ctx.restore();
+    }
+
+    // 11e. Telegraph flashes piercing straight through smoke!
+    if (this.tankState === 'CANNON' || this.tankState === 'FOLLOWUP_SHOT') {
+      const fireAt = this.tankState === 'FOLLOWUP_SHOT' ? 28 : this.cannonDelayFeint ? 72 : 42;
+      const startShow = !this.cannonFired && (!this.cannonDelayFeint || this.tankTimer >= 42);
+      if (startShow) {
+        const m = this.getMuzzleWorldPos();
+        const prog = this.cannonDelayFeint
+          ? (this.tankTimer - 42) / (fireAt - 42)
+          : this.tankTimer / fireAt;
+        BossUtil.drawTelegraphRing(ctx, m.x, m.y, clamp(prog, 0, 1), this.cannonTone);
+        if (prog > 0.72) BossUtil.drawWindupCross(ctx, m.x, m.y, this.cannonTone);
+      }
+    }
+    if (this.tankState === 'VENT' && this.ventBlastFlash > 0) {
+      BossUtil.drawTelegraphRing(ctx, this.corePos!.x, gy - 44, this.ventBlastFlash, 'RED');
+      if (this.ventBlastFlash > 0.7) BossUtil.drawWindupCross(ctx, this.corePos!.x, gy - 44, 'RED');
+    }
+    if (this.tankState === 'BOOST' && this.boostCharge > 0 && this.tankTimer < 46) {
+      const fx = this.x + this.facing * 92;
+      BossUtil.drawTelegraphRing(ctx, fx, gy - 44, this.boostCharge, 'RED');
+      if (this.boostCharge > 0.65) BossUtil.drawWindupCross(ctx, fx, gy - 44, 'RED');
+    }
+    if (this.snailState === 'BRAINWASH' && !this.brainwashFired) {
+      const prog = this.snailTimer / 58;
+      BossUtil.drawTelegraphRing(ctx, this.headPos!.x, this.headPos!.y - 26, prog, 'RED');
+      if (prog > 0.68) BossUtil.drawWindupCross(ctx, this.headPos!.x, this.headPos!.y - 26, 'RED');
+    }
+    if (this.snailState === 'HEADBUTT' && !this.headbuttHitDone) {
+      const prog = this.snailTimer / 86;
+      BossUtil.drawTelegraphRing(ctx, this.headPos!.x, this.headPos!.y - 16, prog, 'RED');
+      if (prog > 0.72) BossUtil.drawWindupCross(ctx, this.headPos!.x, this.headPos!.y - 16, 'RED');
+    }
+    if (this.isFatalReady!()) {
+      const fp = this.getFatalPos!();
+      BossUtil.drawFatalMarker(ctx, fp.x, fp.y);
     }
   },
 };

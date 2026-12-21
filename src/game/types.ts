@@ -171,6 +171,7 @@ export interface PlayerInterface {
   hp: number;
   maxHp: number;
   slowTimer: number;
+  reverseTimer?: number;
   state: string;
   stateTimer?: number;
   parryWindow?: number;
