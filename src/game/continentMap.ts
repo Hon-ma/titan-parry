@@ -1,5 +1,5 @@
 import { Const } from './constants';
-import { getNodeDossier, MAP_NODE_DOSSIERS } from './bossDossierData';
+import { getNodeDossier, isDossierVisible, MAP_NODE_DOSSIERS } from './bossDossierData';
 import { PixelArt } from './pixelArt';
 import { BossRecord } from './types';
 
@@ -1666,7 +1666,8 @@ export function drawContinentMap(
   unlockAnim: RouteUnlockAnim | null,
   records: Record<string, BossRecord>,
   hoveredNode: number | null,
-  now: number
+  now: number,
+  devMode = false
 ) {
   if (!mapTerrainCache) buildContinentTerrainCache();
 
@@ -1827,6 +1828,7 @@ export function drawContinentMap(
 
   // 6b. Depth branch roads extending outward from Depth 1 / Depth 2 nodes
   for (const edge of BRANCH_ROUTES) {
+    if (!isDossierVisible(getNodeDossier(edge.toNode), devMode)) continue;
     const isAnimatingThis = Boolean(unlockAnim && unlockAnim.targetNode === edge.toNode);
     const isUnlocked = isNodeUnlocked(edge.toNode) && !isAnimatingThis;
     const edgeColor = edge.accentColor || getNodeDossier(edge.toNode).accentColor || '#66eeff';
@@ -1861,6 +1863,7 @@ export function drawContinentMap(
   // 7. Swirling multi-layered storm fog-of-war over locked regions (dense shroud on unentered branch nodes)
   for (let n = 0; n < CONTINENT_NODES.length; n++) {
     const node = CONTINENT_NODES[n];
+    if (!isDossierVisible(getNodeDossier(n), devMode)) continue;
     const isUnlockingTarget = Boolean(
       unlockAnim && unlockAnim.targetNode === n && unlockAnim.progress < 0.95
     );
@@ -1904,6 +1907,7 @@ export function drawContinentMap(
   for (let i = 0; i < CONTINENT_NODES.length; i++) {
     const node = CONTINENT_NODES[i];
     const dossier = getNodeDossier(i);
+    if (!isDossierVisible(dossier, devMode)) continue;
     const rec = dossier.bossId ? records[dossier.bossId] : undefined;
     const isUnlocked =
       isNodeUnlocked(i) &&

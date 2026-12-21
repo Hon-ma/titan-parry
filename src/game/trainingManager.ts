@@ -233,7 +233,14 @@ export class TrainingManager {
     }
   }
 
+  private readOnly = false;
+
+  setReadOnly(readOnly: boolean) {
+    this.readOnly = readOnly;
+  }
+
   private savePersisted() {
+    if (this.readOnly) return;
     try {
       localStorage.setItem(TRAINING_STORAGE_KEY, JSON.stringify(this.persisted));
     } catch {
@@ -243,6 +250,10 @@ export class TrainingManager {
 
   dismissPrompt() {
     if (this.persisted.promptDismissed) return;
+    if (this.readOnly) {
+      this.onDirty?.();
+      return;
+    }
     this.persisted.promptDismissed = true;
     this.savePersisted();
     this.onDirty?.();
@@ -251,7 +262,7 @@ export class TrainingManager {
   start(mode: 'GUIDED' | 'SANDBOX') {
     this.active = true;
     this.mode = mode;
-    this.allStepsCompleted = mode === 'SANDBOX' ? this.persisted.completed : false;
+    this.allStepsCompleted = mode === 'SANDBOX' ? (this.readOnly || this.persisted.completed) : false;
     this.clothVolcanosDefeated = false;
     this.justCompletedBanner = null;
     this.stepTransitionTimer = 0;

@@ -49,6 +49,15 @@ interface TankSnailSprites {
   eyeOrbFront: HTMLCanvasElement;
   eyeOrbBack: HTMLCanvasElement;
   scrapSprites: HTMLCanvasElement[];
+  flash: {
+    tankShell: HTMLCanvasElement;
+    trackFrame: HTMLCanvasElement;
+    roadWheel: HTMLCanvasElement;
+    sideSkirts: HTMLCanvasElement;
+    mainCannon: HTMLCanvasElement;
+    exhaustNear: HTMLCanvasElement;
+    snailBody: HTMLCanvasElement;
+  };
 }
 
 let sprites: TankSnailSprites | null = null;
@@ -1632,6 +1641,18 @@ function buildTankSnailSprites(): TankSnailSprites {
     return sc;
   };
 
+  const makeFlashSprite = (src: HTMLCanvasElement, alpha = 0.34) => {
+    const [fc, fCtx] = makeCanvas(src.width, src.height);
+    fCtx.drawImage(src, 0, 0);
+    fCtx.globalCompositeOperation = 'source-atop';
+    fCtx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+    fCtx.fillRect(0, 0, src.width, src.height);
+    fCtx.globalCompositeOperation = 'source-over';
+    return fc;
+  };
+
+  const exhaustNear = makeExhaust(false);
+
   return {
     tankShell,
     trackFrame,
@@ -1639,7 +1660,7 @@ function buildTankSnailSprites(): TankSnailSprites {
     sideSkirts,
     mainCannon,
     exhaustFar: makeExhaust(true),
-    exhaustNear: makeExhaust(false),
+    exhaustNear,
     snailBody,
     eyeOrbFront: makeEyeOrb(12, false),
     eyeOrbBack: makeEyeOrb(11, true),
@@ -1649,6 +1670,15 @@ function buildTankSnailSprites(): TankSnailSprites {
       makeScrapGirder(),
       makeScrapPipe(),
     ],
+    flash: {
+      tankShell: makeFlashSprite(tankShell, 0.34),
+      trackFrame: makeFlashSprite(trackFrame, 0.34),
+      roadWheel: makeFlashSprite(roadWheel, 0.34),
+      sideSkirts: makeFlashSprite(sideSkirts, 0.34),
+      mainCannon: makeFlashSprite(mainCannon, 0.34),
+      exhaustNear: makeFlashSprite(exhaustNear, 0.28),
+      snailBody: makeFlashSprite(snailBody, 0.34),
+    },
   };
 }
 
@@ -3139,6 +3169,7 @@ export const TankSnailBoss: BossEntity & {
     const dir = this.facing;
     const bounce = this.bodyBounce;
     const pitch = this.bodyPitch;
+    const flashing = this.hitFlash > 0;
 
     // 1. Fading wet slime trail on road behind tail
     for (const tr of this.slimeTrail) {
@@ -3297,17 +3328,17 @@ export const TankSnailBoss: BossEntity & {
       }
 
       if (isFar) {
-        fillBand(makeBand(1.0, 1.0), PAL.slimeDark);
-        fillBand(makeBand(1.0, 0.35), PAL.slimeMid);
-        fillBand(makeBand(1.0, -0.35, 0.08), PAL.slimeLight);
+        fillBand(makeBand(1.0, 1.0), flashing ? PAL.slimeLight : PAL.slimeDark);
+        fillBand(makeBand(1.0, 0.35), flashing ? PAL.slimeHi : PAL.slimeMid);
+        fillBand(makeBand(1.0, -0.35, 0.08), flashing ? PAL.slimeSpec : PAL.slimeLight);
       } else if (isMouthFeeler) {
-        fillBand(makeBand(1.0, 1.0, 0.22), PAL.slimeDark);
-        fillBand(makeBand(1.0, 0.25), PAL.slimeMid);
-        fillBand(makeBand(1.0, -0.35, 0.38), PAL.slimeLight);
+        fillBand(makeBand(1.0, 1.0, 0.22), flashing ? PAL.slimeLight : PAL.slimeDark);
+        fillBand(makeBand(1.0, 0.25), flashing ? PAL.slimeHi : PAL.slimeMid);
+        fillBand(makeBand(1.0, -0.35, 0.38), flashing ? PAL.slimeSpec : PAL.slimeLight);
       } else {
-        fillBand(makeBand(1.0, 1.0, 0.14), PAL.slimeDark, nearBrowY);
-        fillBand(makeBand(1.0, 0.45), PAL.slimeLight);
-        fillBand(makeBand(1.0, -0.15, 0.12), PAL.slimeHi);
+        fillBand(makeBand(1.0, 1.0, 0.14), flashing ? PAL.slimeLight : PAL.slimeDark, nearBrowY);
+        fillBand(makeBand(1.0, 0.45), flashing ? PAL.slimeHi : PAL.slimeLight);
+        fillBand(makeBand(1.0, -0.15, 0.12), flashing ? PAL.slimeSpec : PAL.slimeHi);
       }
     };
 
@@ -3365,8 +3396,8 @@ export const TankSnailBoss: BossEntity & {
     const nearEyeRoot = mapBodyPoint(269, 33);
 
     // 4. SNAIL BODY (subtle squash on cannon recoil shock!)
+    const snailImg = flashing ? sp.flash.snailBody : sp.snailBody;
     ctx.save();
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
     if (this.bodySquash > 0.002) {
       ctx.scale(1 + this.bodySquash * 0.55, 1 - this.bodySquash);
     }
@@ -3382,10 +3413,10 @@ export const TankSnailBoss: BossEntity & {
     }
 
     if (crawlAmp <= 0.005) {
-      ctx.drawImage(sp.snailBody, bodyX, bodyY);
+      ctx.drawImage(snailImg, bodyX, bodyY);
     } else {
       const sliceW = 2;
-      const bodyW = sp.snailBody.width;
+      const bodyW = snailImg.width;
       let prevX = Math.round(bodyX + sampleSnailDeform(0, crawlPhase, crawlAmp, breathPhase).dx);
       for (let sx = 0; sx < bodyW; sx += sliceW) {
         const nextSx = Math.min(bodyW, sx + sliceW);
@@ -3401,7 +3432,7 @@ export const TankSnailBoss: BossEntity & {
         );
         const destH = Math.round(clamp(bodyH - midSample.dy, bodyH - 2, bodyH + 4));
         const destY = bodyBottom - destH;
-        ctx.drawImage(sp.snailBody, sx, 0, nextSx - sx, bodyH, prevX, destY, destW, destH);
+        ctx.drawImage(snailImg, sx, 0, nextSx - sx, bodyH, prevX, destY, destW, destH);
         prevX = nextX;
       }
     }
@@ -3428,8 +3459,7 @@ export const TankSnailBoss: BossEntity & {
     ctx.translate(34, -61);
     ctx.rotate(this.cannonAngle);
     ctx.translate(-this.cannonRecoil, 0);
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
-    ctx.drawImage(sp.mainCannon, -12, -15);
+    ctx.drawImage(flashing ? sp.flash.mainCannon : sp.mainCannon, -12, -15);
     // Glowing charging ports along barrel & slotted muzzle brake matching cannon tone!
     if (this.cannonState === 'AIM_CHARGE' && this.chargeRatio > 0.02) {
       const tc = TONE_HEX[this.cannonTone];
@@ -3450,8 +3480,7 @@ export const TankSnailBoss: BossEntity & {
 
     // 5c. Tank hull + turret + cupola
     ctx.save();
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
-    ctx.drawImage(sp.tankShell, -TANK_CX, -TANK_CY);
+    ctx.drawImage(flashing ? sp.flash.tankShell : sp.tankShell, -TANK_CX, -TANK_CY);
     if (this.cannonState === 'AIM_CHARGE' && this.chargeRatio > 0.05) {
       ctx.fillStyle = TONE_HEX[this.cannonTone].mid;
       ctx.globalAlpha = clamp(0.25 + this.chargeRatio * 0.55, 0, 0.85);
@@ -3463,11 +3492,10 @@ export const TankSnailBoss: BossEntity & {
     const trackX = -TANK_CX;
     const trackY = -12;
     ctx.save();
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
-    ctx.drawImage(sp.trackFrame, trackX, trackY);
+    ctx.drawImage(flashing ? sp.flash.trackFrame : sp.trackFrame, trackX, trackY);
 
     const treadOff = ((this.treadPhase * 5.2) % 7 + 7) % 7;
-    ctx.fillStyle = PAL.ironLight;
+    ctx.fillStyle = flashing ? PAL.ironSpec : PAL.ironLight;
     for (let tx = 28 + treadOff; tx <= 144; tx += 7) {
       ctx.fillRect(Math.round(trackX + tx), trackY + 40, 3, 2);
     }
@@ -3481,12 +3509,13 @@ export const TankSnailBoss: BossEntity & {
       }
     }
 
+    const wheelImg = flashing ? sp.flash.roadWheel : sp.roadWheel;
     for (let i = 0; i < ROADWHEEL_CENTERS.length; i++) {
       const wc = ROADWHEEL_CENTERS[i];
       ctx.save();
       ctx.translate(trackX + wc.x, trackY + wc.y);
       ctx.rotate(this.treadPhase * 0.72 + i * 0.35);
-      ctx.drawImage(sp.roadWheel, -11, -11);
+      ctx.drawImage(wheelImg, -11, -11);
       ctx.restore();
     }
     ctx.restore();
@@ -3511,14 +3540,12 @@ export const TankSnailBoss: BossEntity & {
     ctx.save();
     ctx.translate(-81, -22);
     ctx.rotate(-0.24);
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.32)';
-    ctx.drawImage(sp.exhaustNear, -12, -40);
+    ctx.drawImage(flashing ? sp.flash.exhaustNear : sp.exhaustNear, -12, -40);
     ctx.restore();
 
     // 5g. Side armor skirts
     ctx.save();
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
-    ctx.drawImage(sp.sideSkirts, -TANK_CX, -33);
+    ctx.drawImage(flashing ? sp.flash.sideSkirts : sp.sideSkirts, -TANK_CX, -33);
     ctx.restore();
 
     ctx.restore(); // end tank-shell transform
@@ -3545,7 +3572,6 @@ export const TankSnailBoss: BossEntity & {
 
     // 6 & 7. NEAR-side appendages
     ctx.save();
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.38)';
     if (this.bodySquash > 0.002) {
       ctx.scale(1 + this.bodySquash * 0.55, 1 - this.bodySquash);
     }

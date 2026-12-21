@@ -1,4 +1,4 @@
-import { BookOpen, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, Volume2, VolumeX, Wrench } from 'lucide-react';
 
 interface TitleScreenProps {
   clearedCount: number;
@@ -6,8 +6,10 @@ interface TitleScreenProps {
   depthClearedCount?: number;
   depthTotalBosses?: number;
   muted: boolean;
+  devMode: boolean;
   onEnterMap: () => void;
   onOpenGuide: () => void;
+  onOpenDevMode: () => void;
   onToggleMute: () => void;
 }
 
@@ -17,8 +19,10 @@ export function TitleScreen({
   depthClearedCount = 0,
   depthTotalBosses = 0,
   muted,
+  devMode,
   onEnterMap,
   onOpenGuide,
+  onOpenDevMode,
   onToggleMute,
 }: TitleScreenProps) {
   return (
@@ -60,6 +64,20 @@ export function TitleScreen({
           >
             <BookOpen className="w-3.5 h-3.5 text-[#66ccff]" />
             <span>操作ガイド</span>
+          </button>
+
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={onOpenDevMode}
+            className={`pixel-btn flex items-center gap-1.5 px-2.5 py-1 text-xs whitespace-nowrap shrink-0 cursor-pointer ${
+              devMode
+                ? 'border-[#e8b84b] text-[#ffe066] hover:text-white'
+                : 'text-slate-200 hover:text-white'
+            }`}
+          >
+            <Wrench className={`w-3.5 h-3.5 ${devMode ? 'text-[#ffe066]' : 'text-[#e8b84b]'}`} />
+            <span>{devMode ? '開発者モード ON' : '開発者モード'}</span>
           </button>
 
           <button

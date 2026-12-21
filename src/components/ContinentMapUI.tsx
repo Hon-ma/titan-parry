@@ -23,6 +23,7 @@ import {
   formatDepthRoman,
   getChildBranchDossiers,
   getNodeDossier,
+  isDossierVisible,
   MAP_NODE_DOSSIERS,
 } from '../game/bossDossierData';
 import { Const, DEV_ASHURA_P2_ENABLED } from '../game/constants';
@@ -44,7 +45,6 @@ interface ContinentMapUIProps {
   onWalkToNode: (nodeIndex: number) => void;
   onEnterDepthBranch: (nodeIndex: number) => void;
   onLaunchBoss: () => void;
-  onUnlockDevBoss: (bossId: string, password: string) => boolean;
   onStartTraining: (mode: 'GUIDED' | 'SANDBOX') => void;
   onDismissTrainingPrompt: () => void;
   onLaunchDevAshuraP2?: (withTransition: boolean) => void;
@@ -68,7 +68,6 @@ export function ContinentMapUI({
   onWalkToNode,
   onEnterDepthBranch,
   onLaunchBoss,
-  onUnlockDevBoss,
   onStartTraining,
   onDismissTrainingPrompt,
   onLaunchDevAshuraP2,
@@ -103,9 +102,6 @@ export function ContinentMapUI({
   const [minimapOpen, setMinimapOpen] = useState(true);
   const [devP2Transition, setDevP2Transition] = useState(true);
   const [inspectedLockedNode, setInspectedLockedNode] = useState<number | null>(null);
-  const [devPwOpen, setDevPwOpen] = useState(false);
-  const [devPwInput, setDevPwInput] = useState('');
-  const [devPwError, setDevPwError] = useState(false);
 
   const isNodeUnlocked = useCallback(
     (nodeIdx: number) =>
@@ -115,7 +111,9 @@ export function ContinentMapUI({
     [snapshot.unlockedMaxNode, snapshot.unlockedBranchNodes]
   );
 
-  const bossDossiers = MAP_NODE_DOSSIERS.filter((d) => d.kind === 'BOSS');
+  const bossDossiers = MAP_NODE_DOSSIERS.filter(
+    (d) => d.kind === 'BOSS' && isDossierVisible(d, snapshot.devMode)
+  );
   const mainBossDossiers = bossDossiers.filter((d) => !d.isBranch);
   const branchBossDossiers = bossDossiers.filter((d) => d.isBranch);
   const mainClearedCount = mainBossDossiers.filter(
@@ -131,11 +129,6 @@ export function ContinentMapUI({
       : snapshot.currentMapNode;
   const activeDossier = getNodeDossier(displayedNodeIndex);
   const activeIsUnlocked = isNodeUnlocked(activeDossier.nodeIndex);
-  const isActiveDevLocked = Boolean(
-    activeDossier.devLockPassword &&
-      activeDossier.bossId &&
-      !snapshot.devUnlockedBossIds.includes(activeDossier.bossId)
-  );
   const hideDossier = snapshot.isMoving || snapshot.isUnlockAnimating;
 
   const activeRecord = activeDossier.bossId
@@ -162,17 +155,11 @@ export function ContinentMapUI({
     if (snapshot.isMoving) {
       setManualPan(false);
       setInspectedLockedNode(null);
-      setDevPwOpen(false);
-      setDevPwInput('');
-      setDevPwError(false);
     }
   }, [snapshot.isMoving]);
 
   useEffect(() => {
     setInspectedLockedNode(null);
-    setDevPwOpen(false);
-    setDevPwInput('');
-    setDevPwError(false);
   }, [snapshot.currentMapNode]);
 
   // Paint crisp pixel minimap canvas whenever progression or selected node changes
@@ -190,6 +177,7 @@ export function ContinentMapUI({
 
     // Soft radial mist shroud over locked regions on minimap
     for (let i = 0; i < CONTINENT_NODES.length; i++) {
+      if (!isDossierVisible(getNodeDossier(i), snapshot.devMode)) continue;
       if (!isNodeUnlocked(i)) {
         const nx = Math.round((CONTINENT_NODES[i].x / MAP_W) * MINIMAP_W);
         const ny = Math.round((CONTINENT_NODES[i].y / MAP_H) * MINIMAP_H);
@@ -223,6 +211,7 @@ export function ContinentMapUI({
 
     // Draw unlocked branch route lines cleanly (concealed while unentered)
     for (const edge of BRANCH_ROUTES) {
+      if (!isDossierVisible(getNodeDossier(edge.toNode), snapshot.devMode)) continue;
       if (!isNodeUnlocked(edge.toNode)) continue;
       ctx.save();
       ctx.globalAlpha = 0.85;
@@ -243,6 +232,7 @@ export function ContinentMapUI({
     for (let i = 0; i < CONTINENT_NODES.length; i++) {
       const geo = CONTINENT_NODES[i];
       const dossier = getNodeDossier(geo.nodeIndex);
+      if (!isDossierVisible(dossier, snapshot.devMode)) continue;
       const isUnlocked = isNodeUnlocked(geo.nodeIndex);
       if (geo.isBranch && !isUnlocked) continue;
       const isCurrent = displayedNodeIndex === geo.nodeIndex;
@@ -265,7 +255,7 @@ export function ContinentMapUI({
           : dossier.accentColor;
       ctx.fillRect(nx - 1, ny - 1, 3, 3);
     }
-  }, [minimapOpen, isNodeUnlocked, displayedNodeIndex, snapshot.unlockedMaxNode, snapshot.records]);
+  }, [minimapOpen, isNodeUnlocked, displayedNodeIndex, snapshot.unlockedMaxNode, snapshot.records, snapshot.devMode]);
 
   // 60fps zero-rerender DOM sync between 960x540 map camera, pins, minimap frame, & coordinates
   useEffect(() => {
@@ -389,6 +379,7 @@ export function ContinentMapUI({
       >
         {CONTINENT_NODES.map((geo, idx) => {
           const dossier = getNodeDossier(geo.nodeIndex);
+          if (!isDossierVisible(dossier, snapshot.devMode)) return null;
           const isUnlockingHidden =
             snapshot.isUnlockAnimating && snapshot.unlockTargetNode === geo.nodeIndex;
           const isUnlocked = isNodeUnlocked(geo.nodeIndex) && !isUnlockingHidden;
@@ -563,6 +554,12 @@ export function ContinentMapUI({
               </>
             )}
           </div>
+
+          {snapshot.devMode && (
+            <span className="hidden md:inline-block px-1.5 py-0.5 text-[10px] font-mono-tech font-bold border border-[#e8b84b] bg-[#1a150a] text-[#ffe066] shrink-0">
+              DEV
+            </span>
+          )}
 
           <span
             ref={coordsRef}
@@ -774,6 +771,7 @@ export function ContinentMapUI({
               {/* Depth branch quick chips (hidden until the player enters the depth branch) */}
               {CONTINENT_NODES.slice(MAIN_NODE_COUNT).map((geo) => {
                 const dossier = getNodeDossier(geo.nodeIndex);
+                if (!isDossierVisible(dossier, snapshot.devMode)) return null;
                 const isUnlocked = isNodeUnlocked(geo.nodeIndex);
                 if (!isUnlocked) return null;
                 const isCurrent = displayedNodeIndex === geo.nodeIndex;
@@ -1120,7 +1118,9 @@ export function ContinentMapUI({
                   </div>
 
                   {/* Shortcut to child Depth branches (hidden until parent boss is defeated) */}
-                  {getChildBranchDossiers(activeDossier.nodeIndex).map((branch) => {
+                  {getChildBranchDossiers(activeDossier.nodeIndex)
+                    .filter((branch) => isDossierVisible(branch, snapshot.devMode))
+                    .map((branch) => {
                     const parentCleared = Boolean(
                       activeDossier.bossId && snapshot.records[activeDossier.bossId]?.cleared
                     );
@@ -1225,8 +1225,10 @@ export function ContinentMapUI({
 
                   {/* Launch Controls */}
                   <div className="mt-auto pt-2.5 space-y-2">
-                    {/* DEV_ONLY: Removable Phase 2 test box for Dark Ashura balance tuning */}
-                    {DEV_ASHURA_P2_ENABLED && activeDossier.bossId === 'ashura' && onLaunchDevAshuraP2 && (
+                    {/* DEV_ONLY: Removable Phase 2 test box for Dark Ashura balance tuning (unlocked in Developer Mode) */}
+                    {(snapshot.devMode || DEV_ASHURA_P2_ENABLED) &&
+                      activeDossier.bossId === 'ashura' &&
+                      onLaunchDevAshuraP2 && (
                       <div className="pixel-inset border border-dashed border-[#ff3388]/65 bg-[#15081d]/90 p-2 space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono-tech text-[10px] font-bold tracking-wider text-[#ff77bb]">
@@ -1257,113 +1259,28 @@ export function ContinentMapUI({
                       </div>
                     )}
 
-                    {isActiveDevLocked && activeDossier.bossId ? (
-                      <div className="space-y-2">
-                        {devPwOpen && (
-                          <form
-                            onSubmit={(e) => {
-                              e.preventDefault();
-                              if (!activeDossier.bossId) return;
-                              const ok = onUnlockDevBoss(activeDossier.bossId, devPwInput);
-                              if (ok) {
-                                setDevPwOpen(false);
-                                setDevPwInput('');
-                                setDevPwError(false);
-                              } else {
-                                setDevPwError(true);
-                              }
-                            }}
-                            className="pixel-inset border border-[#346888] bg-[#07111e]/95 p-2 space-y-1.5"
-                          >
-                            <div className="flex items-center justify-between text-[10px] text-slate-300">
-                              <span className="flex items-center gap-1 font-bold text-[#9ceeff]">
-                                <Lock className="w-3 h-3" />
-                                <span>開発者パスワード入力</span>
-                              </span>
-                              <button
-                                type="button"
-                                onMouseDown={(e) => e.preventDefault()}
-                                onClick={() => {
-                                  setDevPwOpen(false);
-                                  setDevPwInput('');
-                                  setDevPwError(false);
-                                }}
-                                className="text-slate-400 hover:text-white cursor-pointer"
-                              >
-                                <X className="w-3 h-3" />
-                              </button>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="password"
-                                inputMode="numeric"
-                                autoFocus
-                                value={devPwInput}
-                                onChange={(e) => {
-                                  setDevPwInput(e.target.value);
-                                  if (devPwError) setDevPwError(false);
-                                }}
-                                onKeyDown={(e) => e.stopPropagation()}
-                                placeholder="パスワードを入力"
-                                className="flex-1 min-w-0 bg-[#050a14] border border-[#2d4666] focus:border-[#66eeff] px-2 py-1 text-xs font-mono-tech text-white outline-none"
-                              />
-                              <button
-                                type="submit"
-                                className="pixel-btn px-2.5 py-1 text-[11px] font-bold text-[#66eeff] border-[#346888] hover:text-white shrink-0 cursor-pointer"
-                              >
-                                解除
-                              </button>
-                            </div>
-                            {devPwError && (
-                              <p className="text-[10px] text-rose-400">
-                                パスワードが違います
-                              </p>
-                            )}
-                          </form>
-                        )}
+                    <label className="flex items-center justify-between text-[11px] text-slate-300 cursor-pointer">
+                      <span>登場演出をスキップ</span>
+                      <input
+                        type="checkbox"
+                        checked={skipIntro}
+                        onChange={(e) => onToggleSkipIntro(e.target.checked)}
+                        className="accent-[#e8b84b] w-3.5 h-3.5 cursor-pointer"
+                      />
+                    </label>
 
-                        <button
-                          type="button"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => {
-                            setDevPwOpen((v) => !v);
-                            setDevPwError(false);
-                          }}
-                          className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-[#101829] hover:bg-[#162238] text-slate-300 font-bold text-xs tracking-[0.12em] border-2 border-[#344666] shadow-[3px_3px_0_#04060b] active:translate-x-[1px] active:translate-y-[1px] whitespace-nowrap cursor-pointer"
-                        >
-                          <Lock className="w-3.5 h-3.5 text-[#7fc4db]" />
-                          <span>開発中 未解放</span>
-                          <span className="font-mono-tech text-[10px] px-1.5 py-0.5 bg-black/40 text-[#7fc4db]">
-                            PASS
-                          </span>
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                        <label className="flex items-center justify-between text-[11px] text-slate-300 cursor-pointer">
-                          <span>登場演出をスキップ</span>
-                          <input
-                            type="checkbox"
-                            checked={skipIntro}
-                            onChange={(e) => onToggleSkipIntro(e.target.checked)}
-                            className="accent-[#e8b84b] w-3.5 h-3.5 cursor-pointer"
-                          />
-                        </label>
-
-                        <button
-                          type="button"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={onLaunchBoss}
-                          className="w-full flex items-center justify-center gap-2 py-2.5 px-4 text-[#070a11] font-bold text-xs tracking-[0.12em] border-2 border-white/75 shadow-[inset_-2px_-2px_0_rgba(0,0,0,0.3),inset_2px_2px_0_rgba(255,255,255,0.45),3px_3px_0_#04060b] hover:brightness-110 active:translate-x-[1px] active:translate-y-[1px] whitespace-nowrap cursor-pointer"
-                          style={{ backgroundColor: activeDossier.accentColor }}
-                        >
-                          <span>▶ この巨像に挑む</span>
-                          <span className="font-mono-tech text-[10px] px-1.5 py-0.5 bg-black/20">
-                            ENTER / SPACE
-                          </span>
-                        </button>
-                      </>
-                    )}
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={onLaunchBoss}
+                      className="w-full flex items-center justify-center gap-2 py-2.5 px-4 text-[#070a11] font-bold text-xs tracking-[0.12em] border-2 border-white/75 shadow-[inset_-2px_-2px_0_rgba(0,0,0,0.3),inset_2px_2px_0_rgba(255,255,255,0.45),3px_3px_0_#04060b] hover:brightness-110 active:translate-x-[1px] active:translate-y-[1px] whitespace-nowrap cursor-pointer"
+                      style={{ backgroundColor: activeDossier.accentColor }}
+                    >
+                      <span>▶ この巨像に挑む</span>
+                      <span className="font-mono-tech text-[10px] px-1.5 py-0.5 bg-black/20">
+                        ENTER / SPACE
+                      </span>
+                    </button>
                   </div>
                 </>
               )}

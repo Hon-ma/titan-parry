@@ -6,9 +6,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ContinentMapUI } from './components/ContinentMapUI';
 import { ControlsModal } from './components/ControlsModal';
+import { DevModeModal } from './components/DevModeModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TrainingHUD } from './components/TrainingHUD';
-import { MAP_NODE_DOSSIERS } from './game/bossDossierData';
+import { isDossierVisible, MAP_NODE_DOSSIERS } from './game/bossDossierData';
 import { GameEngine } from './game/engine';
 import { EngineUISnapshot, TrainingSandboxOptions } from './game/types';
 
@@ -23,7 +24,7 @@ const INITIAL_SNAPSHOT: EngineUISnapshot = {
   unlockTargetNode: null,
   muted: false,
   records: {},
-  devUnlockedBossIds: [],
+  devMode: false,
   trainingCompleted: false,
   trainingPromptDismissed: false,
   training: null,
@@ -35,6 +36,7 @@ export default function App() {
 
   const [snapshot, setSnapshot] = useState<EngineUISnapshot>(INITIAL_SNAPSHOT);
   const [controlsOpen, setControlsOpen] = useState(false);
+  const [devModeOpen, setDevModeOpen] = useState(false);
   const [skipIntro, setSkipIntro] = useState(false);
 
   useEffect(() => {
@@ -60,10 +62,21 @@ export default function App() {
   }, []);
 
   const closeControls = useCallback(() => {
-    engineRef.current?.setUiModalOpen(false);
     setControlsOpen(false);
+    engineRef.current?.setUiModalOpen(devModeOpen);
     canvasRef.current?.focus();
+  }, [devModeOpen]);
+
+  const openDevMode = useCallback(() => {
+    engineRef.current?.setUiModalOpen(true);
+    setDevModeOpen(true);
   }, []);
+
+  const closeDevMode = useCallback(() => {
+    setDevModeOpen(false);
+    engineRef.current?.setUiModalOpen(controlsOpen);
+    canvasRef.current?.focus();
+  }, [controlsOpen]);
 
   const handleEnterMap = useCallback(() => {
     engineRef.current?.goToSelect(false);
@@ -96,12 +109,17 @@ export default function App() {
     canvasRef.current?.focus();
   }, []);
 
-  const handleUnlockDevBoss = useCallback((bossId: string, password: string) => {
-    const ok = engineRef.current?.tryUnlockDevBoss(bossId, password) ?? false;
+  const handleActivateDevMode = useCallback((password: string) => {
+    const ok = engineRef.current?.activateDevMode(password) ?? false;
     if (ok) {
       canvasRef.current?.focus();
     }
     return ok;
+  }, []);
+
+  const handleDeactivateDevMode = useCallback(() => {
+    engineRef.current?.deactivateDevMode();
+    canvasRef.current?.focus();
   }, []);
 
   const handleToggleMute = useCallback(() => {
@@ -172,8 +190,11 @@ export default function App() {
     canvasRef.current?.focus();
   }, []);
 
-  const mainBosses = MAP_NODE_DOSSIERS.filter((d) => d.kind === 'BOSS' && !d.isBranch);
-  const branchBosses = MAP_NODE_DOSSIERS.filter((d) => d.kind === 'BOSS' && d.isBranch);
+  const visibleDossiers = MAP_NODE_DOSSIERS.filter((d) =>
+    isDossierVisible(d, snapshot.devMode)
+  );
+  const mainBosses = visibleDossiers.filter((d) => d.kind === 'BOSS' && !d.isBranch);
+  const branchBosses = visibleDossiers.filter((d) => d.kind === 'BOSS' && d.isBranch);
   const clearedCount = mainBosses.filter(
     (d) => d.bossId && snapshot.records[d.bossId]?.cleared
   ).length;
@@ -210,8 +231,10 @@ export default function App() {
               snapshot.unlockedBranchNodes.length > 0 || depthClearedCount > 0 ? depthTotalBosses : 0
             }
             muted={snapshot.muted}
+            devMode={snapshot.devMode}
             onEnterMap={handleEnterMap}
             onOpenGuide={openControls}
+            onOpenDevMode={openDevMode}
             onToggleMute={handleToggleMute}
           />
         )}
@@ -223,7 +246,6 @@ export default function App() {
             onWalkToNode={handleWalkToNode}
             onEnterDepthBranch={handleEnterDepthBranch}
             onLaunchBoss={handleLaunchBoss}
-            onUnlockDevBoss={handleUnlockDevBoss}
             onStartTraining={handleStartTraining}
             onDismissTrainingPrompt={handleDismissTrainingPrompt}
             onLaunchDevAshuraP2={handleLaunchDevAshuraP2}
@@ -256,6 +278,13 @@ export default function App() {
           )}
 
         <ControlsModal isOpen={controlsOpen} onClose={closeControls} />
+        <DevModeModal
+          isOpen={devModeOpen}
+          devMode={snapshot.devMode}
+          onActivate={handleActivateDevMode}
+          onDeactivate={handleDeactivateDevMode}
+          onClose={closeDevMode}
+        />
       </div>
     </main>
   );

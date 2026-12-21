@@ -13,5 +13,8 @@ export const Const = {
   BRAZIERS: [75, 340, 620, 885],
 } as const;
 
-// DEV_ONLY: set false or remove after Dark Ashura Phase 2 balance tuning
+// DEV_ONLY: Password to unlock Developer Mode (complete data + in-development bosses/features) from Title Screen
+export const DEV_MODE_PASSWORD = '2100';
+
+// DEV_ONLY: set false or remove after Dark Ashura Phase 2 balance tuning (always available in Developer Mode)
 export const DEV_ASHURA_P2_ENABLED = false;

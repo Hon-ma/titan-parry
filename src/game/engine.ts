@@ -14,10 +14,11 @@ import {
   getBossDossierByBossIndex,
   getMainRouteAncestorNodeIndex,
   getNodeDossier,
+  isDossierVisible,
   MAP_NODE_DOSSIERS,
   MapNodeDossier,
 } from './bossDossierData';
-import { Const, DEV_ASHURA_P2_ENABLED } from './constants';
+import { Const, DEV_ASHURA_P2_ENABLED, DEV_MODE_PASSWORD } from './constants';
 import {
   clearMapParticles,
   CONTINENT_NODES,
@@ -106,7 +107,9 @@ export class GameEngine {
   private onUiChange: ((snap: EngineUISnapshot) => void) | null = null;
   private onMapCamChange: ((camX: number, camY: number) => void) | null = null;
   private lastMuted = false;
-  private devUnlockedBosses = new Set<string>();
+  private devMode = false;
+  private normalRecordsBackup: Record<string, BossRecord> | null = null;
+  private normalEnteredBranchesBackup: Set<number> | null = null;
   private enteredBranchNodes = new Set<number>();
   // DEV_ONLY: Active developer Phase 2 test session config (null in normal gameplay)
   private devBattleConfig: { bossId: 'ashura'; withTransition: boolean } | null = null;
@@ -154,6 +157,7 @@ export class GameEngine {
   }
 
   getUnlockedMaxNode(): number {
+    if (this.devMode) return MAIN_NODE_COUNT - 1;
     let maxNode = 1; // Outpost (0) + first main region (1) always accessible
     // Main Depth 1 regional bosses (nodes 1 .. MAIN_NODE_COUNT - 2) gate progression along the main route
     for (let nodeIdx = 1; nodeIdx <= MAIN_NODE_COUNT - 2; nodeIdx++) {
@@ -170,10 +174,11 @@ export class GameEngine {
   getUnlockedBranchNodes(): number[] {
     const unlocked: number[] = [];
     for (const d of MAP_NODE_DOSSIERS) {
+      if (!d.isBranch || !isDossierVisible(d, this.devMode)) continue;
       if (
-        d.isBranch &&
-        this.enteredBranchNodes.has(d.nodeIndex) &&
-        evaluateDepthUnlock(d.unlockRule, this.records)
+        this.devMode ||
+        (this.enteredBranchNodes.has(d.nodeIndex) &&
+          evaluateDepthUnlock(d.unlockRule, this.records))
       ) {
         unlocked.push(d.nodeIndex);
       }
@@ -183,31 +188,81 @@ export class GameEngine {
 
   isNodeUnlocked(nodeIndex: number): boolean {
     if (nodeIndex < 0 || nodeIndex >= CONTINENT_NODES.length) return false;
+    if (!isDossierVisible(getNodeDossier(nodeIndex), this.devMode)) return false;
     if (nodeIndex < MAIN_NODE_COUNT) {
       return nodeIndex <= this.getUnlockedMaxNode();
     }
     return this.getUnlockedBranchNodes().includes(nodeIndex);
   }
 
-  isBossDevLocked(bossId: string | null): boolean {
-    if (!bossId) return false;
-    const d = getBossDossierByBossId(bossId);
-    return Boolean(d?.devLockPassword && !this.devUnlockedBosses.has(bossId));
+  activateDevMode(password: string): boolean {
+    Sound.init();
+    if (password.trim() !== DEV_MODE_PASSWORD) {
+      Sound.playTone(130, 90, 0.09, 'triangle', 0.08);
+      return false;
+    }
+    if (!this.devMode) {
+      const backup: Record<string, BossRecord> = {};
+      for (const [k, v] of Object.entries(this.records)) {
+        backup[k] = { ...v };
+      }
+      this.normalRecordsBackup = backup;
+      this.normalEnteredBranchesBackup = new Set(this.enteredBranchNodes);
+    }
+
+    this.devMode = true;
+    this.training.setReadOnly(true);
+
+    const completeRecords: Record<string, BossRecord> = {};
+    const completeBranches = new Set<number>();
+    for (const d of MAP_NODE_DOSSIERS) {
+      if (d.isBranch) {
+        completeBranches.add(d.nodeIndex);
+      }
+      if (d.bossId) {
+        const existing = this.normalRecordsBackup?.[d.bossId];
+        completeRecords[d.bossId] = {
+          cleared: true,
+          time: existing?.cleared ? existing.time : 45.0,
+          rank: 'S',
+          attempts: Math.max(existing?.attempts ?? 0, 4),
+          encountered: true,
+          bestFlasksLeft: Math.max(existing?.bestFlasksLeft ?? 0, 3),
+          bestParries: Math.max(existing?.bestParries ?? 0, 10),
+          noDamageCleared: true,
+        };
+      }
+    }
+
+    this.records = completeRecords;
+    this.enteredBranchNodes = completeBranches;
+    this.pendingUnlockQueue = [];
+    this.pendingWalkAfterUnlock = null;
+    this.unlockAnim = null;
+    this.devBattleConfig = null;
+    Sound.confirm();
+    this.emitUiSnapshot();
+    return true;
   }
 
-  tryUnlockDevBoss(bossId: string, password: string): boolean {
-    const d = getBossDossierByBossId(bossId);
-    if (!d?.devLockPassword) return true;
-    if (password.trim() === d.devLockPassword) {
-      this.devUnlockedBosses.add(bossId);
-      Sound.init();
-      Sound.confirm();
-      this.emitUiSnapshot();
-      return true;
-    }
+  deactivateDevMode() {
+    if (!this.devMode) return;
     Sound.init();
-    Sound.playTone(130, 90, 0.09, 'triangle', 0.08);
-    return false;
+    this.devMode = false;
+    this.training.setReadOnly(false);
+    this.records = this.normalRecordsBackup ?? {};
+    this.enteredBranchNodes = this.normalEnteredBranchesBackup ?? new Set<number>();
+    this.normalRecordsBackup = null;
+    this.normalEnteredBranchesBackup = null;
+    this.devBattleConfig = null;
+    this.pendingUnlockQueue = [];
+    this.pendingWalkAfterUnlock = null;
+    this.unlockAnim = null;
+    if (!this.isNodeUnlocked(this.currentMapNode)) {
+      this.currentMapNode = 0;
+    }
+    Sound.select();
+    this.emitUiSnapshot();
   }
 
   getUiSnapshot(): EngineUISnapshot {
@@ -222,9 +277,9 @@ export class GameEngine {
       unlockTargetNode: this.unlockAnim ? this.unlockAnim.targetNode : null,
       muted: Sound.muted,
       records: { ...this.records },
-      devUnlockedBossIds: Array.from(this.devUnlockedBosses),
-      trainingCompleted: this.training.persisted.completed,
-      trainingPromptDismissed: this.training.persisted.promptDismissed,
+      devMode: this.devMode,
+      trainingCompleted: this.devMode || this.training.persisted.completed,
+      trainingPromptDismissed: this.devMode || this.training.persisted.promptDismissed,
       training: this.training.getSnapshot(),
     };
   }
@@ -331,6 +386,7 @@ export class GameEngine {
   }
 
   private persistRecords() {
+    if (this.devMode) return;
     try {
       localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(this.records));
     } catch {
@@ -339,6 +395,7 @@ export class GameEngine {
   }
 
   private persistEnteredBranches() {
+    if (this.devMode) return;
     try {
       localStorage.setItem(
         ENTERED_BRANCHES_STORAGE_KEY,
@@ -513,7 +570,11 @@ export class GameEngine {
       return;
     }
     const dossier = getNodeDossier(nodeIndex);
-    if (!dossier.isBranch || !evaluateDepthUnlock(dossier.unlockRule, this.records)) {
+    if (
+      !dossier.isBranch ||
+      !isDossierVisible(dossier, this.devMode) ||
+      !evaluateDepthUnlock(dossier.unlockRule, this.records)
+    ) {
       Sound.init();
       Sound.playTone(130, 90, 0.09, 'triangle', 0.08);
       return;
@@ -577,10 +638,10 @@ export class GameEngine {
     const dossier = getNodeDossier(this.currentMapNode);
     const resolved = dossier.kind === 'BOSS' ? this.resolveBossForDossier(dossier) : null;
     if (!resolved) {
-      this.startTraining(this.training.persisted.completed ? 'SANDBOX' : 'GUIDED');
+      this.startTraining(this.devMode || this.training.persisted.completed ? 'SANDBOX' : 'GUIDED');
       return;
     }
-    if (this.isBossDevLocked(resolved.boss.id)) {
+    if (!this.isNodeUnlocked(dossier.nodeIndex)) {
       Sound.init();
       Sound.playTone(130, 90, 0.09, 'triangle', 0.08);
       return;
@@ -774,7 +835,7 @@ export class GameEngine {
 
   // DEV_ONLY: Launch Dark Ashura Phase 2 directly without saving attempts/records
   launchDevAshuraP2(withTransition: boolean) {
-    if (!DEV_ASHURA_P2_ENABLED) return;
+    if (!this.devMode && !DEV_ASHURA_P2_ENABLED) return;
     if (this.state === 'SELECT' && (this.mapWalker.isMoving || this.unlockAnim !== null)) return;
     this.training.stop();
     const idx = this.bossList.findIndex((b) => b.id === 'ashura');
@@ -814,7 +875,8 @@ export class GameEngine {
 
   startBossBattle(playMovie: boolean) {
     const b = this.bossList[this.selectedIndex];
-    if (this.isBossDevLocked(b.id)) {
+    const bossDossier = getBossDossierByBossId(b.id) ?? getBossDossierByBossIndex(this.selectedIndex);
+    if (!isDossierVisible(bossDossier, this.devMode)) {
       Sound.init();
       Sound.playTone(130, 90, 0.09, 'triangle', 0.08);
       return;
@@ -822,7 +884,6 @@ export class GameEngine {
     this.training.stop();
     this.devBattleConfig = null;
     this.boss = b;
-    const bossDossier = getBossDossierByBossId(b.id) ?? getBossDossierByBossIndex(this.selectedIndex);
     this.currentMapNode = bossDossier.nodeIndex;
     this.recordAttempt(b.id);
     Player.reset();
@@ -1113,7 +1174,7 @@ export class GameEngine {
         } else if (I.wasPressed('selectConfirm') && !this.mapWalker.isMoving) {
           const resolved = activeDossier.kind === 'BOSS' ? this.resolveBossForDossier(activeDossier) : null;
           if (resolved) {
-            if (this.isBossDevLocked(resolved.boss.id)) {
+            if (!this.isNodeUnlocked(activeDossier.nodeIndex)) {
               Sound.playTone(130, 90, 0.09, 'triangle', 0.08);
             } else {
               this.selectedIndex = resolved.bossListIndex;
@@ -1122,7 +1183,7 @@ export class GameEngine {
               this.startBossBattle(!this.skipIntro);
             }
           } else {
-            this.startTraining(this.training.persisted.completed ? 'SANDBOX' : 'GUIDED');
+            this.startTraining(this.devMode || this.training.persisted.completed ? 'SANDBOX' : 'GUIDED');
           }
         } else if (I.wasPressed('back')) {
           this.goToTitle();
@@ -1467,7 +1528,8 @@ export class GameEngine {
         this.unlockAnim,
         this.records,
         this.hoveredMapNode,
-        performance.now()
+        performance.now(),
+        this.devMode
       );
       const W = this.dispCanvas.width;
       const H = this.dispCanvas.height;

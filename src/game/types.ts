@@ -141,7 +141,7 @@ export interface EngineUISnapshot {
   unlockTargetNode: number | null;
   muted: boolean;
   records: Record<string, BossRecord>;
-  devUnlockedBossIds: string[];
+  devMode: boolean;
   trainingCompleted: boolean;
   trainingPromptDismissed: boolean;
   training: TrainingUISnapshot | null;

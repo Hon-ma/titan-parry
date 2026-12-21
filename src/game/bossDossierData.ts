@@ -30,7 +30,8 @@ export interface MapNodeDossier {
   isBranch?: boolean;
   curse?: BossCurse;
   unlockRule?: DepthUnlockRule;
-  devLockPassword?: string;
+  /** True while this boss/node is still in development (hidden in normal play, unlocked in Developer Mode). Remove or set false to publish. */
+  inDevelopment?: boolean;
 }
 
 export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
@@ -219,7 +220,7 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
       '現在は造形と歩行モーションの先行確認フェーズです。攻撃パターンや「廃都の呪い（スタミナ回復速度低下）」、第2形態の総力砲撃戦は次フェーズで実装予定です。',
     depth: 2,
     isBranch: true,
-    devLockPassword: '2100',
+    inDevelopment: true,
     unlockRule: {
       type: 'BOSS_CONDITION',
       prereqBossId: 'nature',
@@ -228,6 +229,15 @@ export const MAP_NODE_DOSSIERS: MapNodeDossier[] = [
     },
   },
 ];
+
+export function isDossierVisible(dossier: MapNodeDossier | undefined, devMode: boolean): boolean {
+  if (!dossier) return false;
+  return devMode || !dossier.inDevelopment;
+}
+
+export function getVisibleNodeDossiers(devMode: boolean): MapNodeDossier[] {
+  return MAP_NODE_DOSSIERS.filter((d) => isDossierVisible(d, devMode));
+}
 
 export function getNodeDossier(nodeIndex: number): MapNodeDossier {
   return MAP_NODE_DOSSIERS.find((d) => d.nodeIndex === nodeIndex) ?? MAP_NODE_DOSSIERS[0];
