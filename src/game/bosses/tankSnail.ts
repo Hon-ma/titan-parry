@@ -1912,8 +1912,13 @@ export const TankSnailBoss: BossEntity & {
   cannonAimTarget: number;
   cannonLockAt: number;
   cannonFireAt: number;
+  cannonRealStartAt: number;
+  cannonDelayFeintAt: number;
+  cannonBurstQueue: ShellTone[];
+  cannonBurstShot: boolean;
+  lastSingleTone: ShellTone | null;
+  singleShotCount: number;
   shotCount: number;
-  nonYellowStreak: number;
   chargeRatio: number;
   lastFireSoundDone: boolean;
   deathSmokeTimer: number;
@@ -2027,10 +2032,15 @@ export const TankSnailBoss: BossEntity & {
   cannonFeintDone: false,
   cannonFired: false,
   cannonAimTarget: -0.12,
-  cannonLockAt: 40,
-  cannonFireAt: 58,
+  cannonLockAt: 16,
+  cannonFireAt: 26,
+  cannonRealStartAt: 0,
+  cannonDelayFeintAt: 19,
+  cannonBurstQueue: [],
+  cannonBurstShot: false,
+  lastSingleTone: null,
+  singleShotCount: 0,
   shotCount: 0,
-  nonYellowStreak: 0,
   chargeRatio: 0,
   lastFireSoundDone: false,
   deathSmokeTimer: 0,
@@ -2106,10 +2116,15 @@ export const TankSnailBoss: BossEntity & {
     this.cannonFeintDone = false;
     this.cannonFired = false;
     this.cannonAimTarget = -0.12;
-    this.cannonLockAt = 40;
-    this.cannonFireAt = 58;
+    this.cannonLockAt = 16;
+    this.cannonFireAt = 26;
+    this.cannonRealStartAt = 0;
+    this.cannonDelayFeintAt = 19;
+    this.cannonBurstQueue = [];
+    this.cannonBurstShot = false;
+    this.lastSingleTone = null;
+    this.singleShotCount = 0;
     this.shotCount = 0;
-    this.nonYellowStreak = 0;
     this.chargeRatio = 0;
     this.lastFireSoundDone = false;
     this.deathSmokeTimer = 0;
@@ -2177,6 +2192,8 @@ export const TankSnailBoss: BossEntity & {
       this.cannonState = 'IDLE';
       this.cannonTimer = 0;
       this.cannonCooldown = 135;
+      this.cannonBurstQueue = [];
+      this.cannonBurstShot = false;
       this.chargeRatio = 0;
       this.shellKickVelX -= 2.4;
       this.shellKickPitchVel -= 0.03;
@@ -2303,18 +2320,18 @@ export const TankSnailBoss: BossEntity & {
   },
 
   pickCannonTone(): ShellTone {
-    // First shot is always parryable YELLOW so players immediately feel the reflect rhythm
-    if (this.shotCount === 0 || this.nonYellowStreak >= 2) {
-      this.nonYellowStreak = 0;
+    // First single shot is parryable YELLOW so players immediately feel the reflect rhythm;
+    // every subsequent single shot never repeats the previous single shot's color.
+    if (this.lastSingleTone === null) {
+      this.lastSingleTone = 'YELLOW';
       return 'YELLOW';
     }
-    const r = Math.random();
-    if (r < 0.44) {
-      this.nonYellowStreak = 0;
-      return 'YELLOW';
-    }
-    this.nonYellowStreak++;
-    return r < 0.74 ? 'RED' : 'PURPLE';
+    const candidates: ShellTone[] = (['YELLOW', 'RED', 'PURPLE'] as ShellTone[]).filter(
+      (t) => t !== this.lastSingleTone
+    );
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+    this.lastSingleTone = chosen;
+    return chosen;
   },
 
   spawnFireEffects(c, tone: ShellTone) {
@@ -2493,6 +2510,8 @@ export const TankSnailBoss: BossEntity & {
       this.hp = 0;
       this.state = 'DEAD';
       this.cannonState = 'IDLE';
+      this.cannonBurstQueue = [];
+      this.cannonBurstShot = false;
       this.stateTimer = 0;
       this.deathSmokeTimer = 0;
       this.shells = [];
@@ -2617,19 +2636,37 @@ export const TankSnailBoss: BossEntity & {
     const crossed = (mark: number) => t < mark && nextT >= mark;
 
     if (this.cannonState === 'IDLE') {
-      this.chargeRatio = lerp(this.chargeRatio, 0, Math.min(1, 0.15 * dt));
-      this.aimHullTilt = lerp(this.aimHullTilt, 0, Math.min(1, 0.08 * dt));
+      this.chargeRatio = lerp(this.chargeRatio, 0, Math.min(1, 0.2 * dt));
+      this.aimHullTilt = lerp(this.aimHullTilt, 0, Math.min(1, 0.1 * dt));
       this.cannonCooldown -= dt;
       if (this.cannonCooldown <= 0) {
         this.cannonState = 'AIM_CHARGE';
         this.cannonTimer = 0;
-        this.cannonTone = this.pickCannonTone();
-        this.cannonDelayFeint = this.shotCount > 0 && Math.random() < 0.36;
-        this.cannonFeintDone = false;
         this.cannonFired = false;
+        this.cannonFeintDone = false;
         this.lastFireSoundDone = false;
-        this.cannonLockAt = this.cannonDelayFeint ? 56 : 36;
-        this.cannonFireAt = this.cannonDelayFeint ? 84 : 58;
+        this.cannonBurstShot = false;
+
+        // 20% = 3-shot burst (YELLOW -> RED -> PURPLE at 36f intervals), 80% = Single shot (no repeat color, 15% delay)
+        const isBurst = Math.random() < 0.2;
+        if (isBurst) {
+          this.cannonTone = 'YELLOW';
+          this.cannonBurstQueue = ['RED', 'PURPLE'];
+          this.cannonDelayFeint = false;
+          this.cannonLockAt = 16;
+          this.cannonRealStartAt = 0;
+          this.cannonDelayFeintAt = 0;
+          this.cannonFireAt = 26;
+        } else {
+          this.cannonTone = this.pickCannonTone();
+          this.cannonBurstQueue = [];
+          this.cannonDelayFeint = this.singleShotCount > 0 && Math.random() < 0.15;
+          this.singleShotCount++;
+          this.cannonLockAt = 16;
+          this.cannonRealStartAt = this.cannonDelayFeint ? 46 : 0;
+          this.cannonDelayFeintAt = 19;
+          this.cannonFireAt = this.cannonDelayFeint ? 66 : 26;
+        }
         Sound.bossWarn(this.cannonTone !== 'YELLOW');
       }
       return;
@@ -2638,7 +2675,7 @@ export const TankSnailBoss: BossEntity & {
     this.cannonTimer = nextT;
 
     if (this.cannonState === 'AIM_CHARGE') {
-      // Smoothly track player height strictly within mechanical barrel range!
+      // Snap-track player height strictly within mechanical barrel range!
       const cNow = this.getCannonCoords();
       const targetY = clamp(player.y - 16, gy - 140, gy - 14);
       const localDx = Math.max(48, (player.x - cNow.pivotX) * this.facing);
@@ -2652,32 +2689,32 @@ export const TankSnailBoss: BossEntity & {
         CANNON_MAX_ANGLE
       );
 
-      // Lock angle on final beat right before trigger so player reads the true straight trajectory!
+      // Lock angle right before trigger so player reads the true straight trajectory!
       if (nextT < this.cannonLockAt) {
-        this.aimHullTilt = lerp(this.aimHullTilt, desiredHullTilt, Math.min(1, 0.1 * dt));
+        this.aimHullTilt = lerp(this.aimHullTilt, desiredHullTilt, Math.min(1, 0.24 * dt));
         this.cannonAimTarget = desiredLocalAng;
       }
 
-      // Slight heavy breech compression right before ignition
+      // Crisp heavy breech compression right before ignition
       const preFireWindow = this.cannonFireAt - nextT;
-      if (preFireWindow > 0 && preFireWindow <= 14 && !this.cannonFired) {
-        this.cannonRecoil = Math.max(this.cannonRecoil, (1 - preFireWindow / 14) * 3.8);
+      if (preFireWindow > 0 && preFireWindow <= 8 && !this.cannonFired) {
+        this.cannonRecoil = Math.max(this.cannonRecoil, (1 - preFireWindow / 8) * 3.8);
       }
 
-      // Optional delay feint: distinct emerald/white steam puff + click before real charge ring!
-      if (this.cannonDelayFeint && !this.cannonFeintDone && crossed(34)) {
+      // Optional delay feint: distinct emerald/white steam puff + click at the expected normal fire beat, then hold one full extra beat!
+      if (this.cannonDelayFeint && !this.cannonFeintDone && crossed(this.cannonDelayFeintAt)) {
         this.cannonFeintDone = true;
-        this.cannonRecoil = 4.2;
+        this.cannonRecoil = 4.6;
         this.cannonRecoilVel = 0;
         const mc = this.getCannonCoords();
-        Effects.spawnParticles(mc.muzzleX, mc.muzzleY, '#7ef0ce', 8, 3.2, 1.5);
+        Effects.spawnParticles(mc.muzzleX, mc.muzzleY, '#7ef0ce', 10, 3.6, 1.6);
         this.exhaustPuffs.push({
           x: mc.portBX,
           y: mc.portBY,
-          vx: mc.px * 2.2,
-          vy: mc.py * 2.2 - 0.5,
-          size: 7,
-          maxSize: 16,
+          vx: mc.px * 2.5,
+          vy: mc.py * 2.5 - 0.6,
+          size: 8,
+          maxSize: 18,
           life: 0,
           maxLife: 24,
           tinted: true,
@@ -2686,19 +2723,31 @@ export const TankSnailBoss: BossEntity & {
         Sound.eyeFlash();
       }
 
-      // Real telegraph charge progress
-      const realStart = this.cannonDelayFeint ? 46 : 0;
-      if (nextT >= realStart && !this.cannonFired) {
-        this.chargeRatio = clamp((nextT - realStart) / (this.cannonFireAt - realStart), 0, 1);
-        if (this.cannonDelayFeint && !this.lastFireSoundDone && crossed(48)) {
+      // Telegraph charge curve
+      if (this.cannonDelayFeint && nextT < this.cannonRealStartAt) {
+        if (nextT < this.cannonDelayFeintAt) {
+          // Fake initial build mimicking a normal quick shot
+          this.chargeRatio = clamp(nextT / 26, 0, 0.72);
+        } else {
+          // Distinct drop-and-hold beat so reading the feint feels crisp and rewarding
+          this.chargeRatio = Math.max(0, this.chargeRatio - 0.14 * dt);
+        }
+      } else if (nextT >= this.cannonRealStartAt && !this.cannonFired) {
+        const span = Math.max(1, this.cannonFireAt - this.cannonRealStartAt);
+        this.chargeRatio = clamp((nextT - this.cannonRealStartAt) / span, 0, 1);
+        if (this.cannonDelayFeint && !this.lastFireSoundDone && crossed(this.cannonRealStartAt + 1)) {
+          this.lastFireSoundDone = true;
+          Sound.bossWarn(this.cannonTone !== 'YELLOW');
+        }
+        if (this.cannonBurstShot && !this.lastFireSoundDone && crossed(this.cannonRealStartAt)) {
           this.lastFireSoundDone = true;
           Sound.bossWarn(this.cannonTone !== 'YELLOW');
         }
         // Subtle intake embers spiraling into the muzzle as pressure builds
-        if (Math.random() < 0.45 + this.chargeRatio * 0.4) {
+        if (Math.random() < 0.5 + this.chargeRatio * 0.4) {
           const mc = this.getCannonCoords();
           const ang = Math.random() * Math.PI * 2;
-          const dist = 16 + (1 - this.chargeRatio) * 18;
+          const dist = 14 + (1 - this.chargeRatio) * 18;
           Effects.spawnParticles(
             mc.muzzleX + Math.cos(ang) * dist,
             mc.muzzleY + Math.sin(ang) * dist,
@@ -2713,9 +2762,12 @@ export const TankSnailBoss: BossEntity & {
         this.chargeRatio = 0;
       }
 
-      // Wait until fireAt (and allow tiny settle if barrel is wildly far from target)
+      // Fire promptly at fireAt (strict 36f cadence on burst shots; brief settle only if wildly misaligned on single)
       const angleErr = Math.abs(this.cannonAngle - this.cannonAimTarget);
-      if (!this.cannonFired && nextT >= this.cannonFireAt && (angleErr < 0.09 || nextT >= this.cannonFireAt + 14)) {
+      const readyToFire = this.cannonBurstShot
+        ? nextT >= this.cannonFireAt
+        : nextT >= this.cannonFireAt && (angleErr < 0.14 || nextT >= this.cannonFireAt + 6);
+      if (!this.cannonFired && readyToFire) {
         this.cannonFired = true;
         this.shotCount++;
         this.chargeRatio = 0;
@@ -2724,7 +2776,7 @@ export const TankSnailBoss: BossEntity & {
         const c = this.getCannonCoords();
         const speed =
           this.cannonTone === 'PURPLE' ? 19.5 : this.cannonTone === 'RED' ? 16.5 : 17.5;
-        const spriteIdx = Math.floor(Math.random() * (sprites!.scrapSprites.length));
+        const spriteIdx = Math.floor(Math.random() * sprites!.scrapSprites.length);
         this.shells.push({
           x: c.muzzleX + c.ax * 4,
           y: c.muzzleY + c.ay * 4,
@@ -2757,8 +2809,26 @@ export const TankSnailBoss: BossEntity & {
         this.vx -= this.facing * 3.1;
 
         this.spawnFireEffects(c, this.cannonTone);
-        this.cannonState = 'RECOIL_RECOVER';
-        this.cannonTimer = 0;
+
+        // If 3-shot burst has remaining queued shots (RED -> PURPLE), chain strictly at 36f intervals!
+        if (this.cannonBurstQueue.length > 0) {
+          this.cannonTone = this.cannonBurstQueue.shift()!;
+          this.cannonState = 'AIM_CHARGE';
+          this.cannonBurstShot = true;
+          this.cannonDelayFeint = false;
+          this.cannonFeintDone = false;
+          this.cannonFired = false;
+          this.lastFireSoundDone = false;
+          this.cannonTimer = 0;
+          this.cannonLockAt = 24;
+          this.cannonRealStartAt = 10;
+          this.cannonDelayFeintAt = 0;
+          this.cannonFireAt = 36;
+        } else {
+          this.cannonBurstShot = false;
+          this.cannonState = 'RECOIL_RECOVER';
+          this.cannonTimer = 0;
+        }
       }
       return;
     }
@@ -2849,8 +2919,16 @@ export const TankSnailBoss: BossEntity & {
           const kDir = sh.vx >= 0 ? 1 : -1;
           const prevHp = player.hp;
           const prevInv = player.invulnTimer;
+          // Damage ratios based on RED (26): YELLOW = 1.5x (39), RED = 1.0x (26), PURPLE = 0.8x (21)
+          const baseRedDmg = 26;
+          const shellDmg =
+            sh.tone === 'YELLOW'
+              ? Math.round(baseRedDmg * 1.5)
+              : sh.tone === 'PURPLE'
+                ? Math.round(baseRedDmg * 0.8)
+                : baseRedDmg;
           player.receiveAttack(
-            sh.tone === 'PURPLE' ? 28 : sh.tone === 'RED' ? 26 : 22,
+            shellDmg,
             kDir,
             sh.x,
             sh.y,
@@ -3067,8 +3145,8 @@ export const TankSnailBoss: BossEntity & {
         (isMoving
           ? Math.sin(this.crawlPhase - 0.8) * 0.016 * speedRatio
           : Math.sin(this.breathPhase * 0.8) * 0.008);
-    const springK = isAiming ? 0.15 : 0.075;
-    const springD = isAiming ? 0.34 : 0.24;
+    const springK = isAiming ? 0.28 : 0.075;
+    const springD = isAiming ? 0.44 : 0.24;
     const springForce =
       (restCannon - this.cannonAngle) * springK -
       this.cannonSpringVel * springD -
@@ -3080,8 +3158,10 @@ export const TankSnailBoss: BossEntity & {
       CANNON_MAX_ANGLE
     );
 
-    // Slow heavy hydraulic recovery after firing (no snappy toy bounce!)
-    this.cannonRecoilVel += (-this.cannonRecoil * 0.068 - this.cannonRecoilVel * 0.25) * dt;
+    // Heavy hydraulic recovery after firing (faster cycle during 3-shot burst so 36f cadence snaps cleanly!)
+    const recK = this.cannonBurstShot ? 0.14 : 0.068;
+    const recD = this.cannonBurstShot ? 0.32 : 0.25;
+    this.cannonRecoilVel += (-this.cannonRecoil * recK - this.cannonRecoilVel * recD) * dt;
     this.cannonRecoil = clamp(this.cannonRecoil + this.cannonRecoilVel * dt, 0, CANNON_MAX_RECOIL);
 
     // Whip antenna spring sway with acceleration & blast shock
