@@ -68,15 +68,123 @@ export interface MovieFlags {
   eyeFlashed: boolean;
 }
 
+export type BossRank = 'S' | 'A' | 'B' | 'C';
+
+export type EquipmentSlot = 'head' | 'body' | 'legs' | 'accessory' | 'weapon';
+
+export type AccessoryVisualStyle = 'cloak' | 'emblem' | 'aura' | 'none';
+
+export type MaterialRarity = 'COMMON' | 'RARE';
+
+export interface RankScoreBreakdown {
+  timeScore: number;
+  timeMax: number;
+  parryScore: number;
+  parryMax: number;
+  survivalScore: number;
+  survivalMax: number;
+  comboScore: number;
+  comboMax: number;
+  timeTarget: number;
+  withinTimeTarget: boolean;
+  noDamage: boolean;
+}
+
+export interface RankEvaluation {
+  rank: BossRank;
+  score: number;
+  breakdown: RankScoreBreakdown;
+}
+
+export interface LootDropItem {
+  materialId: string;
+  name: string;
+  rarity: MaterialRarity;
+  count: number;
+  color: string;
+  accentColor: string;
+  isPity?: boolean;
+}
+
+export interface VictorySummary {
+  bossId: string;
+  bossName: string;
+  rankEval: RankEvaluation;
+  drops: LootDropItem[];
+  battleTime: number;
+  parryCount: number;
+  maxCombo: number;
+  flasksLeft: number;
+  maxFlasks: number;
+  hpLeft: number;
+  maxHp: number;
+  noDamage: boolean;
+  isDevTest: boolean;
+}
+
+export interface PlayerWeaponVisualPalette {
+  bladeDark: string;
+  bladeMid: string;
+  bladeLight: string;
+  edgeGlow: string;
+  hilt: string;
+  slashLight: string;
+  slashHeavy: string;
+  slashUlt: string;
+  charge1: string;
+  charge2: string;
+  charge3: string;
+}
+
+export interface PlayerComputedStats {
+  baseHp: number;
+  armorHpBonus: number;
+  setHpBonus: number;
+  maxHp: number;
+  activeSetId: string | null;
+  activeSetName: string | null;
+  activeSetBonusLabel: string | null;
+  gaugeGainMult: number;
+  parryGaugeBonus: number;
+  chargeHitGaugeBonus: number;
+  attackMult: number;
+  postureParryMult: number;
+  postureChargeMult: number;
+  comboCount: number;
+  weaponName: string;
+  weaponPowerLabel: string;
+  weaponIntervalLabel: string;
+  weaponComboLabel: string;
+  weaponPalette: PlayerWeaponVisualPalette;
+  accessoryVisualStyle: AccessoryVisualStyle;
+  accessoryPrimaryColor: string;
+  accessoryAccentColor: string;
+  equippedHeadId: string | null;
+  equippedBodyId: string | null;
+  equippedLegsId: string | null;
+  equippedAccessoryId: string | null;
+  equippedWeaponId: string | null;
+}
+
+export interface EquipmentSnapshot {
+  equipped: Record<EquipmentSlot, string | null>;
+  ownedIds: string[];
+  upgradeLevels: Record<string, number>;
+  materials: Record<string, number>;
+  rarePity: Record<string, number>;
+  stats: PlayerComputedStats;
+}
+
 export interface BossRecord {
   cleared: boolean;
   time: number;
-  rank: 'S' | 'A' | 'B';
+  rank: BossRank;
   attempts?: number;
   encountered?: boolean;
   bestFlasksLeft?: number;
   bestParries?: number;
   noDamageCleared?: boolean;
+  bestScore?: number;
 }
 
 export type MapNodeKind = 'FACILITY' | 'BOSS';
@@ -145,6 +253,9 @@ export interface EngineUISnapshot {
   trainingCompleted: boolean;
   trainingPromptDismissed: boolean;
   training: TrainingUISnapshot | null;
+  equipment: EquipmentSnapshot;
+  lastVictorySummary: VictorySummary | null;
+  newlyUnlockedBranchNotice: string | null;
 }
 
 export type PlayerTrainingEvent =

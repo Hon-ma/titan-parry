@@ -8,6 +8,7 @@ import {
   Crosshair,
   Eye,
   EyeOff,
+  Hammer,
   Lock,
   Map as MapIcon,
   Move,
@@ -50,6 +51,8 @@ interface ContinentMapUIProps {
   onLaunchDevAshuraP2?: (withTransition: boolean) => void;
   onGoTitle: () => void;
   onOpenGuide: () => void;
+  onOpenEquip: () => void;
+  onOpenForge: () => void;
   onToggleMute: () => void;
   onToggleSkipIntro: (next: boolean) => void;
   onHoverNode: (nodeIndex: number | null) => void;
@@ -73,6 +76,8 @@ export function ContinentMapUI({
   onLaunchDevAshuraP2,
   onGoTitle,
   onOpenGuide,
+  onOpenEquip,
+  onOpenForge,
   onToggleMute,
   onToggleSkipIntro,
   onHoverNode,
@@ -589,6 +594,18 @@ export function ContinentMapUI({
             <span className="hidden sm:inline">{minimapOpen ? '広域図OFF' : '広域図ON'}</span>
           </button>
 
+          {snapshot.devMode && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={onOpenEquip}
+              className="pixel-btn flex items-center gap-1.5 px-2.5 py-1 text-xs text-slate-200 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Shield className="w-3.5 h-3.5 text-[#66ccff]" />
+              <span>装備</span>
+            </button>
+          )}
+
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
@@ -897,6 +914,21 @@ export function ContinentMapUI({
               </div>
 
               <div className="mt-3 space-y-2">
+                {snapshot.devMode && (
+                  <button
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={onOpenForge}
+                    className="pixel-btn w-full flex items-center justify-between px-3 py-2 text-xs font-bold text-[#ffe066] border-[#b8862e] hover:border-[#ffe066] hover:text-white cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Hammer className="w-3.5 h-3.5 text-[#ffe066]" />
+                      <span>鍛冶場（装備作成・着脱）</span>
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 text-[#ffe066]" />
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}

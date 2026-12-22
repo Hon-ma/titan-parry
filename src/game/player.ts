@@ -1,10 +1,19 @@
 import { BossUtil } from './bosses/baseBoss';
 import { Const } from './constants';
 import { Effects } from './effects';
+import { computePlayerStats, STARTER_EQUIPPED } from './equipmentData';
 import { Input } from './input';
-import { PixelArt } from './pixelArt';
+import { getPlayerSpriteSet, PlayerSpriteSet, visualSelectionFromEquipped } from './playerSprites';
 import { Sound } from './sound';
-import { BossEntity, PlayerInterface, PlayerTrainingEvent, WireTarget } from './types';
+import {
+  BossEntity,
+  PlayerComputedStats,
+  PlayerInterface,
+  PlayerTrainingEvent,
+  WireTarget,
+} from './types';
+
+const DEFAULT_EQUIP_STATS: PlayerComputedStats = computePlayerStats(STARTER_EQUIPPED);
 
 interface Afterimage {
   x: number;
@@ -73,11 +82,15 @@ export const Player: PlayerInterface & {
   engulfStruggle: number;
   engulfStruggleMax: number;
   engulfMode: 'ACID' | 'VINE_DRAIN' | 'ASHURA_BIND';
+  equipStats: PlayerComputedStats;
+  spriteSet: PlayerSpriteSet | null;
   _isBattleActive: () => boolean;
   _onDied: () => void;
   _onTrainingEvent: ((ev: PlayerTrainingEvent) => void) | null;
   setCallbacks(cbs: { isBattleActive: () => boolean; onDied: () => void }): void;
   setTrainingCallback(cb: ((ev: PlayerTrainingEvent) => void) | null): void;
+  applyEquipmentStats(stats: PlayerComputedStats): void;
+  addGauge(rawAmount: number, extraFlat?: number): void;
   reset(): void;
   applyExternalForce(dx: number, dy: number): void;
   startEngulfed(
@@ -157,6 +170,8 @@ export const Player: PlayerInterface & {
   engulfStruggle: 0,
   engulfStruggleMax: 5,
   engulfMode: 'ACID',
+  equipStats: DEFAULT_EQUIP_STATS,
+  spriteSet: null,
   _isBattleActive: () => true,
   _onDied: () => {},
   _onTrainingEvent: null,
@@ -170,6 +185,34 @@ export const Player: PlayerInterface & {
     this._onTrainingEvent = cb;
   },
 
+  applyEquipmentStats(stats) {
+    this.equipStats = stats;
+    this.maxHp = stats.maxHp;
+    this.hp = Math.min(this.hp, this.maxHp);
+    if (typeof document !== 'undefined') {
+      this.spriteSet = getPlayerSpriteSet(
+        visualSelectionFromEquipped(
+          {
+            head: stats.equippedHeadId,
+            body: stats.equippedBodyId,
+            legs: stats.equippedLegsId,
+            accessory: stats.equippedAccessoryId,
+            weapon: stats.equippedWeaponId,
+          },
+          stats.weaponPalette,
+          stats.accessoryVisualStyle,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor
+        )
+      );
+    }
+  },
+
+  addGauge(rawAmount, extraFlat = 0) {
+    const gained = rawAmount * this.equipStats.gaugeGainMult + extraFlat;
+    this.gauge = Math.min(this.maxGauge, this.gauge + gained);
+  },
+
   reset() {
     const GY = Const.GROUND_Y;
     this.x = 220;
@@ -177,6 +220,7 @@ export const Player: PlayerInterface & {
     this.vx = 0;
     this.vy = 0;
     this.facing = 1;
+    this.maxHp = this.equipStats.maxHp;
     this.hp = this.maxHp;
     this.stamina = this.maxStamina;
     this.staminaRegenDelay = 0;
@@ -383,23 +427,25 @@ export const Player: PlayerInterface & {
     this.stateTimer = 0;
     this.multiHitStep = 0;
 
+    const wp = this.equipStats.weaponPalette;
+
     if (type === 'NORMAL1') {
       this.consumeStamina(10);
       this.vx = this.facing * 1.8;
       Sound.slash(1);
-      Effects.addSlash(this.x + this.facing * 10, this.y - 10, this.facing > 0 ? -0.2 : Math.PI + 0.2, 24, 1.8, '#66e0ff');
+      Effects.addSlash(this.x + this.facing * 10, this.y - 10, this.facing > 0 ? -0.2 : Math.PI + 0.2, 24, 1.8, wp.slashLight);
       this.lastSkillLabel = '斬撃 I (長押しで溜めへ)';
     } else if (type === 'NORMAL2') {
       this.consumeStamina(12);
       this.vx = this.facing * 2.4;
       Sound.slash(2);
-      Effects.addSlash(this.x + this.facing * 11, this.y - 11, this.facing > 0 ? 0.2 : Math.PI - 0.2, 27, 2.0, '#88f0ff');
+      Effects.addSlash(this.x + this.facing * 11, this.y - 11, this.facing > 0 ? 0.2 : Math.PI - 0.2, 27, 2.0, wp.slashLight);
       this.lastSkillLabel = '斬撃 II';
     } else if (type === 'NORMAL3') {
       this.consumeStamina(16);
       this.vx = this.facing * 3.8;
       Sound.slash(3);
-      Effects.addSlash(this.x + this.facing * 12, this.y - 11, this.facing > 0 ? 0 : Math.PI, 34, 2.4, '#ffd866', true);
+      Effects.addSlash(this.x + this.facing * 12, this.y - 11, this.facing > 0 ? 0 : Math.PI, 34, 2.4, wp.slashHeavy, true);
       this.lastSkillLabel = '重撃フィニッシュ';
     } else if (type === 'AIR_SLASH') {
       this.consumeStamina(10);
@@ -407,7 +453,7 @@ export const Player: PlayerInterface & {
       this.vx = this.facing * 2.8;
       this.vy = Math.min(this.vy, 1.2);
       Sound.slash(2);
-      Effects.addSlash(this.x + this.facing * 12, this.y - 12, this.facing > 0 ? 0.1 : Math.PI - 0.1, 30, 2.2, '#66ffff', true);
+      Effects.addSlash(this.x + this.facing * 12, this.y - 12, this.facing > 0 ? 0.1 : Math.PI - 0.1, 30, 2.2, wp.slashLight, true);
       this.lastSkillLabel = '空中回転斬り';
     } else if (type === 'CHARGE_SLASH') {
       this.quickChargeTimer = 0;
@@ -417,15 +463,15 @@ export const Player: PlayerInterface & {
       Sound.slash(lv + 1);
       if (lv === 3) {
         Sound.swordSwing();
-        Effects.addSlash(this.x + this.facing * 18, this.y - 12, this.facing > 0 ? -0.1 : Math.PI + 0.1, 56, 2.8, '#ffe066', true);
-        Effects.addShockwave(this.x + this.facing * 24, Const.GROUND_Y - 2, '#ffaa33', 64, 3);
-        Effects.spawnHeavyImpact(this.x + this.facing * 26, this.y - 10, this.facing, '#ffe066');
+        Effects.addSlash(this.x + this.facing * 18, this.y - 12, this.facing > 0 ? -0.1 : Math.PI + 0.1, 56, 2.8, wp.charge3, true);
+        Effects.addShockwave(this.x + this.facing * 24, Const.GROUND_Y - 2, wp.charge2, 64, 3);
+        Effects.spawnHeavyImpact(this.x + this.facing * 26, this.y - 10, this.facing, wp.charge3);
         this.lastSkillLabel = '★ 真・溜め斬り！！';
       } else if (lv === 2) {
-        Effects.addSlash(this.x + this.facing * 15, this.y - 12, this.facing > 0 ? 0 : Math.PI, 44, 2.5, '#ffbb44', true);
+        Effects.addSlash(this.x + this.facing * 15, this.y - 12, this.facing > 0 ? 0 : Math.PI, 44, 2.5, wp.charge2, true);
         this.lastSkillLabel = '強・溜め斬り！';
       } else {
-        Effects.addSlash(this.x + this.facing * 13, this.y - 11, this.facing > 0 ? 0 : Math.PI, 34, 2.2, '#88eeff', true);
+        Effects.addSlash(this.x + this.facing * 13, this.y - 11, this.facing > 0 ? 0 : Math.PI, 34, 2.2, wp.charge1, true);
         this.lastSkillLabel = '溜め斬り';
       }
     } else if (type === 'FATAL') {
@@ -493,14 +539,14 @@ export const Player: PlayerInterface & {
       Sound.ultimate(isTrue);
       Effects.triggerFlash(isTrue ? 0.5 : 0.32, isTrue ? '#ffaa33' : '#66ddff');
       Effects.triggerSlowMo(isTrue ? 24 : 14, 0.35);
-      Effects.addShockwave(this.x, this.y - 11, isTrue ? '#ff9922' : '#44ddff', isTrue ? 105 : 72, 3);
+      Effects.addShockwave(this.x, this.y - 11, isTrue ? wp.slashUlt : wp.slashLight, isTrue ? 105 : 72, 3);
       Effects.addSlash(
         this.x + this.facing * 20,
         this.y - 12,
         this.facing > 0 ? 0 : Math.PI,
         isTrue ? 68 : 50,
         3.0,
-        isTrue ? '#ff7722' : '#44eeff',
+        isTrue ? wp.slashUlt : wp.slashLight,
         true
       );
       this.lastSkillLabel = isTrue ? '★コマンド奥義: 真・蒼炎乱舞！' : '奥義: 蒼炎連閃';
@@ -733,7 +779,7 @@ export const Player: PlayerInterface & {
       }
     }
 
-    this.gauge = Math.min(this.maxGauge, this.gauge + 0.022 * dt);
+    this.addGauge(0.022 * dt);
     const rawMoveDir = (Input.isDown('right') ? 1 : 0) - (Input.isDown('left') ? 1 : 0);
     const moveDir = this.reverseTimer > 0 ? -rawMoveDir : rawMoveDir;
 
@@ -879,16 +925,18 @@ export const Player: PlayerInterface & {
           this.startAttack('UPPER', boss);
         } else {
           if (moveDir !== 0) this.facing = moveDir;
-          this.comboStep = (this.comboStep % 3) + 1;
+          const maxCombo = Math.max(1, this.equipStats.comboCount || 3);
+          this.comboStep = (this.comboStep % maxCombo) + 1;
           this.comboResetTimer = 34;
-          this.startAttack('NORMAL' + this.comboStep, boss);
+          this.startAttack('NORMAL' + Math.min(3, this.comboStep), boss);
         }
       } else if (canComboChain && this.canUseStamina()) {
         Input.consumeBuffer('attack');
         if (moveDir !== 0) this.facing = moveDir;
-        this.comboStep = (this.comboStep % 3) + 1;
+        const maxCombo = Math.max(1, this.equipStats.comboCount || 3);
+        this.comboStep = (this.comboStep % maxCombo) + 1;
         this.comboResetTimer = 34;
-        this.startAttack('NORMAL' + this.comboStep, boss);
+        this.startAttack('NORMAL' + Math.min(3, this.comboStep), boss);
       }
     }
 
@@ -950,7 +998,8 @@ export const Player: PlayerInterface & {
 
       if (this.chargeLevel > prevLv) {
         this.chargePeakFlash = 10;
-        const col = this.chargeLevel === 3 ? '#ffe066' : '#66eeff';
+        const wp = this.equipStats.weaponPalette;
+        const col = this.chargeLevel === 3 ? wp.charge3 : wp.charge1;
         Effects.addShockwave(this.x, this.y - 10, col, this.chargeLevel === 3 ? 34 : 22, 2);
         Effects.spawnParticles(this.x, this.y - 10, col, this.chargeLevel === 3 ? 14 : 8, 2.5, 2);
         Sound.select();
@@ -1038,8 +1087,9 @@ export const Player: PlayerInterface & {
           Effects.addSlash(fp.x, fp.y, this.facing > 0 ? 0 : Math.PI, 36, 1.2, '#66eeff', true);
           Effects.triggerHitStop(7, 4.5);
           if (boss && !boss.isDead()) {
-            this.registerHit(120, true);
-            boss.onHit(120, fp.x, fp.y, true, '120!');
+            const f1 = Math.round(120 * this.equipStats.attackMult);
+            this.registerHit(f1, true);
+            boss.onHit(f1, fp.x, fp.y, true, `${f1}!`);
           }
         } else if (this.multiHitStep === 1 && this.stateTimer >= 16) {
           this.multiHitStep = 2;
@@ -1049,12 +1099,13 @@ export const Player: PlayerInterface & {
           Effects.triggerHitStop(15, 9.5);
           Effects.triggerImpactFrame(3);
           Effects.triggerFlash(0.45, '#ffaa33');
-          Effects.addSlash(fp.x, fp.y, this.facing > 0 ? -0.3 : Math.PI + 0.3, 64, 2.8, '#ffe066', true);
+          Effects.addSlash(fp.x, fp.y, this.facing > 0 ? -0.3 : Math.PI + 0.3, 64, 2.8, this.equipStats.weaponPalette.charge3, true);
           Effects.spawnHeavyImpact(fp.x, fp.y, this.facing, '#ffaa33');
           if (boss && !boss.isDead()) {
-            this.registerHit(260, true);
-            boss.onHit(260, fp.x, fp.y - 8, true, '致命 260!!');
-            BossUtil.onFatalStrike(boss, 380);
+            const f2 = Math.round(260 * this.equipStats.attackMult);
+            this.registerHit(f2, true);
+            boss.onHit(f2, fp.x, fp.y - 8, true, `致命 ${f2}!!`);
+            BossUtil.onFatalStrike(boss, Math.round(380 * this.equipStats.attackMult));
             this._onTrainingEvent?.({ type: 'ATTACK_HIT', attackType: 'FATAL', isCrit: true });
           }
         }
@@ -1082,7 +1133,7 @@ export const Player: PlayerInterface & {
             for (const t of targets) {
               if (Math.hypot(this.x - t.x, GY - 8 - t.y) <= 44 + t.r) {
                 this.attackHitIds.add('HIT');
-                const waveDmg = Math.round((45 + Math.min(40, dropDist * 0.35)) * t.mult);
+                const waveDmg = Math.round((45 + Math.min(40, dropDist * 0.35)) * t.mult * this.equipStats.attackMult);
                 this.registerHit(waveDmg, t.crit);
                 boss.onHit(waveDmg, t.x, t.y, t.crit, `衝撃波 ${waveDmg}`, t.targetRef);
                 BossUtil.applyPosture(boss, 14, this);
@@ -1119,7 +1170,7 @@ export const Player: PlayerInterface & {
               (Math.random() - 0.5) * 1.4 + (this.facing > 0 ? 0 : Math.PI),
               48,
               2.5,
-              '#66eeff',
+              this.equipStats.weaponPalette.slashLight,
               true
             );
           }
@@ -1135,7 +1186,7 @@ export const Player: PlayerInterface & {
               (Math.random() - 0.5) * 2.0 + (this.facing > 0 ? 0 : Math.PI),
               62,
               2.8,
-              this.multiHitStep === 5 ? '#ffe066' : '#ff7722',
+              this.multiHitStep === 5 ? this.equipStats.weaponPalette.charge3 : this.equipStats.weaponPalette.slashUlt,
               true
             );
           }
@@ -1335,13 +1386,17 @@ export const Player: PlayerInterface & {
     if (bestT) {
       const t = bestT;
       this.attackHitIds.add('HIT');
-      const dmg = Math.round(baseDmg * t.mult);
+      const dmg = Math.round(baseDmg * t.mult * this.equipStats.attackMult);
       this.registerHit(dmg, t.crit);
+      if (this.attackType === 'CHARGE_SLASH' && this.equipStats.chargeHitGaugeBonus > 0) {
+        this.addGauge(0, this.equipStats.chargeHitGaugeBonus);
+      }
       boss.onHit(dmg, (hx + t.x) * 0.5, (hy + t.y) * 0.5, t.crit, null, t.targetRef, t.id);
       this._onTrainingEvent?.({ type: 'ATTACK_HIT', attackType: this.attackType, isCrit: t.crit });
       if ((this.state as string) === 'GUARD_BREAK') return;
       const pMult = t.postureMult !== undefined ? t.postureMult : t.crit ? 1.15 : 1.0;
-      BossUtil.applyPosture(boss, postureDmg * pMult, this);
+      const chargeSetMult = this.attackType === 'CHARGE_SLASH' ? this.equipStats.postureChargeMult : 1.0;
+      BossUtil.applyPosture(boss, postureDmg * pMult * chargeSetMult, this);
 
       const hitX = (hx + t.x) * 0.5;
       const hitY = (hy + t.y) * 0.5;
@@ -1406,7 +1461,7 @@ export const Player: PlayerInterface & {
     this.currentHitCombo++;
     this.hitComboTimer = 140;
     if (this.currentHitCombo > this.maxCombo) this.maxCombo = this.currentHitCombo;
-    this.gauge = Math.min(this.maxGauge, this.gauge + (isCrit ? 8 : 4));
+    this.addGauge(isCrit ? 8 : 4);
   },
 
   receiveAttack(rawDmg, knockDir, ax, ay, canParry, boss, onParryCallback = null, options) {
@@ -1440,7 +1495,7 @@ export const Player: PlayerInterface & {
         this.stamina = Math.min(this.maxStamina, this.stamina + 18);
         this.staminaExhausted = false;
         this.quickChargeTimer = 75;
-        this.gauge = Math.min(this.maxGauge, this.gauge + 10);
+        this.addGauge(10);
         Sound.dash();
         Effects.triggerSlowMo(6, 0.45);
         Effects.addShockwave(this.x, this.y - 10, '#66eeff', 38, 2);
@@ -1485,7 +1540,7 @@ export const Player: PlayerInterface & {
       this.plungeCooldown = 0;
       this.stamina = Math.min(this.maxStamina, this.stamina + 25);
       this.staminaExhausted = false;
-      this.gauge = Math.min(this.maxGauge, this.gauge + 25);
+      this.addGauge(25, this.equipStats.parryGaugeBonus);
       this.state = 'IDLE';
       this.vx = -knockDir * 1.4;
 
@@ -1503,10 +1558,20 @@ export const Player: PlayerInterface & {
       Effects.spawnFloatingText(this.x, this.y - 26, 'JUST PARRY!', '#ffe055', 26);
       this._onTrainingEvent?.({ type: 'JUST_PARRY' });
 
+      const prevPosture = boss?._posture ?? 0;
+      const wasStaggered = boss ? BossUtil.isBossStaggered(boss) : true;
       if (onParryCallback) {
         onParryCallback();
       } else if (boss && boss.onParried) {
         boss.onParried(knockDir);
+      }
+      if (boss && this.equipStats.postureParryMult > 1 && !wasStaggered && !BossUtil.isBossStaggered(boss)) {
+        const gained = Math.max(0, (boss._posture ?? 0) - prevPosture);
+        const bonusBase = gained > 0 ? gained : 45;
+        const extraPosture = Math.round(bonusBase * (this.equipStats.postureParryMult - 1));
+        if (extraPosture > 0) {
+          BossUtil.applyPosture(boss, extraPosture, this);
+        }
       }
       return;
     }
@@ -1603,25 +1668,38 @@ export const Player: PlayerInterface & {
       ctx.fillRect(Math.round(ai.x - 4), Math.round(ai.y - 17), 8, 17);
       ctx.restore();
     }
-    ctx.fillStyle =
-      this.counterWindow > 0
-        ? '#ffe055'
-        : this.quickChargeTimer > 0
-          ? '#66eeff'
-          : this.state === 'HEAL'
-            ? '#55ff99'
-            : this.reverseTimer > 0
-              ? '#ff44cc'
-              : this.slowTimer > 0
-                ? '#44ffaa'
-                : '#ff3355';
-    for (let i = 0; i < this.scarf.length; i++) {
-      const sz = i < 3 ? 2 : 1;
-      ctx.fillRect(Math.round(this.scarf[i].x), Math.round(this.scarf[i].y), sz, sz);
+    if (this.equipStats.accessoryVisualStyle === 'cloak') {
+      ctx.fillStyle =
+        this.counterWindow > 0
+          ? '#ffe055'
+          : this.quickChargeTimer > 0
+            ? '#66eeff'
+            : this.state === 'HEAL'
+              ? '#55ff99'
+              : this.reverseTimer > 0
+                ? '#ff44cc'
+                : this.slowTimer > 0
+                  ? '#44ffaa'
+                  : this.equipStats.accessoryPrimaryColor;
+      for (let i = 0; i < this.scarf.length; i++) {
+        const sz = i < 3 ? 2 : 1;
+        ctx.fillRect(Math.round(this.scarf[i].x), Math.round(this.scarf[i].y), sz, sz);
+      }
+    } else if (this.equipStats.accessoryVisualStyle === 'emblem' && this.state !== 'DEAD') {
+      // Subtle azure rune motes trailing the Volcanos waist emblem (NO cloak)
+      const nowMs = performance.now();
+      for (let i = 0; i < 2; i++) {
+        const ang = nowMs * 0.004 + i * Math.PI;
+        const ex = Math.round(this.x - this.facing * 5 + Math.cos(ang) * 3);
+        const ey = Math.round(this.y - 9 + Math.sin(ang * 1.4) * 2.5);
+        ctx.fillStyle = i === 0 ? this.equipStats.accessoryAccentColor : this.equipStats.accessoryPrimaryColor;
+        ctx.fillRect(ex, ey, 1, 1);
+      }
     }
 
     if (this.state === 'CHARGE') {
-      const col = this.chargeLevel === 3 ? '#ffe066' : this.chargeLevel === 2 ? '#ffaa44' : '#66eeff';
+      const wp = this.equipStats.weaponPalette;
+      const col = this.chargeLevel === 3 ? wp.charge3 : this.chargeLevel === 2 ? wp.charge2 : wp.charge1;
       ctx.save();
       ctx.globalAlpha = this.chargeLevel === 3 ? 0.55 : 0.32;
       ctx.strokeStyle = col;
@@ -1639,7 +1717,10 @@ export const Player: PlayerInterface & {
       ctx.restore();
     }
 
-    const sp = PixelArt.playerSprites;
+    if (!this.spriteSet) {
+      this.applyEquipmentStats(this.equipStats);
+    }
+    const sp = this.spriteSet!;
     let spr = sp.idle;
     if (this.state === 'RUN' || this.state === 'HEAL') spr = Math.floor(performance.now() / 110) % 2 === 0 ? sp.run1 : sp.run2;
     else if (this.state === 'JUMP' || this.state === 'WIRE') spr = sp.jump;
@@ -1680,18 +1761,18 @@ export const Player: PlayerInterface & {
       if (this.grounded) {
         ctx.translate(0, -4);
         ctx.rotate(-Math.PI / 2);
-        ctx.drawImage(sp.idle, -Math.floor(sp.idle.width / 2), -sp.idle.height);
+        ctx.drawImage(sp.idle, -sp.anchorX, -sp.anchorY);
       } else {
         ctx.translate(0, -9);
         ctx.rotate(-0.65);
-        ctx.drawImage(sp.jump, -Math.floor(sp.jump.width / 2), -Math.floor(sp.jump.height / 2));
+        ctx.drawImage(sp.jump, -sp.anchorX, -Math.floor(sp.anchorY * 0.55));
       }
     } else if (this.state === 'DASH' && this.stateTimer < 12) {
       ctx.translate(0, -8);
       ctx.rotate((this.stateTimer / 12) * Math.PI * 2);
-      ctx.drawImage(sp.jump, -Math.floor(sp.jump.width / 2), -Math.floor(sp.jump.height / 2));
+      ctx.drawImage(sp.jump, -sp.anchorX, -Math.floor(sp.anchorY * 0.55));
     } else {
-      ctx.drawImage(spr, -Math.floor(spr.width / 2), -spr.height);
+      ctx.drawImage(spr, -sp.anchorX, -sp.anchorY);
     }
     ctx.restore();
 

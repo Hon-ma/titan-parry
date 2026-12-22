@@ -1,0 +1,79 @@
+import { MATERIAL_MAP } from '../game/equipmentData';
+
+interface MaterialIconProps {
+  materialId: string;
+  size?: number;
+}
+
+export function MaterialIcon({ materialId, size = 20 }: MaterialIconProps) {
+  const def = MATERIAL_MAP[materialId];
+  const color = def?.color ?? '#64748b';
+  const accent = def?.accentColor ?? '#cbd5e1';
+  const kind = def?.iconKind ?? 'shard';
+
+  if (kind === 'flame') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 12 12"
+        className="shrink-0"
+        style={{ imageRendering: 'pixelated' }}
+        aria-hidden="true"
+      >
+        <rect x="5" y="1" width="2" height="2" fill="#090a12" />
+        <rect x="4" y="2" width="4" height="3" fill="#090a12" />
+        <rect x="2" y="4" width="8" height="6" fill="#090a12" />
+        <rect x="3" y="9" width="6" height="2" fill="#090a12" />
+        <rect x="5" y="2" width="2" height="2" fill={accent} />
+        <rect x="4" y="4" width="4" height="5" fill={color} />
+        <rect x="3" y="5" width="6" height="4" fill={color} />
+        <rect x="5" y="5" width="2" height="3" fill={accent} />
+        <rect x="5" y="6" width="1" height="2" fill="#ffffff" />
+      </svg>
+    );
+  }
+
+  if (kind === 'core') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 12 12"
+        className="shrink-0"
+        style={{ imageRendering: 'pixelated' }}
+        aria-hidden="true"
+      >
+        <rect x="3" y="1" width="6" height="10" fill="#090a12" />
+        <rect x="1" y="3" width="10" height="6" fill="#090a12" />
+        <rect x="2" y="2" width="8" height="8" fill="#090a12" />
+        <rect x="3" y="3" width="6" height="6" fill={color} />
+        <rect x="4" y="2" width="4" height="8" fill={color} />
+        <rect x="2" y="4" width="8" height="4" fill={color} />
+        <rect x="4" y="4" width="4" height="4" fill="#13253a" />
+        <rect x="5" y="5" width="2" height="2" fill={accent} />
+        <rect x="5" y="5" width="1" height="1" fill="#ffffff" />
+      </svg>
+    );
+  }
+
+  // Default: iron shard
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 12 12"
+      className="shrink-0"
+      style={{ imageRendering: 'pixelated' }}
+      aria-hidden="true"
+    >
+      <rect x="4" y="1" width="4" height="2" fill="#090a12" />
+      <rect x="2" y="3" width="8" height="6" fill="#090a12" />
+      <rect x="3" y="8" width="6" height="3" fill="#090a12" />
+      <rect x="5" y="2" width="3" height="2" fill={accent} />
+      <rect x="3" y="4" width="6" height="4" fill={color} />
+      <rect x="4" y="8" width="4" height="2" fill="#2a3347" />
+      <rect x="4" y="4" width="2" height="2" fill={accent} />
+    </svg>
+  );
+}

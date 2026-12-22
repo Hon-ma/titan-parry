@@ -7,11 +7,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ContinentMapUI } from './components/ContinentMapUI';
 import { ControlsModal } from './components/ControlsModal';
 import { DevModeModal } from './components/DevModeModal';
+import { EquipmentModal } from './components/EquipmentModal';
+import { EquipmentScreen } from './components/EquipmentScreen';
 import { TitleScreen } from './components/TitleScreen';
 import { TrainingHUD } from './components/TrainingHUD';
+import { VictoryOverlay } from './components/VictoryOverlay';
 import { isDossierVisible, MAP_NODE_DOSSIERS } from './game/bossDossierData';
 import { GameEngine } from './game/engine';
-import { EngineUISnapshot, TrainingSandboxOptions } from './game/types';
+import { buildEquipmentSnapshot, createStarterEquipmentState } from './game/equipmentData';
+import { EngineUISnapshot, EquipmentSlot, TrainingSandboxOptions } from './game/types';
 
 const INITIAL_SNAPSHOT: EngineUISnapshot = {
   state: 'TITLE',
@@ -28,6 +32,9 @@ const INITIAL_SNAPSHOT: EngineUISnapshot = {
   trainingCompleted: false,
   trainingPromptDismissed: false,
   training: null,
+  equipment: buildEquipmentSnapshot(createStarterEquipmentState()),
+  lastVictorySummary: null,
+  newlyUnlockedBranchNotice: null,
 };
 
 export default function App() {
@@ -37,6 +44,8 @@ export default function App() {
   const [snapshot, setSnapshot] = useState<EngineUISnapshot>(INITIAL_SNAPSHOT);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [devModeOpen, setDevModeOpen] = useState(false);
+  const [equipScreenOpen, setEquipScreenOpen] = useState(false);
+  const [forgeModalOpen, setForgeModalOpen] = useState(false);
   const [skipIntro, setSkipIntro] = useState(false);
 
   useEffect(() => {
@@ -63,9 +72,9 @@ export default function App() {
 
   const closeControls = useCallback(() => {
     setControlsOpen(false);
-    engineRef.current?.setUiModalOpen(devModeOpen);
+    engineRef.current?.setUiModalOpen(devModeOpen || equipScreenOpen || forgeModalOpen);
     canvasRef.current?.focus();
-  }, [devModeOpen]);
+  }, [devModeOpen, equipScreenOpen, forgeModalOpen]);
 
   const openDevMode = useCallback(() => {
     engineRef.current?.setUiModalOpen(true);
@@ -74,9 +83,59 @@ export default function App() {
 
   const closeDevMode = useCallback(() => {
     setDevModeOpen(false);
-    engineRef.current?.setUiModalOpen(controlsOpen);
+    engineRef.current?.setUiModalOpen(controlsOpen || equipScreenOpen || forgeModalOpen);
     canvasRef.current?.focus();
-  }, [controlsOpen]);
+  }, [controlsOpen, equipScreenOpen, forgeModalOpen]);
+
+  const openEquipOnly = useCallback(() => {
+    if (!snapshot.devMode) return;
+    engineRef.current?.setUiModalOpen(true);
+    setEquipScreenOpen(true);
+  }, [snapshot.devMode]);
+
+  const closeEquipScreen = useCallback(() => {
+    setEquipScreenOpen(false);
+    engineRef.current?.setUiModalOpen(controlsOpen || devModeOpen || forgeModalOpen);
+    canvasRef.current?.focus();
+  }, [controlsOpen, devModeOpen, forgeModalOpen]);
+
+  const openForge = useCallback(() => {
+    if (!snapshot.devMode) return;
+    engineRef.current?.setUiModalOpen(true);
+    setForgeModalOpen(true);
+  }, [snapshot.devMode]);
+
+  const closeForgeModal = useCallback(() => {
+    setForgeModalOpen(false);
+    engineRef.current?.setUiModalOpen(controlsOpen || devModeOpen || equipScreenOpen);
+    canvasRef.current?.focus();
+  }, [controlsOpen, devModeOpen, equipScreenOpen]);
+
+  useEffect(() => {
+    if (!snapshot.devMode && (equipScreenOpen || forgeModalOpen)) {
+      setEquipScreenOpen(false);
+      setForgeModalOpen(false);
+      engineRef.current?.setUiModalOpen(controlsOpen || devModeOpen);
+    }
+  }, [snapshot.devMode, equipScreenOpen, forgeModalOpen, controlsOpen, devModeOpen]);
+
+  const handleEquipItem = useCallback((slot: EquipmentSlot, itemId: string | null) => {
+    engineRef.current?.equipItem(slot, itemId);
+  }, []);
+
+  const handleCraftItem = useCallback((itemId: string) => {
+    return engineRef.current?.craftItem(itemId) ?? false;
+  }, []);
+
+  const handleRetryVictory = useCallback(() => {
+    engineRef.current?.retryFromVictory();
+    canvasRef.current?.focus();
+  }, []);
+
+  const handleReturnVictory = useCallback(() => {
+    engineRef.current?.returnFromVictory();
+    canvasRef.current?.focus();
+  }, []);
 
   const handleEnterMap = useCallback(() => {
     engineRef.current?.goToSelect(false);
@@ -251,6 +310,8 @@ export default function App() {
             onLaunchDevAshuraP2={handleLaunchDevAshuraP2}
             onGoTitle={handleGoTitle}
             onOpenGuide={openControls}
+            onOpenEquip={openEquipOnly}
+            onOpenForge={openForge}
             onToggleMute={handleToggleMute}
             onToggleSkipIntro={handleToggleSkipIntro}
             onHoverNode={handleHoverNode}
@@ -276,6 +337,33 @@ export default function App() {
               onExit={handleExitTraining}
             />
           )}
+
+        {snapshot.devMode && snapshot.state === 'VICTORY' && snapshot.lastVictorySummary && (
+          <VictoryOverlay
+            summary={snapshot.lastVictorySummary}
+            newlyUnlockedBranchNotice={snapshot.newlyUnlockedBranchNotice}
+            onRetry={handleRetryVictory}
+            onReturn={handleReturnVictory}
+          />
+        )}
+
+        <EquipmentScreen
+          isOpen={snapshot.devMode && equipScreenOpen}
+          equipment={snapshot.equipment}
+          onEquip={handleEquipItem}
+          onClose={closeEquipScreen}
+        />
+
+        <EquipmentModal
+          isOpen={snapshot.devMode && forgeModalOpen}
+          mode="FORGE"
+          initialTab="CRAFT"
+          equipment={snapshot.equipment}
+          devMode={snapshot.devMode}
+          onEquip={handleEquipItem}
+          onCraft={handleCraftItem}
+          onClose={closeForgeModal}
+        />
 
         <ControlsModal isOpen={controlsOpen} onClose={closeControls} />
         <DevModeModal

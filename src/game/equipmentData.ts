@@ -1,0 +1,638 @@
+import {
+  AccessoryVisualStyle,
+  BossRank,
+  EquipmentSlot,
+  EquipmentSnapshot,
+  LootDropItem,
+  MaterialRarity,
+  PlayerComputedStats,
+  PlayerWeaponVisualPalette,
+} from './types';
+
+export interface MaterialDef {
+  id: string;
+  name: string;
+  rarity: MaterialRarity;
+  sourceBossId: string;
+  sourceLabel: string;
+  description: string;
+  color: string;
+  accentColor: string;
+  iconKind: 'shard' | 'flame' | 'core';
+}
+
+export interface CraftIngredient {
+  materialId: string;
+  count: number;
+}
+
+export interface EquipmentSetDef {
+  id: string;
+  name: string;
+  armorIds: [string, string, string]; // head, body, legs
+  bonusLabel: string;
+  hpBonus?: number;
+  postureParryBonusMult?: number; // e.g. 0.3 => +30%
+  postureChargeBonusMult?: number; // e.g. 0.3 => +30%
+  accentColor: string;
+}
+
+export interface EquipmentDef {
+  id: string;
+  slot: EquipmentSlot;
+  name: string;
+  setId: string | null;
+  description: string;
+  isStarter?: boolean;
+  hpBonus?: number;
+  // Accessory tuning (explicitly relative to bare 0.55x baseline)
+  gaugeGainMult?: number;
+  parryGaugeBonus?: number;
+  chargeHitGaugeBonus?: number;
+  accessoryVisualStyle?: AccessoryVisualStyle;
+  accessoryPrimaryColor?: string;
+  accessoryAccentColor?: string;
+  // Weapon tuning (extensible for future 5-hit weapons etc.)
+  attackMult?: number;
+  comboCount?: number;
+  powerLabel?: string;
+  intervalLabel?: string;
+  comboLabel?: string;
+  weaponPalette?: PlayerWeaponVisualPalette;
+  // Future material enhancement support
+  maxUpgradeLevel?: number;
+  // Crafting recipe (empty/undefined means non-craftable starter)
+  recipe?: CraftIngredient[];
+  accentColor: string;
+}
+
+export interface BossDropTableEntry {
+  materialId: string;
+  min: number;
+  max: number;
+  chance: number; // 0..1
+}
+
+export interface BossDropTable {
+  bossId: string;
+  common: Record<BossRank, [BossDropTableEntry, BossDropTableEntry]>;
+  rare: {
+    materialId: string;
+    chanceByRank: Record<BossRank, number>;
+    pityByRank: Record<BossRank, number>; // guaranteed once misses >= pity - 1
+  };
+}
+
+export const BARE_BASE_HP = 50;
+export const BARE_GAUGE_GAIN_MULT = 0.55; // 旅人のマント(1.00)の約55% → 0→100に約137秒(旅人マントは約76秒)
+
+export const BARE_WEAPON_PALETTE: PlayerWeaponVisualPalette = {
+  bladeDark: '#5b534c',
+  bladeMid: '#8a8279',
+  bladeLight: '#c2bab0',
+  edgeGlow: '#d4cdc4',
+  hilt: '#4a3525',
+  slashLight: '#b9c2cf',
+  slashHeavy: '#dde4ed',
+  slashUlt: '#f5d27a',
+  charge1: '#9bb4c9',
+  charge2: '#d9c89a',
+  charge3: '#ffe078',
+};
+
+export const SLOT_LABELS: Record<EquipmentSlot, string> = {
+  head: '頭',
+  body: '胴',
+  legs: '脚',
+  accessory: 'アクセサリー',
+  weapon: '武器',
+};
+
+export const SLOT_ORDER: EquipmentSlot[] = ['head', 'body', 'legs', 'accessory', 'weapon'];
+
+export const MATERIALS: MaterialDef[] = [
+  {
+    id: 'volc_iron_shard',
+    name: '黒鉄の破片',
+    rarity: 'COMMON',
+    sourceBossId: 'volcanos',
+    sourceLabel: 'ヴォルカノス',
+    description: '古代兵器の重装甲から剥離した黒鉄の破片。硬く、武具の鍛造に重宝する。',
+    color: '#4e5d7a',
+    accentColor: '#9fb4d8',
+    iconKind: 'shard',
+  },
+  {
+    id: 'volc_azure_ember',
+    name: '蒼焔の残滓',
+    rarity: 'COMMON',
+    sourceBossId: 'volcanos',
+    sourceLabel: 'ヴォルカノス',
+    description: '石碑群に刻まれた魔紋から滲み出た蒼い火種。冷めぬまま淡く脈動する。',
+    color: '#2588d8',
+    accentColor: '#66e6ff',
+    iconKind: 'flame',
+  },
+  {
+    id: 'volc_ancient_core',
+    name: '古代機核',
+    rarity: 'RARE',
+    sourceBossId: 'volcanos',
+    sourceLabel: 'ヴォルカノス',
+    description: '深淵の鉄巨人の中枢で燃え続けた希少な動力核。武具に蒼焔の力を宿す。',
+    color: '#d69d34',
+    accentColor: '#ffe078',
+    iconKind: 'core',
+  },
+];
+
+export const MATERIAL_MAP: Record<string, MaterialDef> = Object.fromEntries(
+  MATERIALS.map((m) => [m.id, m])
+);
+
+export const EQUIPMENT_SETS: EquipmentSetDef[] = [
+  {
+    id: 'traveler',
+    name: '旅人一式',
+    armorIds: ['trav_head', 'trav_body', 'trav_legs'],
+    bonusLabel: '最大HP +20（合計 HP100）',
+    hpBonus: 20,
+    accentColor: '#7ea8e8',
+  },
+  {
+    id: 'volcanos',
+    name: '黒鉄一式',
+    armorIds: ['volc_head', 'volc_body', 'volc_legs'],
+    bonusLabel: 'パリィ・溜め斬りの体幹ダメージ +30%',
+    postureParryBonusMult: 0.3,
+    postureChargeBonusMult: 0.3,
+    accentColor: '#44bbff',
+  },
+];
+
+export const EQUIPMENT_SET_MAP: Record<string, EquipmentSetDef> = Object.fromEntries(
+  EQUIPMENT_SETS.map((s) => [s.id, s])
+);
+
+export const EQUIPMENT_LIST: EquipmentDef[] = [
+  // === 初期装備（旅人シリーズ） ===
+  {
+    id: 'trav_head',
+    slot: 'head',
+    name: '旅人の頭巾',
+    setId: 'traveler',
+    description: '風雨を防ぐ藍灰のフード。安定感に優れた初期防具。',
+    isStarter: true,
+    hpBonus: 10,
+    maxUpgradeLevel: 3,
+    accentColor: '#7ea8e8',
+  },
+  {
+    id: 'trav_body',
+    slot: 'body',
+    name: '旅人の外套',
+    setId: 'traveler',
+    description: '革帯で補強された動きやすい外套。長旅に耐える作り。',
+    isStarter: true,
+    hpBonus: 10,
+    maxUpgradeLevel: 3,
+    accentColor: '#7ea8e8',
+  },
+  {
+    id: 'trav_legs',
+    slot: 'legs',
+    name: '旅人の脚当て',
+    setId: 'traveler',
+    description: '踏み込みを支える丈夫な革ブーツと脛革。',
+    isStarter: true,
+    hpBonus: 10,
+    maxUpgradeLevel: 3,
+    accentColor: '#7ea8e8',
+  },
+  {
+    id: 'trav_cloak',
+    slot: 'accessory',
+    name: '旅人のマント',
+    setId: null,
+    description: '闘志を高める深紅のマント。奥義ゲージ獲得量が裸時の約1.8倍（1.00×）になる。',
+    isStarter: true,
+    gaugeGainMult: 1.0,
+    accessoryVisualStyle: 'cloak',
+    accessoryPrimaryColor: '#ff3355',
+    accessoryAccentColor: '#ff7799',
+    accentColor: '#ff4466',
+  },
+  {
+    id: 'trav_sword',
+    slot: 'weapon',
+    name: '旅人の剣',
+    setId: null,
+    description: '扱いやすい鋼の長剣。癖がなく、攻防の基準となる一振り。',
+    isStarter: true,
+    attackMult: 1.0,
+    comboCount: 3,
+    powerLabel: 'ふつう',
+    intervalLabel: 'ふつう',
+    comboLabel: '三段切り',
+    maxUpgradeLevel: 3,
+    weaponPalette: {
+      bladeDark: '#6983ab',
+      bladeMid: '#a9c6ee',
+      bladeLight: '#e8f3ff',
+      edgeGlow: '#ffffff',
+      hilt: '#6e583d',
+      slashLight: '#66e0ff',
+      slashHeavy: '#ffd866',
+      slashUlt: '#ff7722',
+      charge1: '#66eeff',
+      charge2: '#ffaa44',
+      charge3: '#ffe066',
+    },
+    accentColor: '#7ecbff',
+  },
+
+  // === ヴォルカノス装備（黒鉄・蒼焔シリーズ） ===
+  {
+    id: 'volc_head',
+    slot: 'head',
+    name: '黒鉄の角兜',
+    setId: 'volcanos',
+    description: '黒鉄の破片を鍛え直した角兜。HPは控えめだが一式で体幹破壊に特化する。',
+    hpBonus: 10,
+    maxUpgradeLevel: 3,
+    recipe: [
+      { materialId: 'volc_iron_shard', count: 3 },
+      { materialId: 'volc_azure_ember', count: 2 },
+    ],
+    accentColor: '#44bbff',
+  },
+  {
+    id: 'volc_body',
+    slot: 'body',
+    name: '黒鉄の重鎧',
+    setId: 'volcanos',
+    description: '蒼い魔紋スリットを宿した胸鎧。巨像の剛力を受け流す重厚な造形。',
+    hpBonus: 12,
+    maxUpgradeLevel: 3,
+    recipe: [
+      { materialId: 'volc_iron_shard', count: 4 },
+      { materialId: 'volc_azure_ember', count: 2 },
+      { materialId: 'volc_ancient_core', count: 1 },
+    ],
+    accentColor: '#44bbff',
+  },
+  {
+    id: 'volc_legs',
+    slot: 'legs',
+    name: '黒鉄の脛当て',
+    setId: 'volcanos',
+    description: '膝鋲に蒼焔の残滓を封じた重鉄グリーヴ。踏み込みの安定感が増す。',
+    hpBonus: 8,
+    maxUpgradeLevel: 3,
+    recipe: [
+      { materialId: 'volc_iron_shard', count: 2 },
+      { materialId: 'volc_azure_ember', count: 2 },
+    ],
+    accentColor: '#44bbff',
+  },
+  {
+    id: 'volc_emblem',
+    slot: 'accessory',
+    name: '蒼焔の魔紋帯',
+    setId: null,
+    description:
+      'ヴォルカノスの魔紋を象った腰飾り。ゲージ効率は×0.75だが、ジャストパリィ(+7)と溜め斬り命中(+6)で大きく溜まる。',
+    gaugeGainMult: 0.75,
+    parryGaugeBonus: 7,
+    chargeHitGaugeBonus: 6,
+    accessoryVisualStyle: 'emblem',
+    accessoryPrimaryColor: '#2588d8',
+    accessoryAccentColor: '#66f0ff',
+    recipe: [
+      { materialId: 'volc_iron_shard', count: 1 },
+      { materialId: 'volc_azure_ember', count: 2 },
+    ],
+    accentColor: '#44ddff',
+  },
+  {
+    id: 'volc_sword',
+    slot: 'weapon',
+    name: '蒼焔の大剣',
+    setId: null,
+    description: '黒鉄の刀身に蒼焔の魔紋を走らせた大剣。蒼い斬撃光を放ち威力がやや高い。',
+    attackMult: 1.12,
+    comboCount: 3,
+    powerLabel: 'やや高め',
+    intervalLabel: 'ふつう',
+    comboLabel: '三段切り',
+    maxUpgradeLevel: 3,
+    weaponPalette: {
+      bladeDark: '#1b2c4a',
+      bladeMid: '#3184d6',
+      bladeLight: '#7ceaff',
+      edgeGlow: '#e8fcff',
+      hilt: '#3b4354',
+      slashLight: '#33c8ff',
+      slashHeavy: '#77f0ff',
+      slashUlt: '#ffe078',
+      charge1: '#33c8ff',
+      charge2: '#66f0ff',
+      charge3: '#ffe066',
+    },
+    recipe: [
+      { materialId: 'volc_iron_shard', count: 2 },
+      { materialId: 'volc_azure_ember', count: 2 },
+      { materialId: 'volc_ancient_core', count: 1 },
+    ],
+    accentColor: '#44ddff',
+  },
+];
+
+export const EQUIPMENT_MAP: Record<string, EquipmentDef> = Object.fromEntries(
+  EQUIPMENT_LIST.map((e) => [e.id, e])
+);
+
+export const STARTER_EQUIPPED: Record<EquipmentSlot, string | null> = {
+  head: 'trav_head',
+  body: 'trav_body',
+  legs: 'trav_legs',
+  accessory: 'trav_cloak',
+  weapon: 'trav_sword',
+};
+
+export const STARTER_OWNED_IDS: string[] = [
+  'trav_head',
+  'trav_body',
+  'trav_legs',
+  'trav_cloak',
+  'trav_sword',
+];
+
+export const BOSS_DROP_TABLES: Record<string, BossDropTable> = {
+  volcanos: {
+    bossId: 'volcanos',
+    common: {
+      C: [
+        { materialId: 'volc_iron_shard', min: 2, max: 3, chance: 1 },
+        { materialId: 'volc_azure_ember', min: 2, max: 2, chance: 1 },
+      ],
+      B: [
+        { materialId: 'volc_iron_shard', min: 3, max: 4, chance: 1 },
+        { materialId: 'volc_azure_ember', min: 2, max: 3, chance: 1 },
+      ],
+      A: [
+        { materialId: 'volc_iron_shard', min: 4, max: 5, chance: 1 },
+        { materialId: 'volc_azure_ember', min: 3, max: 4, chance: 1 },
+      ],
+      S: [
+        { materialId: 'volc_iron_shard', min: 5, max: 6, chance: 1 },
+        { materialId: 'volc_azure_ember', min: 4, max: 5, chance: 1 },
+      ],
+    },
+    rare: {
+      materialId: 'volc_ancient_core',
+      chanceByRank: { C: 0.3, B: 0.5, A: 0.7, S: 0.95 },
+      pityByRank: { C: 4, B: 3, A: 2, S: 1 },
+    },
+  },
+};
+
+export interface PersistedEquipmentState {
+  equipped: Record<EquipmentSlot, string | null>;
+  ownedIds: string[];
+  upgradeLevels: Record<string, number>;
+  materials: Record<string, number>;
+  rarePity: Record<string, number>;
+}
+
+export function createStarterEquipmentState(): PersistedEquipmentState {
+  return {
+    equipped: { ...STARTER_EQUIPPED },
+    ownedIds: [...STARTER_OWNED_IDS],
+    upgradeLevels: {},
+    materials: {},
+    rarePity: {},
+  };
+}
+
+export function createDevCompleteEquipmentState(): PersistedEquipmentState {
+  const materials: Record<string, number> = {};
+  for (const m of MATERIALS) {
+    materials[m.id] = 99;
+  }
+  return {
+    equipped: { ...STARTER_EQUIPPED },
+    ownedIds: EQUIPMENT_LIST.map((e) => e.id),
+    upgradeLevels: {},
+    materials,
+    rarePity: {},
+  };
+}
+
+export function sanitizeEquipmentState(raw: unknown): PersistedEquipmentState {
+  const base = createStarterEquipmentState();
+  if (!raw || typeof raw !== 'object') return base;
+  const obj = raw as Partial<PersistedEquipmentState>;
+
+  const ownedSet = new Set<string>(STARTER_OWNED_IDS);
+  if (Array.isArray(obj.ownedIds)) {
+    for (const id of obj.ownedIds) {
+      if (typeof id === 'string' && EQUIPMENT_MAP[id]) {
+        ownedSet.add(id);
+      }
+    }
+  }
+
+  const equipped: Record<EquipmentSlot, string | null> = { ...STARTER_EQUIPPED };
+  if (obj.equipped && typeof obj.equipped === 'object') {
+    for (const slot of SLOT_ORDER) {
+      const val = (obj.equipped as Record<string, unknown>)[slot];
+      if (val === null) {
+        equipped[slot] = null;
+      } else if (typeof val === 'string' && ownedSet.has(val) && EQUIPMENT_MAP[val]?.slot === slot) {
+        equipped[slot] = val;
+      }
+    }
+  }
+
+  const upgradeLevels: Record<string, number> = {};
+  if (obj.upgradeLevels && typeof obj.upgradeLevels === 'object') {
+    for (const [k, v] of Object.entries(obj.upgradeLevels)) {
+      if (EQUIPMENT_MAP[k] && typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        upgradeLevels[k] = Math.floor(v);
+      }
+    }
+  }
+
+  const materials: Record<string, number> = {};
+  if (obj.materials && typeof obj.materials === 'object') {
+    for (const [k, v] of Object.entries(obj.materials)) {
+      if (MATERIAL_MAP[k] && typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        materials[k] = Math.floor(v);
+      }
+    }
+  }
+
+  const rarePity: Record<string, number> = {};
+  if (obj.rarePity && typeof obj.rarePity === 'object') {
+    for (const [k, v] of Object.entries(obj.rarePity)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        rarePity[k] = Math.floor(v);
+      }
+    }
+  }
+
+  return {
+    equipped,
+    ownedIds: Array.from(ownedSet),
+    upgradeLevels,
+    materials,
+    rarePity,
+  };
+}
+
+export function computePlayerStats(
+  equipped: Record<EquipmentSlot, string | null>,
+  _upgradeLevels: Record<string, number> = {}
+): PlayerComputedStats {
+  const head = equipped.head ? EQUIPMENT_MAP[equipped.head] : null;
+  const body = equipped.body ? EQUIPMENT_MAP[equipped.body] : null;
+  const legs = equipped.legs ? EQUIPMENT_MAP[equipped.legs] : null;
+  const accessory = equipped.accessory ? EQUIPMENT_MAP[equipped.accessory] : null;
+  const weapon = equipped.weapon ? EQUIPMENT_MAP[equipped.weapon] : null;
+
+  const armorHpBonus = (head?.hpBonus ?? 0) + (body?.hpBonus ?? 0) + (legs?.hpBonus ?? 0);
+
+  // Detect active 3-piece armor set bonus (strictly one bonus effect per set)
+  let activeSet: EquipmentSetDef | null = null;
+  for (const s of EQUIPMENT_SETS) {
+    if (
+      equipped.head === s.armorIds[0] &&
+      equipped.body === s.armorIds[1] &&
+      equipped.legs === s.armorIds[2]
+    ) {
+      activeSet = s;
+      break;
+    }
+  }
+
+  const setHpBonus = activeSet?.hpBonus ?? 0;
+  const maxHp = BARE_BASE_HP + armorHpBonus + setHpBonus;
+
+  const gaugeGainMult = accessory?.gaugeGainMult ?? BARE_GAUGE_GAIN_MULT;
+  const parryGaugeBonus = accessory?.parryGaugeBonus ?? 0;
+  const chargeHitGaugeBonus = accessory?.chargeHitGaugeBonus ?? 0;
+
+  const postureParryMult = 1 + (activeSet?.postureParryBonusMult ?? 0);
+  const postureChargeMult = 1 + (activeSet?.postureChargeBonusMult ?? 0);
+
+  return {
+    baseHp: BARE_BASE_HP,
+    armorHpBonus,
+    setHpBonus,
+    maxHp,
+    activeSetId: activeSet?.id ?? null,
+    activeSetName: activeSet?.name ?? null,
+    activeSetBonusLabel: activeSet?.bonusLabel ?? null,
+    gaugeGainMult,
+    parryGaugeBonus,
+    chargeHitGaugeBonus,
+    attackMult: weapon?.attackMult ?? 0.9, // bare rusty shortblade is slightly weaker than traveler sword
+    postureParryMult,
+    postureChargeMult,
+    comboCount: weapon?.comboCount ?? 3,
+    weaponName: weapon?.name ?? '錆びた短剣（未装備）',
+    weaponPowerLabel: weapon?.powerLabel ?? '低め',
+    weaponIntervalLabel: weapon?.intervalLabel ?? 'ふつう',
+    weaponComboLabel: weapon?.comboLabel ?? '三段切り',
+    weaponPalette: weapon?.weaponPalette ?? BARE_WEAPON_PALETTE,
+    accessoryVisualStyle: accessory?.accessoryVisualStyle ?? 'none',
+    accessoryPrimaryColor: accessory?.accessoryPrimaryColor ?? '#ff3355',
+    accessoryAccentColor: accessory?.accessoryAccentColor ?? '#ff7799',
+    equippedHeadId: equipped.head,
+    equippedBodyId: equipped.body,
+    equippedLegsId: equipped.legs,
+    equippedAccessoryId: equipped.accessory,
+    equippedWeaponId: equipped.weapon,
+  };
+}
+
+export function buildEquipmentSnapshot(state: PersistedEquipmentState): EquipmentSnapshot {
+  return {
+    equipped: { ...state.equipped },
+    ownedIds: [...state.ownedIds],
+    upgradeLevels: { ...state.upgradeLevels },
+    materials: { ...state.materials },
+    rarePity: { ...state.rarePity },
+    stats: computePlayerStats(state.equipped, state.upgradeLevels),
+  };
+}
+
+export function canCraftEquipment(
+  def: EquipmentDef,
+  ownedIds: string[],
+  materials: Record<string, number>
+): boolean {
+  if (!def.recipe || def.recipe.length === 0) return false;
+  if (ownedIds.includes(def.id)) return false;
+  return def.recipe.every((ing) => (materials[ing.materialId] ?? 0) >= ing.count);
+}
+
+export function rollBossDrops(
+  bossId: string,
+  rank: BossRank,
+  rarePityMap: Record<string, number>
+): { drops: LootDropItem[]; nextPity: number } {
+  const table = BOSS_DROP_TABLES[bossId];
+  if (!table) {
+    return { drops: [], nextPity: rarePityMap[bossId] ?? 0 };
+  }
+
+  const drops: LootDropItem[] = [];
+  for (const entry of table.common[rank]) {
+    const def = MATERIAL_MAP[entry.materialId];
+    if (!def) continue;
+    if (Math.random() > entry.chance) continue;
+    const count =
+      entry.min >= entry.max
+        ? entry.min
+        : entry.min + Math.floor(Math.random() * (entry.max - entry.min + 1));
+    if (count > 0) {
+      drops.push({
+        materialId: def.id,
+        name: def.name,
+        rarity: def.rarity,
+        count,
+        color: def.color,
+        accentColor: def.accentColor,
+      });
+    }
+  }
+
+  const currentMisses = rarePityMap[bossId] ?? 0;
+  const rareDef = MATERIAL_MAP[table.rare.materialId];
+  const pityThreshold = table.rare.pityByRank[rank];
+  const isPityGuaranteed = currentMisses + 1 >= pityThreshold;
+  const rareChance = table.rare.chanceByRank[rank];
+
+  let nextPity = currentMisses + 1;
+  if (rareDef && (isPityGuaranteed || Math.random() < rareChance)) {
+    nextPity = 0;
+    drops.push({
+      materialId: rareDef.id,
+      name: rareDef.name,
+      rarity: rareDef.rarity,
+      count: 1,
+      color: rareDef.color,
+      accentColor: rareDef.accentColor,
+      isPity: isPityGuaranteed,
+    });
+  }
+
+  return { drops, nextPity };
+}
+
+export function compareBossRank(a: BossRank, b: BossRank): number {
+  const order: Record<BossRank, number> = { S: 4, A: 3, B: 2, C: 1 };
+  return order[a] - order[b];
+}
