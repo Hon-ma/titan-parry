@@ -1,7 +1,7 @@
 import { BossUtil } from './bosses/baseBoss';
 import { Const } from './constants';
 import { Effects } from './effects';
-import { computePlayerStats, STARTER_EQUIPPED } from './equipmentData';
+import { BARE_GAUGE_INTERNAL_SCALE, computePlayerStats, STARTER_EQUIPPED } from './equipmentData';
 import { Input } from './input';
 import { getPlayerSpriteSet, PlayerSpriteSet, visualSelectionFromEquipped } from './playerSprites';
 import { Sound } from './sound';
@@ -209,7 +209,7 @@ export const Player: PlayerInterface & {
   },
 
   addGauge(rawAmount, extraFlat = 0) {
-    const gained = rawAmount * this.equipStats.gaugeGainMult + extraFlat;
+    const gained = rawAmount * (this.equipStats.gaugeGainMult * BARE_GAUGE_INTERNAL_SCALE) + extraFlat;
     this.gauge = Math.min(this.maxGauge, this.gauge + gained);
   },
 

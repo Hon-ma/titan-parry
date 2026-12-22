@@ -24,6 +24,7 @@ interface EquipmentModalProps {
   devMode: boolean;
   onEquip: (slot: EquipmentSlot, itemId: string | null) => void;
   onCraft: (itemId: string) => boolean;
+  onSwitchToEquipScreen?: () => void;
   onClose: () => void;
 }
 
@@ -35,6 +36,7 @@ export function EquipmentModal({
   devMode,
   onEquip,
   onCraft,
+  onSwitchToEquipScreen,
   onClose,
 }: EquipmentModalProps) {
   const [selectedSlot, setSelectedSlot] = useState<EquipmentSlot>('head');
@@ -111,7 +113,13 @@ export function EquipmentModal({
               <div className="flex items-center gap-1 pixel-inset p-0.5">
                 <button
                   type="button"
-                  onClick={() => setActiveTab('EQUIP')}
+                  onClick={() => {
+                    if (onSwitchToEquipScreen) {
+                      onSwitchToEquipScreen();
+                    } else {
+                      setActiveTab('EQUIP');
+                    }
+                  }}
                   className={`px-3 py-1 text-xs font-bold cursor-pointer transition-colors ${
                     activeTab === 'EQUIP'
                       ? 'bg-[#1f2e4d] text-[#66eeff] border border-[#44bbff]'
@@ -201,9 +209,9 @@ export function EquipmentModal({
                 </div>
                 <div className="text-[10px] text-slate-400 text-right tabular-nums">
                   {stats.gaugeGainMult <= BARE_GAUGE_GAIN_MULT + 0.001
-                    ? `未装備基準 (${bareRefPct}%) · 0→100に約137秒`
-                    : stats.gaugeGainMult >= 0.99
-                      ? `裸の約1.8倍 · 0→100に約76秒`
+                    ? `素体基準 (${bareRefPct}%) · 0→100に約137秒`
+                    : stats.gaugeGainMult >= 1.79
+                      ? `裸の約${stats.gaugeGainMult.toFixed(1)}倍 · 0→100に約77秒`
                       : `パリィ+${stats.parryGaugeBonus} / 溜め命中+${stats.chargeHitGaugeBonus}`}
                 </div>
               </div>
@@ -291,8 +299,8 @@ export function EquipmentModal({
                         ? `HP +${def.hpBonus}`
                         : def.slot === 'weapon'
                           ? `${def.powerLabel} / ${def.intervalLabel} / ${def.comboLabel}`
-                          : def.gaugeGainMult !== undefined
-                            ? `ゲージ ${def.gaugeGainMult.toFixed(2)}×${def.parryGaugeBonus ? ` · パリィ+${def.parryGaugeBonus}` : ''}`
+                          : def.gaugeGainBonus !== undefined
+                            ? `ゲージ +${def.gaugeGainBonus.toFixed(2)}×${def.parryGaugeBonus ? ` · パリィ+${def.parryGaugeBonus}` : ''}`
                             : def.description
                       : slot === 'weapon'
                         ? '錆びた短剣（0.90× / 三段切り）'

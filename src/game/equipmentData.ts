@@ -32,6 +32,7 @@ export interface EquipmentSetDef {
   armorIds: [string, string, string]; // head, body, legs
   bonusLabel: string;
   hpBonus?: number;
+  gaugeGainBonus?: number; // additive on top of bare 1.00x display baseline
   postureParryBonusMult?: number; // e.g. 0.3 => +30%
   postureChargeBonusMult?: number; // e.g. 0.3 => +30%
   accentColor: string;
@@ -45,8 +46,8 @@ export interface EquipmentDef {
   description: string;
   isStarter?: boolean;
   hpBonus?: number;
-  // Accessory tuning (explicitly relative to bare 0.55x baseline)
-  gaugeGainMult?: number;
+  // Accessory tuning (additive on top of bare 1.00x display baseline)
+  gaugeGainBonus?: number;
   parryGaugeBonus?: number;
   chargeHitGaugeBonus?: number;
   accessoryVisualStyle?: AccessoryVisualStyle;
@@ -84,7 +85,9 @@ export interface BossDropTable {
 }
 
 export const BARE_BASE_HP = 50;
-export const BARE_GAUGE_GAIN_MULT = 0.55; // 旅人のマント(1.00)の約55% → 0→100に約137秒(旅人マントは約76秒)
+// 内部計算スケール：裸(表示1.00x)は実戦値0.55、旅人一式(表示1.80x)は実戦値0.99で従来の初期速度とほぼ同一
+export const BARE_GAUGE_INTERNAL_SCALE = 0.55;
+export const BARE_GAUGE_GAIN_MULT = 1.0;
 
 export const BARE_WEAPON_PALETTE: PlayerWeaponVisualPalette = {
   bladeDark: '#5b534c',
@@ -155,8 +158,8 @@ export const EQUIPMENT_SETS: EquipmentSetDef[] = [
     id: 'traveler',
     name: '旅人一式',
     armorIds: ['trav_head', 'trav_body', 'trav_legs'],
-    bonusLabel: '最大HP +20（合計 HP100）',
-    hpBonus: 20,
+    bonusLabel: '奥義ゲージがとても溜まりやすくなる（×1.80）',
+    gaugeGainBonus: 0.8,
     accentColor: '#7ea8e8',
   },
   {
@@ -216,7 +219,7 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     setId: null,
     description: '風を受けてたなびく深紅の布。戦いの高鳴りに応えるように静かに揺れる。',
     isStarter: true,
-    gaugeGainMult: 1.0,
+    hpBonus: 20,
     accessoryVisualStyle: 'cloak',
     accessoryPrimaryColor: '#ff3355',
     accessoryAccentColor: '#ff7799',
@@ -301,7 +304,7 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     name: '蒼焔の魔紋帯',
     setId: null,
     description: '石碑に刻まれた魔紋を写し取った腰飾り。激しい受け流しと渾身の一撃に強く呼応する。',
-    gaugeGainMult: 0.75,
+    gaugeGainBonus: 0.35,
     parryGaugeBonus: 7,
     chargeHitGaugeBonus: 6,
     accessoryVisualStyle: 'emblem',
@@ -501,6 +504,7 @@ export function computePlayerStats(
   const weapon = equipped.weapon ? EQUIPMENT_MAP[equipped.weapon] : null;
 
   const armorHpBonus = (head?.hpBonus ?? 0) + (body?.hpBonus ?? 0) + (legs?.hpBonus ?? 0);
+  const accessoryHpBonus = accessory?.hpBonus ?? 0;
 
   // Detect active 3-piece armor set bonus (strictly one bonus effect per set)
   let activeSet: EquipmentSetDef | null = null;
@@ -516,9 +520,11 @@ export function computePlayerStats(
   }
 
   const setHpBonus = activeSet?.hpBonus ?? 0;
-  const maxHp = BARE_BASE_HP + armorHpBonus + setHpBonus;
+  const maxHp = BARE_BASE_HP + armorHpBonus + accessoryHpBonus + setHpBonus;
 
-  const gaugeGainMult = accessory?.gaugeGainMult ?? BARE_GAUGE_GAIN_MULT;
+  const gaugeGainMult = Number(
+    (BARE_GAUGE_GAIN_MULT + (activeSet?.gaugeGainBonus ?? 0) + (accessory?.gaugeGainBonus ?? 0)).toFixed(2)
+  );
   const parryGaugeBonus = accessory?.parryGaugeBonus ?? 0;
   const chargeHitGaugeBonus = accessory?.chargeHitGaugeBonus ?? 0;
 

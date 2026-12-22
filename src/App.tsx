@@ -45,6 +45,7 @@ export default function App() {
   const [controlsOpen, setControlsOpen] = useState(false);
   const [devModeOpen, setDevModeOpen] = useState(false);
   const [equipScreenOpen, setEquipScreenOpen] = useState(false);
+  const [equipOpenedFromForge, setEquipOpenedFromForge] = useState(false);
   const [forgeModalOpen, setForgeModalOpen] = useState(false);
   const [skipIntro, setSkipIntro] = useState(false);
 
@@ -90,11 +91,30 @@ export default function App() {
   const openEquipOnly = useCallback(() => {
     if (!snapshot.devMode) return;
     engineRef.current?.setUiModalOpen(true);
+    setForgeModalOpen(false);
+    setEquipOpenedFromForge(false);
     setEquipScreenOpen(true);
+  }, [snapshot.devMode]);
+
+  const switchForgeToEquip = useCallback(() => {
+    if (!snapshot.devMode) return;
+    engineRef.current?.setUiModalOpen(true);
+    setForgeModalOpen(false);
+    setEquipOpenedFromForge(true);
+    setEquipScreenOpen(true);
+  }, [snapshot.devMode]);
+
+  const returnEquipToForge = useCallback(() => {
+    if (!snapshot.devMode) return;
+    engineRef.current?.setUiModalOpen(true);
+    setEquipScreenOpen(false);
+    setEquipOpenedFromForge(false);
+    setForgeModalOpen(true);
   }, [snapshot.devMode]);
 
   const closeEquipScreen = useCallback(() => {
     setEquipScreenOpen(false);
+    setEquipOpenedFromForge(false);
     engineRef.current?.setUiModalOpen(controlsOpen || devModeOpen || forgeModalOpen);
     canvasRef.current?.focus();
   }, [controlsOpen, devModeOpen, forgeModalOpen]);
@@ -102,6 +122,8 @@ export default function App() {
   const openForge = useCallback(() => {
     if (!snapshot.devMode) return;
     engineRef.current?.setUiModalOpen(true);
+    setEquipScreenOpen(false);
+    setEquipOpenedFromForge(false);
     setForgeModalOpen(true);
   }, [snapshot.devMode]);
 
@@ -114,6 +136,7 @@ export default function App() {
   useEffect(() => {
     if (!snapshot.devMode && (equipScreenOpen || forgeModalOpen)) {
       setEquipScreenOpen(false);
+      setEquipOpenedFromForge(false);
       setForgeModalOpen(false);
       engineRef.current?.setUiModalOpen(controlsOpen || devModeOpen);
     }
@@ -351,6 +374,7 @@ export default function App() {
           isOpen={snapshot.devMode && equipScreenOpen}
           equipment={snapshot.equipment}
           onEquip={handleEquipItem}
+          onReturnToForge={equipOpenedFromForge ? returnEquipToForge : undefined}
           onClose={closeEquipScreen}
         />
 
@@ -362,6 +386,7 @@ export default function App() {
           devMode={snapshot.devMode}
           onEquip={handleEquipItem}
           onCraft={handleCraftItem}
+          onSwitchToEquipScreen={switchForgeToEquip}
           onClose={closeForgeModal}
         />
 
