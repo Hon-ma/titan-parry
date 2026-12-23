@@ -69,26 +69,31 @@ function renderIconToCanvas(id: string | null): HTMLCanvasElement {
 
   switch (id) {
     case 'trav_head': {
-      // Slate-blue traveler hood with warm inner shadow
-      px(g, 5, 2, 6, 2, '#5a7cb5');
-      px(g, 4, 3, 8, 2, '#445e8c');
-      px(g, 3, 5, 10, 4, '#364d75');
-      px(g, 2, 8, 12, 3, '#273854');
-      px(g, 3, 11, 10, 2, '#1f2d44');
-      // Light crown highlight
-      px(g, 6, 2, 4, 1, '#7ea2db');
-      px(g, 5, 3, 3, 1, '#6f94d0');
-      px(g, 4, 5, 2, 3, '#5a7cb5');
-      // Draped tail on back-left
-      px(g, 2, 10, 3, 3, '#273854');
-      px(g, 1, 12, 2, 2, '#1c2638');
-      // Dark interior opening
-      px(g, 6, 6, 5, 5, '#0f1626');
-      px(g, 7, 7, 3, 3, '#182136');
-      // Hood rim trim
-      px(g, 5, 6, 1, 5, '#7294cc');
-      px(g, 6, 5, 5, 1, '#7294cc');
-      px(g, 11, 6, 1, 4, '#3b537e');
+      // Exact match to in-game playerSprites.ts trav_head:
+      // side-facing slate-blue hood, back-left peak tail, shadowed right opening, bright cyan eye glint
+      // Main body (#3f5c8a)
+      px(g, 4, 4, 10, 7, '#3f5c8a');
+      px(g, 5, 11, 8, 2, '#23334f');
+      // Crown highlight (#6f96cf)
+      px(g, 5, 2, 8, 2, '#6f96cf');
+      px(g, 7, 2, 5, 3, '#6f96cf');
+      px(g, 4, 4, 2, 1, '#587cb5');
+      // Dark back edge (#23334f)
+      px(g, 3, 4, 3, 7, '#23334f');
+      px(g, 4, 11, 1, 1, '#23334f');
+      // Pointed hood peak tail sticking out behind (left)
+      px(g, 1, 5, 2, 4, '#23334f');
+      px(g, 2, 5, 1, 2, '#3f5c8a');
+      px(g, 1, 9, 2, 1, '#1a263c');
+      // Shadowed face opening on front-right (#141a2b)
+      px(g, 8, 7, 6, 4, '#141a2b');
+      px(g, 7, 8, 1, 3, '#141a2b');
+      // Lower collar rim
+      px(g, 5, 11, 8, 2, '#23334f');
+      px(g, 6, 11, 6, 1, '#314669');
+      // Crisp cyan eye glint matching playerSprites.ts (#66ffff / #e8ffff)
+      px(g, 10, 8, 3, 2, '#66ffff');
+      px(g, 11, 8, 2, 1, '#e8ffff');
       break;
     }
 
@@ -190,126 +195,168 @@ function renderIconToCanvas(id: string | null): HTMLCanvasElement {
     }
 
     case 'volc_head': {
-      // Horned black-iron helm with glowing azure visor slit
-      // Horns
-      px(g, 2, 2, 2, 2, '#9ab2d4');
-      px(g, 3, 4, 2, 2, '#62789e');
-      px(g, 12, 2, 2, 2, '#9ab2d4');
-      px(g, 11, 4, 2, 2, '#62789e');
-      px(g, 2, 2, 1, 1, '#d8e8ff');
-      px(g, 13, 2, 1, 1, '#d8e8ff');
-      // Helm dome
-      px(g, 5, 3, 6, 2, '#5d749c');
-      px(g, 6, 3, 4, 1, '#8ca4cc');
-      px(g, 4, 5, 8, 7, '#323f57');
-      px(g, 4, 5, 2, 7, '#1b2230');
-      px(g, 10, 5, 2, 7, '#273247');
-      // Forehead crest
-      px(g, 7, 4, 2, 4, '#62789e');
-      px(g, 7, 4, 1, 2, '#8ca4cc');
-      // Cheek guard & chin
-      px(g, 5, 11, 6, 2, '#1b2230');
-      px(g, 6, 11, 4, 1, '#4d6185');
-      // Glowing azure visor slit
-      px(g, 5, 8, 6, 2, '#0b1324');
-      px(g, 5, 8, 6, 1, '#33c8ff');
-      px(g, 7, 8, 2, 1, '#ccfbff');
-      px(g, 6, 9, 4, 1, '#2072b8');
+      // Exact miniature replica of Volcanos boss head (volcanos.ts lines 57-83)
+      // Wide sweeping bull horns flaring out & curving steeply UP with gold tips
+      px(g, 1, 2, 1, 3, '#d4a43e');
+      px(g, 1, 2, 1, 1, '#ffe073');
+      px(g, 2, 4, 2, 2, '#48587e');
+      px(g, 3, 5, 2, 2, '#28314c');
+      px(g, 14, 2, 1, 3, '#d4a43e');
+      px(g, 14, 2, 1, 1, '#ffe073');
+      px(g, 12, 4, 2, 2, '#48587e');
+      px(g, 11, 5, 2, 2, '#28314c');
+      // Single narrow sharp central GOLD forehead spire (clearly separated from curved horns)
+      px(g, 7, 1, 2, 3, '#d4a43e');
+      px(g, 7, 1, 1, 2, '#ffe073');
+      px(g, 6, 3, 4, 1, '#946e2a');
+      // Broad upper iron helm dome tapering sharply to narrow jaw
+      px(g, 4, 4, 8, 5, '#28314c');
+      px(g, 4, 4, 2, 5, '#161b2e');
+      px(g, 6, 4, 4, 2, '#48587e');
+      px(g, 7, 4, 2, 1, '#7a92c0');
+      // Gold brow chevrons flanking the vertical eye slit
+      px(g, 5, 5, 2, 1, '#d4a43e');
+      px(g, 9, 5, 2, 1, '#d4a43e');
+      // Iconic vertical glowing cyan eye slit
+      px(g, 7, 5, 2, 4, '#101526');
+      px(g, 7, 5, 2, 3, '#4cd4ff');
+      px(g, 7, 5, 1, 2, '#dcfcfe');
+      // Narrow tapering jaw / chin with vertical dark grill slots
+      px(g, 5, 9, 6, 3, '#28314c');
+      px(g, 6, 12, 4, 2, '#161b2e');
+      px(g, 6, 10, 1, 2, '#080a12');
+      px(g, 8, 10, 1, 2, '#080a12');
+      px(g, 10, 10, 1, 1, '#080a12');
       break;
     }
 
     case 'volc_body': {
-      // Heavy black-iron breastplate with glowing azure rune core
-      // Pauldrons
-      px(g, 1, 4, 4, 4, '#5d749c');
-      px(g, 1, 4, 3, 1, '#8ca4cc');
-      px(g, 1, 6, 4, 2, '#273247');
-      px(g, 11, 4, 4, 4, '#5d749c');
-      px(g, 12, 4, 3, 1, '#8ca4cc');
-      px(g, 11, 6, 4, 2, '#273247');
-      // Collar
-      px(g, 5, 2, 6, 2, '#1b2230');
-      px(g, 6, 3, 4, 1, '#323f57');
-      // Chestplate
-      px(g, 4, 4, 8, 8, '#323f57');
-      px(g, 4, 4, 2, 8, '#1b2230');
-      px(g, 6, 4, 4, 2, '#62789e');
-      // Glowing rune slit core
-      px(g, 7, 6, 2, 4, '#0c1628');
-      px(g, 7, 7, 2, 2, '#33c8ff');
-      px(g, 7, 7, 1, 1, '#e6fcff');
-      // Waist fauld
-      px(g, 4, 11, 8, 2, '#1b2230');
-      px(g, 5, 11, 6, 1, '#4d6185');
-      // Small azure trim rivets
-      px(g, 2, 5, 1, 1, '#44d8ff');
-      px(g, 13, 5, 1, 1, '#44d8ff');
+      // Exact miniature replica of Volcanos torso + pauldrons + pelvis (volcanos.ts lines 85-147)
+      // Peaked pauldrons: iron outer horn, gold inner peak, cyan mid-slit, gold bottom rim
+      px(g, 1, 2, 1, 2, '#7a92c0');
+      px(g, 1, 3, 3, 4, '#28314c');
+      px(g, 2, 3, 1, 1, '#ffe073');
+      px(g, 1, 5, 3, 1, '#4cd4ff');
+      px(g, 1, 6, 3, 1, '#d4a43e');
+      px(g, 14, 2, 1, 2, '#7a92c0');
+      px(g, 12, 3, 3, 4, '#28314c');
+      px(g, 13, 3, 1, 1, '#ffe073');
+      px(g, 12, 5, 3, 1, '#4cd4ff');
+      px(g, 12, 6, 3, 1, '#d4a43e');
+      // Gold collar neckline
+      px(g, 5, 2, 6, 2, '#d4a43e');
+      px(g, 6, 2, 4, 1, '#ffe073');
+      // Wide V-tapered obsidian-iron chestplate
+      px(g, 4, 3, 8, 7, '#28314c');
+      px(g, 4, 3, 2, 7, '#161b2e');
+      px(g, 10, 3, 2, 7, '#161b2e');
+      px(g, 5, 3, 6, 2, '#48587e');
+      // Side glowing cyan armor cracks
+      px(g, 5, 5, 1, 3, '#4cd4ff');
+      px(g, 10, 5, 1, 3, '#4cd4ff');
+      // Large ROUND glowing cyan chest reactor core framed by clean gold O-ring
+      px(g, 6, 4, 4, 4, '#d4a43e');
+      px(g, 7, 4, 2, 1, '#ffe073');
+      px(g, 7, 5, 2, 2, '#4cd4ff');
+      px(g, 7, 5, 1, 1, '#dcfcfe');
+      // Pelvis belt + gold center buckle + narrow hanging loin tasset
+      px(g, 4, 10, 8, 2, '#161b2e');
+      px(g, 4, 10, 2, 1, '#4cd4ff');
+      px(g, 10, 10, 2, 1, '#4cd4ff');
+      px(g, 7, 10, 2, 2, '#d4a43e');
+      px(g, 6, 12, 4, 2, '#28314c');
+      px(g, 7, 12, 2, 2, '#d4a43e');
       break;
     }
 
     case 'volc_legs': {
-      // Heavy black-iron greaves with azure knee rivets
-      // Left greave
-      px(g, 3, 3, 4, 8, '#37445e');
-      px(g, 3, 3, 1, 8, '#1d2433');
-      px(g, 4, 3, 2, 3, '#50648a');
-      px(g, 3, 6, 4, 2, '#62789e');
-      px(g, 4, 6, 2, 1, '#33c8ff');
-      px(g, 5, 6, 1, 1, '#ccfbff');
-      px(g, 2, 11, 5, 2, '#263042');
-      px(g, 3, 11, 3, 1, '#50648a');
-      // Right greave
-      px(g, 9, 3, 4, 8, '#263042');
-      px(g, 10, 3, 2, 3, '#37445e');
-      px(g, 9, 6, 4, 2, '#50648a');
-      px(g, 10, 6, 2, 1, '#2588d8');
-      px(g, 11, 6, 1, 1, '#7ceaff');
-      px(g, 9, 11, 5, 2, '#1d2433');
-      px(g, 10, 11, 3, 1, '#37445e');
+      // Exact miniature replica of Volcanos thigh + shin + boot (volcanos.ts lines 149-200)
+      // Left leg
+      px(g, 3, 2, 4, 3, '#28314c');
+      px(g, 4, 2, 2, 1, '#4cd4ff');
+      px(g, 3, 4, 4, 1, '#d4a43e');
+      // Bulky iron knee guard with glowing cyan center
+      px(g, 3, 5, 4, 3, '#48587e');
+      px(g, 3, 5, 3, 1, '#7a92c0');
+      px(g, 4, 6, 2, 1, '#4cd4ff');
+      px(g, 4, 6, 1, 1, '#dcfcfe');
+      // Iron shin with crisp 1px horizontal gold stripe
+      px(g, 3, 8, 4, 3, '#28314c');
+      px(g, 3, 9, 4, 1, '#d4a43e');
+      // Heavy iron boot with crisp 1px gold bottom sole
+      px(g, 2, 11, 5, 2, '#28314c');
+      px(g, 3, 11, 3, 1, '#48587e');
+      px(g, 4, 12, 1, 1, '#4cd4ff');
+      px(g, 2, 13, 5, 1, '#d4a43e');
+      // Right leg
+      px(g, 9, 2, 4, 3, '#161b2e');
+      px(g, 10, 2, 2, 1, '#4cd4ff');
+      px(g, 9, 4, 4, 1, '#946e2a');
+      px(g, 9, 5, 4, 3, '#28314c');
+      px(g, 10, 5, 2, 1, '#48587e');
+      px(g, 10, 6, 2, 1, '#4cd4ff');
+      px(g, 9, 8, 4, 3, '#161b2e');
+      px(g, 9, 9, 4, 1, '#946e2a');
+      px(g, 9, 11, 5, 2, '#161b2e');
+      px(g, 10, 11, 3, 1, '#28314c');
+      px(g, 9, 13, 5, 1, '#946e2a');
       break;
     }
 
     case 'volc_emblem': {
-      // Dark rune waist sash with glowing azure diamond medallion
-      // Sash band
-      px(g, 2, 6, 12, 3, '#1c2436');
-      px(g, 2, 6, 12, 1, '#394866');
-      // Trailing rune ribbon
-      px(g, 4, 9, 2, 4, '#2588d8');
-      px(g, 4, 12, 1, 2, '#66f0ff');
-      px(g, 10, 9, 2, 3, '#1e5b9c');
-      // Center medallion frame
-      px(g, 6, 3, 4, 1, '#5d749c');
-      px(g, 5, 4, 6, 7, '#1b263d');
-      px(g, 6, 11, 4, 1, '#5d749c');
-      // Diamond azure core
-      px(g, 7, 4, 2, 7, '#2588d8');
-      px(g, 6, 6, 4, 3, '#33c8ff');
-      px(g, 7, 6, 2, 2, '#7ceaff');
-      px(g, 7, 6, 1, 1, '#ffffff');
+      // Volcanos-inspired deep black-and-blue billowing tattered Ancient Cloak (太古のマント)
+      // High steel-blue mantle collar & clasp
+      px(g, 4, 2, 8, 2, '#24385e');
+      px(g, 5, 2, 6, 1, '#5c87c9');
+      px(g, 7, 3, 2, 1, '#9ab4db');
+      // Billowing dark abyssal body
+      px(g, 3, 4, 10, 4, '#16223d');
+      px(g, 2, 7, 12, 4, '#121a30');
+      // Deep shadow folds
+      px(g, 5, 4, 2, 8, '#0c1224');
+      px(g, 9, 5, 2, 6, '#0c1224');
+      // Dramatic steel-blue side edges & ridge highlights (echoes Volcanos cape border #3a588a)
+      px(g, 2, 5, 1, 6, '#3a588a');
+      px(g, 3, 4, 1, 3, '#5c87c9');
+      px(g, 12, 4, 1, 4, '#3a588a');
+      px(g, 13, 7, 1, 4, '#3a588a');
+      // Tattered sweeping lower hem with blue rim glow
+      px(g, 1, 11, 4, 2, '#16223d');
+      px(g, 1, 12, 3, 1, '#3a588a');
+      px(g, 2, 13, 2, 1, '#5c87c9');
+      px(g, 6, 11, 4, 2, '#121a30');
+      px(g, 6, 13, 3, 1, '#3a588a');
+      px(g, 11, 11, 4, 2, '#16223d');
+      px(g, 11, 12, 3, 1, '#3a588a');
+      px(g, 12, 13, 2, 1, '#4cd4ff');
       break;
     }
 
     case 'volc_sword': {
-      // Broad black-iron greatsword blazing with azure runes
-      // Pommel & hilt
-      px(g, 2, 12, 2, 2, '#44d8ff');
-      px(g, 3, 11, 2, 2, '#3b4354');
-      // Heavy winged crossguard
-      px(g, 3, 7, 2, 2, '#5d749c');
-      px(g, 4, 8, 3, 2, '#323f57');
-      px(g, 6, 10, 3, 2, '#5d749c');
-      px(g, 5, 9, 1, 1, '#33c8ff');
-      // Broad blade with azure rune fuller
+      // Exact miniature replica of Volcanos greatsword (volcanos.ts lines 256-277)
+      // Gold pommel & dark grip
+      px(g, 2, 12, 2, 2, '#d4a43e');
+      px(g, 2, 12, 1, 1, '#ffe073');
+      px(g, 3, 11, 2, 2, '#28314c');
+      // Dramatic wide winged gold crossguard
+      px(g, 1, 6, 3, 2, '#d4a43e');
+      px(g, 2, 6, 1, 1, '#ffe073');
+      px(g, 3, 7, 3, 2, '#d4a43e');
+      px(g, 4, 8, 2, 1, '#ffe073');
+      px(g, 5, 9, 3, 3, '#d4a43e');
+      px(g, 7, 11, 2, 2, '#946e2a');
+      // Broad parallel obsidian-iron blade with notched edge cutouts & razor #7a92c0 edges
       for (let i = 0; i < 6; i++) {
-        px(g, 6 + i, 8 - i, 3, 2, '#1b2c4a');
-        px(g, 6 + i, 7 - i, 2, 1, '#3184d6');
-        px(g, 7 + i, 7 - i, 1, 1, '#7ceaff');
+        px(g, 6 + i, 8 - i, 3, 2, '#28314c');
+        px(g, 6 + i, 7 - i, 1, 1, i === 2 || i === 4 ? '#161b2e' : '#7a92c0');
+        px(g, 8 + i, 9 - i, 1, 1, i === 1 || i === 3 ? '#161b2e' : '#7a92c0');
+        px(g, 7 + i, 7 - i, 1, 1, i >= 4 ? '#dcfcfe' : '#4cd4ff');
       }
-      // Razor tip
-      px(g, 11, 2, 3, 3, '#3184d6');
-      px(g, 12, 2, 2, 2, '#7ceaff');
-      px(g, 13, 2, 1, 1, '#e8fcff');
+      // Stout triangular tip with blazing cyan center line
+      px(g, 11, 2, 3, 3, '#28314c');
+      px(g, 12, 2, 2, 1, '#7a92c0');
+      px(g, 13, 2, 1, 2, '#7a92c0');
+      px(g, 12, 3, 1, 1, '#dcfcfe');
       break;
     }
 

@@ -3,7 +3,12 @@ import { Const } from './constants';
 import { Effects } from './effects';
 import { BARE_GAUGE_INTERNAL_SCALE, computePlayerStats, STARTER_EQUIPPED } from './equipmentData';
 import { Input } from './input';
-import { getPlayerSpriteSet, PlayerSpriteSet, visualSelectionFromEquipped } from './playerSprites';
+import {
+  drawFloatingRuneTablet,
+  getPlayerSpriteSet,
+  PlayerSpriteSet,
+  visualSelectionFromEquipped,
+} from './playerSprites';
 import { Sound } from './sound';
 import {
   BossEntity,
@@ -862,7 +867,7 @@ export const Player: PlayerInterface & {
       this.dashCooldown = 22;
       this.invulnTimer = Math.max(this.invulnTimer, 10);
       if (moveDir !== 0) this.facing = moveDir;
-      this.vx = this.facing * 6.3;
+      this.vx = this.facing * 6.3 * this.equipStats.dashDistanceMult;
       this.vy = Math.min(0, this.vy);
       Sound.dash();
       Effects.spawnParticles(this.x, this.y - 6, '#aaccff', 8, 2.2, 1.5);
@@ -1685,16 +1690,64 @@ export const Player: PlayerInterface & {
         const sz = i < 3 ? 2 : 1;
         ctx.fillRect(Math.round(this.scarf[i].x), Math.round(this.scarf[i].y), sz, sz);
       }
-    } else if (this.equipStats.accessoryVisualStyle === 'emblem' && this.state !== 'DEAD') {
-      // Subtle azure rune motes trailing the Volcanos waist emblem (NO cloak)
-      const nowMs = performance.now();
-      for (let i = 0; i < 2; i++) {
-        const ang = nowMs * 0.004 + i * Math.PI;
-        const ex = Math.round(this.x - this.facing * 5 + Math.cos(ang) * 3);
-        const ey = Math.round(this.y - 9 + Math.sin(ang * 1.4) * 2.5);
-        ctx.fillStyle = i === 0 ? this.equipStats.accessoryAccentColor : this.equipStats.accessoryPrimaryColor;
-        ctx.fillRect(ex, ey, 1, 1);
+    } else if (this.equipStats.accessoryVisualStyle === 'abyss_cloak') {
+      // Volcanos-inspired deep black-and-blue tattered mantle billowing dynamically along scarf nodes
+      const primary =
+        this.counterWindow > 0
+          ? '#4a3d1a'
+          : this.quickChargeTimer > 0
+            ? '#163554'
+            : this.state === 'HEAL'
+              ? '#14382c'
+              : this.equipStats.accessoryPrimaryColor;
+      const trim =
+        this.counterWindow > 0
+          ? '#ffe055'
+          : this.quickChargeTimer > 0
+            ? '#66eeff'
+            : this.state === 'HEAL'
+              ? '#55ff99'
+              : this.equipStats.accessoryAccentColor;
+      const nodes = this.scarf;
+      if (nodes.length >= 2) {
+        ctx.save();
+        ctx.fillStyle = '#090b12';
+        ctx.strokeStyle = trim;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(Math.round(nodes[0].x), Math.round(nodes[0].y - 1));
+        for (let i = 1; i < nodes.length; i++) {
+          ctx.lineTo(Math.round(nodes[i].x), Math.round(nodes[i].y - (i < 3 ? 1 : 0)));
+        }
+        for (let i = nodes.length - 1; i >= 0; i--) {
+          const drop = 3 + i * 1.15;
+          ctx.lineTo(Math.round(nodes[i].x + this.facing * (i === nodes.length - 1 ? 1.5 : 0)), Math.round(nodes[i].y + drop));
+        }
+        ctx.closePath();
+        ctx.fillStyle = primary;
+        ctx.fill();
+        ctx.stroke();
+        // Crisp inner cold-blue highlight streak along upper ridge
+        ctx.strokeStyle = '#5c87c9';
+        ctx.beginPath();
+        ctx.moveTo(Math.round(nodes[0].x), Math.round(nodes[0].y));
+        for (let i = 1; i < Math.min(4, nodes.length); i++) {
+          ctx.lineTo(Math.round(nodes[i].x), Math.round(nodes[i].y + 1));
+        }
+        ctx.stroke();
+        ctx.restore();
       }
+    } else if (this.equipStats.accessoryVisualStyle === 'emblem' && this.state !== 'DEAD') {
+      // Orbiting ancient rune stone tablet visibly hovering behind the player's shoulder
+      drawFloatingRuneTablet(
+        ctx,
+        this.x,
+        this.y,
+        this.facing,
+        performance.now(),
+        this.equipStats.accessoryPrimaryColor,
+        this.equipStats.accessoryAccentColor
+      );
     }
 
     if (this.state === 'CHARGE') {

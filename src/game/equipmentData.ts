@@ -50,6 +50,7 @@ export interface EquipmentDef {
   gaugeGainBonus?: number;
   parryGaugeBonus?: number;
   chargeHitGaugeBonus?: number;
+  dashDistanceMult?: number;
   accessoryVisualStyle?: AccessoryVisualStyle;
   accessoryPrimaryColor?: string;
   accessoryAccentColor?: string;
@@ -166,10 +167,10 @@ export const EQUIPMENT_SETS: EquipmentSetDef[] = [
     id: 'volcanos',
     name: '黒鉄一式',
     armorIds: ['volc_head', 'volc_body', 'volc_legs'],
-    bonusLabel: 'パリィ・溜め斬りの体幹ダメージ +30%',
-    postureParryBonusMult: 0.3,
-    postureChargeBonusMult: 0.3,
-    accentColor: '#44bbff',
+    bonusLabel: 'パリィ・溜め斬りの体幹ダメージ +15%',
+    postureParryBonusMult: 0.15,
+    postureChargeBonusMult: 0.15,
+    accentColor: '#d4a43e',
   },
 ];
 
@@ -260,21 +261,21 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     slot: 'head',
     name: '黒鉄の角兜',
     setId: 'volcanos',
-    description: '鉄巨人の外殻を鍛え直した角兜。頬を覆う黒鉄の隙間に、蒼い残光が静かに灯る。',
+    description: '鉄巨人の面影を宿す金縁の角兜。額の縦裂から蒼い機光が鋭く覗く。',
     hpBonus: 10,
     maxUpgradeLevel: 3,
     recipe: [
       { materialId: 'volc_iron_shard', count: 3 },
       { materialId: 'volc_azure_ember', count: 2 },
     ],
-    accentColor: '#44bbff',
+    accentColor: '#d4a43e',
   },
   {
     id: 'volc_body',
     slot: 'body',
     name: '黒鉄の重鎧',
     setId: 'volcanos',
-    description: '古代兵器の胸板を打ち直した重鎧。中央に刻まれた魔紋の割れ目が低く脈打つ。',
+    description: '金装飾の肩甲を備えた古代兵器の重鎧。胸の円環炉心に蒼焔が静かに脈打つ。',
     hpBonus: 12,
     maxUpgradeLevel: 3,
     recipe: [
@@ -282,46 +283,44 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
       { materialId: 'volc_azure_ember', count: 2 },
       { materialId: 'volc_ancient_core', count: 1 },
     ],
-    accentColor: '#44bbff',
+    accentColor: '#d4a43e',
   },
   {
     id: 'volc_legs',
     slot: 'legs',
     name: '黒鉄の脛当て',
     setId: 'volcanos',
-    description: '蒼焔の火種を膝鋲に封じた重鉄の脛当て。一歩ごとにずっしりとした重みが返る。',
+    description: '黄金の鉄底と蒼い膝炉を備えた重装具足。大地を踏み抜くような重みを持つ。',
     hpBonus: 8,
     maxUpgradeLevel: 3,
     recipe: [
       { materialId: 'volc_iron_shard', count: 2 },
       { materialId: 'volc_azure_ember', count: 2 },
     ],
-    accentColor: '#44bbff',
+    accentColor: '#d4a43e',
   },
   {
     id: 'volc_emblem',
     slot: 'accessory',
-    name: '蒼焔の魔紋帯',
+    name: '太古のマント',
     setId: null,
-    description: '石碑に刻まれた魔紋を写し取った腰飾り。激しい受け流しと渾身の一撃に強く呼応する。',
-    gaugeGainBonus: 0.35,
-    parryGaugeBonus: 7,
-    chargeHitGaugeBonus: 6,
-    accessoryVisualStyle: 'emblem',
-    accessoryPrimaryColor: '#2588d8',
-    accessoryAccentColor: '#66f0ff',
+    description: '鉄巨人が纏っていた深淵色の古びたマント。冷たい蒼縁の布が踏み込みを軽く押し出す。',
+    dashDistanceMult: 1.2,
+    accessoryVisualStyle: 'abyss_cloak',
+    accessoryPrimaryColor: '#16223d',
+    accessoryAccentColor: '#3a588a',
     recipe: [
       { materialId: 'volc_iron_shard', count: 1 },
       { materialId: 'volc_azure_ember', count: 2 },
     ],
-    accentColor: '#44ddff',
+    accentColor: '#5b86c7',
   },
   {
     id: 'volc_sword',
     slot: 'weapon',
     name: '蒼焔の大剣',
     setId: null,
-    description: '黒鉄の刀身に蒼焔の脈を走らせた大剣。振るうたびに冷たい蒼光が宙を裂く。',
+    description: '黄金の翼鍔と欠け刃を持つ黒鉄の大剣。刀身の溝に封じた蒼焔が軌跡を裂く。',
     attackMult: 1.12,
     comboCount: 3,
     powerLabel: 'やや高め',
@@ -329,24 +328,24 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     comboLabel: '三段切り',
     maxUpgradeLevel: 3,
     weaponPalette: {
-      bladeDark: '#1b2c4a',
-      bladeMid: '#3184d6',
-      bladeLight: '#7ceaff',
-      edgeGlow: '#e8fcff',
-      hilt: '#3b4354',
-      slashLight: '#33c8ff',
-      slashHeavy: '#77f0ff',
-      slashUlt: '#ffe078',
-      charge1: '#33c8ff',
-      charge2: '#66f0ff',
-      charge3: '#ffe066',
+      bladeDark: '#161b2e',
+      bladeMid: '#28314c',
+      bladeLight: '#48587e',
+      edgeGlow: '#dcfcfe',
+      hilt: '#d4a43e',
+      slashLight: '#4cd4ff',
+      slashHeavy: '#a6eeff',
+      slashUlt: '#ffe073',
+      charge1: '#4cd4ff',
+      charge2: '#9ceeff',
+      charge3: '#ffe073',
     },
     recipe: [
       { materialId: 'volc_iron_shard', count: 2 },
       { materialId: 'volc_azure_ember', count: 2 },
       { materialId: 'volc_ancient_core', count: 1 },
     ],
-    accentColor: '#44ddff',
+    accentColor: '#4cd4ff',
   },
 ];
 
@@ -530,6 +529,7 @@ export function computePlayerStats(
 
   const postureParryMult = 1 + (activeSet?.postureParryBonusMult ?? 0);
   const postureChargeMult = 1 + (activeSet?.postureChargeBonusMult ?? 0);
+  const dashDistanceMult = accessory?.dashDistanceMult ?? 1.0;
 
   return {
     baseHp: BARE_BASE_HP,
@@ -543,6 +543,7 @@ export function computePlayerStats(
     parryGaugeBonus,
     chargeHitGaugeBonus,
     attackMult: weapon?.attackMult ?? 0.9, // bare rusty shortblade is slightly weaker than traveler sword
+    dashDistanceMult,
     postureParryMult,
     postureChargeMult,
     comboCount: weapon?.comboCount ?? 3,

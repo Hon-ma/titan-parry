@@ -8,7 +8,12 @@ import {
   EQUIPMENT_SET_MAP,
   SLOT_LABELS,
 } from '../game/equipmentData';
-import { getPlayerSpriteSet, visualSelectionFromEquipped } from '../game/playerSprites';
+import {
+  drawAbyssCloakPreview,
+  drawFloatingRuneTablet,
+  getPlayerSpriteSet,
+  visualSelectionFromEquipped,
+} from '../game/playerSprites';
 import { EquipmentSlot, EquipmentSnapshot, PlayerComputedStats } from '../game/types';
 import { EquipmentIcon } from './EquipmentIcon';
 
@@ -34,8 +39,8 @@ const TAB_ORDER: Array<{ slot: EquipmentSlot; label: string }> = [
 const GRID_COLS = 5;
 const MIN_GRID_CELLS = 15; // 5 x 3
 
-const STAGE_W = 84;
-const STAGE_H = 60;
+const STAGE_W = 54;
+const STAGE_H = 30;
 
 function CharacterStageCanvas({
   equipped,
@@ -66,24 +71,24 @@ function CharacterStageCanvas({
     );
 
     let rafId = 0;
-    const footX = 42;
-    const footY = 47;
+    const footX = 28;
+    const footY = 26;
 
     const render = (now: number) => {
       ctx.clearRect(0, 0, STAGE_W, STAGE_H);
 
-      const glow = ctx.createRadialGradient(footX, footY - 14, 3, footX, footY - 14, 34);
-      glow.addColorStop(0, 'rgba(219, 176, 84, 0.14)');
-      glow.addColorStop(0.6, 'rgba(38, 56, 92, 0.12)');
+      const glow = ctx.createRadialGradient(footX, footY - 11, 2, footX, footY - 11, 22);
+      glow.addColorStop(0, 'rgba(219, 176, 84, 0.16)');
+      glow.addColorStop(0.6, 'rgba(38, 56, 92, 0.14)');
       glow.addColorStop(1, 'rgba(11, 15, 26, 0)');
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, STAGE_W, STAGE_H);
 
       // Clean horizontal ground line
-      ctx.fillStyle = 'rgba(219, 176, 84, 0.55)';
-      ctx.fillRect(8, footY, STAGE_W - 16, 1);
-      ctx.fillStyle = 'rgba(32, 46, 74, 0.7)';
-      ctx.fillRect(12, footY + 1, STAGE_W - 24, 1);
+      ctx.fillStyle = 'rgba(219, 176, 84, 0.6)';
+      ctx.fillRect(4, footY, STAGE_W - 8, 1);
+      ctx.fillStyle = 'rgba(32, 46, 74, 0.72)';
+      ctx.fillRect(8, footY + 1, STAGE_W - 16, 1);
 
       ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
       ctx.fillRect(footX - 8, footY - 1, 16, 1);
@@ -96,14 +101,25 @@ function CharacterStageCanvas({
           const sz = i < 3 ? 2 : 1;
           ctx.fillRect(sx, sy, sz, sz);
         }
+      } else if (stats.accessoryVisualStyle === 'abyss_cloak') {
+        drawAbyssCloakPreview(
+          ctx,
+          footX,
+          footY,
+          now,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor
+        );
       } else if (stats.accessoryVisualStyle === 'emblem') {
-        for (let i = 0; i < 2; i++) {
-          const ang = now * 0.004 + i * Math.PI;
-          const ex = Math.round(footX - 5 + Math.cos(ang) * 3.5);
-          const ey = Math.round(footY - 10 + Math.sin(ang * 1.4) * 2.8);
-          ctx.fillStyle = i === 0 ? stats.accessoryAccentColor : stats.accessoryPrimaryColor;
-          ctx.fillRect(ex, ey, 1, 1);
-        }
+        drawFloatingRuneTablet(
+          ctx,
+          footX,
+          footY,
+          1,
+          now,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor
+        );
       }
 
       let spr = sprites.idle;
@@ -138,7 +154,7 @@ function CharacterStageCanvas({
       ref={canvasRef}
       width={STAGE_W}
       height={STAGE_H}
-      className="w-full h-full block pixel-canvas"
+      className="h-full max-w-full max-h-full w-auto aspect-[54/30] block pixel-canvas"
       style={{ imageRendering: 'pixelated' }}
     />
   );
@@ -157,8 +173,11 @@ function getEffectLines(slot: EquipmentSlot, itemId: string | null): string[] {
   if (def.hpBonus) {
     lines.push(`最大HP +${def.hpBonus}`);
   }
+  if (def.dashDistanceMult && Math.abs(def.dashDistanceMult - 1) > 0.001) {
+    lines.push(`回避距離 ×${def.dashDistanceMult.toFixed(2)}`);
+  }
   if (def.gaugeGainBonus) {
-    lines.push(`奥義ゲージ倍率 +${def.gaugeGainBonus.toFixed(2)}`);
+    lines.push(`奥義ゲージ +${def.gaugeGainBonus.toFixed(2)}`);
   }
   if (def.parryGaugeBonus || def.chargeHitGaugeBonus) {
     lines.push(
@@ -169,78 +188,7 @@ function getEffectLines(slot: EquipmentSlot, itemId: string | null): string[] {
     lines.push(`攻撃力 ×${(def.attackMult ?? 1).toFixed(2)}（${def.powerLabel ?? 'ふつう'}）`);
     lines.push(`${def.comboLabel ?? '三段切り'} · 間隔 ${def.intervalLabel ?? 'ふつう'}`);
   }
-  if (def.setId) {
-    const setDef = EQUIPMENT_SET_MAP[def.setId];
-    if (setDef) {
-      lines.push(`一式：${setDef.name}`);
-    }
-  }
   return lines.length > 0 ? lines : ['なし'];
-}
-
-function getDiffLabel(
-  slot: EquipmentSlot,
-  currentStats: PlayerComputedStats,
-  previewStats: PlayerComputedStats,
-  isSameAsEquipped: boolean
-): { text: string; tone: 'neutral' | 'up' | 'down' } | null {
-  if (isSameAsEquipped) return null;
-
-  if (slot === 'head' || slot === 'body' || slot === 'legs') {
-    const parts: string[] = [];
-    const hpDiff = previewStats.maxHp - currentStats.maxHp;
-    const gaugeDiff = previewStats.gaugeGainMult - currentStats.gaugeGainMult;
-    const setChanged = previewStats.activeSetId !== currentStats.activeSetId;
-
-    if (hpDiff !== 0) {
-      parts.push(`HP ${currentStats.maxHp} → ${previewStats.maxHp}`);
-    }
-    if (Math.abs(gaugeDiff) > 0.001) {
-      parts.push(
-        `ゲージ ×${currentStats.gaugeGainMult.toFixed(2)} → ×${previewStats.gaugeGainMult.toFixed(2)}`
-      );
-    }
-    if (setChanged) {
-      parts.push(previewStats.activeSetName ? `${previewStats.activeSetName} 発動` : '一式 解除');
-    }
-    const isUp = hpDiff > 0 || gaugeDiff > 0 || (setChanged && Boolean(previewStats.activeSetId));
-    return {
-      text: parts.length > 0 ? parts.join(' · ') : '変化なし',
-      tone: parts.length === 0 ? 'neutral' : isUp ? 'up' : 'down',
-    };
-  }
-
-  if (slot === 'accessory') {
-    const parts: string[] = [];
-    const hpDiff = previewStats.maxHp - currentStats.maxHp;
-    const gaugeDiff = previewStats.gaugeGainMult - currentStats.gaugeGainMult;
-    const parryDiff = previewStats.parryGaugeBonus - currentStats.parryGaugeBonus;
-
-    if (hpDiff !== 0) {
-      parts.push(`HP ${currentStats.maxHp} → ${previewStats.maxHp}`);
-    }
-    if (Math.abs(gaugeDiff) > 0.001) {
-      parts.push(
-        `ゲージ ×${currentStats.gaugeGainMult.toFixed(2)} → ×${previewStats.gaugeGainMult.toFixed(2)}`
-      );
-    }
-    if (parryDiff !== 0) {
-      parts.push(`受け流し ${parryDiff > 0 ? '+' : ''}${parryDiff}`);
-    }
-    return {
-      text: parts.length > 0 ? parts.join(' · ') : '変化なし',
-      tone: parts.length === 0 ? 'neutral' : hpDiff > 0 || gaugeDiff > 0 ? 'up' : 'down',
-    };
-  }
-
-  const atkDiff = previewStats.attackMult - currentStats.attackMult;
-  if (Math.abs(atkDiff) > 0.001) {
-    return {
-      text: `攻撃力 ×${currentStats.attackMult.toFixed(2)} → ×${previewStats.attackMult.toFixed(2)}`,
-      tone: atkDiff > 0 ? 'up' : 'down',
-    };
-  }
-  return { text: '変化なし', tone: 'neutral' };
 }
 
 function getUnequipLore(slot: EquipmentSlot): string {
@@ -290,7 +238,6 @@ export function EquipmentScreen({
   const activeIndex = hoveredIndex !== null && hoveredIndex < gridItems.length ? hoveredIndex : cursorIndex;
   const activeItemId = gridItems[activeIndex] ?? null;
   const activeDef = activeItemId ? EQUIPMENT_MAP[activeItemId] : null;
-  const isCurrentEquipped = activeItemId === equipped[activeSlot];
 
   const previewEquipped = useMemo<Record<EquipmentSlot, string | null>>(() => {
     return {
@@ -302,11 +249,6 @@ export function EquipmentScreen({
   const previewStats = useMemo<PlayerComputedStats>(() => {
     return computePlayerStats(previewEquipped, upgradeLevels);
   }, [previewEquipped, upgradeLevels]);
-
-  const diffInfo = useMemo(
-    () => getDiffLabel(activeSlot, currentStats, previewStats, isCurrentEquipped),
-    [activeSlot, currentStats, previewStats, isCurrentEquipped]
-  );
 
   // Keyboard navigation
   useEffect(() => {
@@ -378,9 +320,7 @@ export function EquipmentScreen({
 
   const hpChanged = previewStats.maxHp !== currentStats.maxHp;
   const gaugeChanged = Math.abs(previewStats.gaugeGainMult - currentStats.gaugeGainMult) > 0.001;
-  const specialGaugeChanged =
-    previewStats.parryGaugeBonus !== currentStats.parryGaugeBonus ||
-    previewStats.chargeHitGaugeBonus !== currentStats.chargeHitGaugeBonus;
+  const dashChanged = Math.abs(previewStats.dashDistanceMult - currentStats.dashDistanceMult) > 0.001;
   const atkChanged = Math.abs(previewStats.attackMult - currentStats.attackMult) > 0.001;
   const postureChanged = Math.abs(previewStats.postureParryMult - currentStats.postureParryMult) > 0.001;
   const setChanged = previewStats.activeSetId !== currentStats.activeSetId;
@@ -388,6 +328,9 @@ export function EquipmentScreen({
   const previewEquipHpBonus = previewStats.maxHp - previewStats.baseHp;
   const isVolcanos = activeDef?.id.startsWith('volc_');
   const effectLines = getEffectLines(activeSlot, activeItemId);
+  const seriesLabel = activeDef?.setId
+    ? `${EQUIPMENT_SET_MAP[activeDef.setId]?.name.replace(/一式$/, '') ?? ''}シリーズ`
+    : null;
 
   return (
     <div
@@ -428,7 +371,7 @@ export function EquipmentScreen({
       </header>
 
       {/* Main 2-Column Body */}
-      <div className="flex-1 min-h-0 px-7 pb-5 grid grid-cols-[minmax(0,1.22fr)_minmax(0,0.88fr)] gap-6 items-stretch">
+      <div className="flex-1 min-h-0 px-7 pb-5 grid grid-cols-[minmax(0,1.18fr)_minmax(0,0.92fr)] gap-6 items-stretch">
         {/* LEFT COLUMN: Connected Folder Tabs + 5-Col Icon Grid + Detail/Effect Panel */}
         <section className="flex flex-col min-h-0">
           {/* Folder Tabs: 武器 | アクセサリー | 脚 | 胴 | 頭 */}
@@ -574,9 +517,18 @@ export function EquipmentScreen({
                   >
                     {activeDef ? activeDef.name : '外す'}
                   </h2>
-                  <span className="text-xs text-[#8b97ae] tracking-wider">
-                    {SLOT_LABELS[activeSlot]}
-                  </span>
+                  <div className="mt-0.5 flex items-center gap-2.5 text-xs tracking-wider whitespace-nowrap">
+                    <span className="text-[#8b97ae]">{SLOT_LABELS[activeSlot]}</span>
+                    {seriesLabel && (
+                      <span
+                        className={`font-semibold ${
+                          isVolcanos ? 'text-[#7cc8f5]' : 'text-[#f5d88a]'
+                        }`}
+                      >
+                        {seriesLabel}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -585,49 +537,32 @@ export function EquipmentScreen({
               </p>
             </div>
 
-            {/* Right: Fixed-size Effect Box (no button, zero height jitter) */}
-            <div className="h-full border border-[#2f3f60] bg-[#0e1526] px-4 py-3 flex flex-col justify-between overflow-hidden">
-              <div>
-                <span className="block text-xs tracking-[0.16em] text-[#8b97ae] mb-1.5">効果</span>
-                <div className="space-y-1">
-                  {effectLines.map((line, i) => (
-                    <div
-                      key={i}
-                      className="text-[14px] font-medium text-[#f2ede0] leading-snug tabular-nums"
-                    >
-                      {line}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Reserved fixed single-line slot for hover comparison diff */}
-              <div className="h-[26px] pt-1.5 border-t border-[#202c44] flex items-center shrink-0">
-                {diffInfo ? (
-                  <span
-                    className={`text-xs font-mono-tech tabular-nums truncate ${
-                      diffInfo.tone === 'up'
-                        ? 'text-[#7fdca0]'
-                        : diffInfo.tone === 'down'
-                          ? 'text-[#ee8a92]'
-                          : 'text-[#8b97ae]'
-                    }`}
+            {/* Right: Clean, bold Effect Box (NO set name, NO bottom diff line) */}
+            <div className="h-full border border-[#2f3f60] bg-[#0e1526] px-5 py-3.5 flex flex-col justify-between overflow-hidden">
+              <span className="block text-xs tracking-[0.16em] text-[#8b97ae] shrink-0">効果</span>
+              <div className="flex-1 flex flex-col justify-center gap-1.5 overflow-hidden">
+                {effectLines.map((line, i) => (
+                  <div
+                    key={i}
+                    className={`font-bold leading-tight tabular-nums ${
+                      effectLines.length === 1
+                        ? 'text-[26px] tracking-wide'
+                        : 'text-[17px]'
+                    } ${isVolcanos ? 'text-[#e0f4ff]' : 'text-[#f5d88a]'}`}
                   >
-                    {diffInfo.text}
-                  </span>
-                ) : (
-                  <span className="text-[11px] text-[#606e87]">現在装備中</span>
-                )}
+                    {line}
+                  </div>
+                ))}
               </div>
             </div>
           </div>
         </section>
 
-        {/* RIGHT COLUMN: Character Stage + Clear Pose Controls + Separate Status & Set Bonus Panels */}
+        {/* RIGHT COLUMN: Large Character Stage + Clear Pose Controls + Separate Status & Set Bonus Panels */}
         <aside className="flex flex-col min-h-0 justify-end">
-          {/* Top-right: Crisp 3x integer-scaled character preview + clear button bar */}
-          <div className="flex-1 min-h-0 flex flex-col items-center justify-center pb-3">
-            <div className="w-[252px] h-[180px] shrink-0">
+          {/* Top-right: Large responsive dot-art character preview */}
+          <div className="flex-1 min-h-0 flex flex-col items-center justify-end pb-2.5">
+            <div className="w-full flex-1 min-h-[150px] flex items-end justify-center overflow-hidden">
               <CharacterStageCanvas
                 equipped={previewEquipped}
                 stats={previewStats}
@@ -636,7 +571,7 @@ export function EquipmentScreen({
             </div>
 
             <div
-              className="mt-2.5 flex items-center gap-2 shrink-0"
+              className="mt-2 flex items-center gap-2 shrink-0"
               role="tablist"
               aria-label="ポーズ切替"
             >
@@ -656,7 +591,7 @@ export function EquipmentScreen({
                     role="tab"
                     aria-selected={active}
                     onClick={() => setPose(p.id)}
-                    className={`px-3.5 py-1.5 text-xs font-medium tracking-wider transition-colors duration-150 cursor-pointer border whitespace-nowrap shrink-0 ${
+                    className={`px-3.5 py-1 text-xs font-medium tracking-wider transition-colors duration-150 cursor-pointer border whitespace-nowrap shrink-0 ${
                       active
                         ? 'bg-[#282215] border-[#dbb054] text-[#f5d88a]'
                         : 'bg-[#0f1729] border-[#2b3957] text-[#aeb8cc] hover:text-[#f2ede0] hover:border-[#dbb054]/55'
@@ -669,15 +604,15 @@ export function EquipmentScreen({
             </div>
           </div>
 
-          {/* Fixed-height Status Panel (separated from Set Bonus) */}
-          <div className="h-[272px] shrink-0 border border-[#dbb054]/55 bg-[#141d31] px-5 py-4 flex flex-col overflow-hidden">
-            <h2 className="text-sm font-semibold tracking-[0.16em] text-[#f2ede0] pb-2 mb-1 border-b border-[#283550] shrink-0">
+          {/* Fixed-height Status Panel (separated from Set Bonus, compact spacing to maximize hero preview) */}
+          <div className="h-[246px] shrink-0 border border-[#dbb054]/55 bg-[#141d31] px-5 py-3 flex flex-col overflow-hidden">
+            <h2 className="text-sm font-semibold tracking-[0.16em] text-[#f2ede0] pb-1.5 mb-0.5 border-b border-[#283550] shrink-0">
               ステータス
             </h2>
 
             <dl className="flex-1 divide-y divide-[#232f48] text-sm flex flex-col justify-between">
               {/* Max HP */}
-              <div className="h-[38px] flex items-center justify-between gap-3">
+              <div className="h-[36px] flex items-center justify-between gap-3">
                 <dt className="text-xs text-[#9aa6bc] shrink-0">最大HP</dt>
                 <dd className="text-right font-mono-tech tabular-nums leading-tight">
                   {hpChanged ? (
@@ -704,7 +639,7 @@ export function EquipmentScreen({
               </div>
 
               {/* Attack Power */}
-              <div className="h-[33px] flex items-center justify-between gap-3">
+              <div className="h-[30px] flex items-center justify-between gap-3">
                 <dt className="text-xs text-[#9aa6bc] shrink-0">攻撃力</dt>
                 <dd className="text-right tabular-nums whitespace-nowrap">
                   <span className="text-xs text-[#d7ddea] mr-2">
@@ -733,7 +668,7 @@ export function EquipmentScreen({
               </div>
 
               {/* Attack Style */}
-              <div className="h-[33px] flex items-center justify-between gap-3">
+              <div className="h-[30px] flex items-center justify-between gap-3">
                 <dt className="text-xs text-[#9aa6bc] shrink-0">攻撃仕様</dt>
                 <dd className="text-right text-xs text-[#e6dfc8] whitespace-nowrap">
                   {previewStats.weaponComboLabel} · 間隔 {previewStats.weaponIntervalLabel}
@@ -741,7 +676,7 @@ export function EquipmentScreen({
               </div>
 
               {/* Ultimate Gauge Rate (bare = x1.00) */}
-              <div className="h-[33px] flex items-center justify-between gap-3">
+              <div className="h-[30px] flex items-center justify-between gap-3">
                 <dt className="text-xs text-[#9aa6bc] shrink-0">奥義ゲージ</dt>
                 <dd className="text-right font-mono-tech tabular-nums whitespace-nowrap">
                   {gaugeChanged ? (
@@ -774,25 +709,42 @@ export function EquipmentScreen({
                 </dd>
               </div>
 
-              {/* Special Flat Gauge Bonuses */}
-              <div className="h-[33px] flex items-center justify-between gap-3">
-                <dt className="text-xs text-[#9aa6bc] shrink-0">特殊ゲージ</dt>
-                <dd
-                  className={`text-right text-xs font-mono-tech tabular-nums whitespace-nowrap ${
-                    specialGaugeChanged
-                      ? 'text-[#f5d88a] font-semibold'
-                      : previewStats.parryGaugeBonus > 0 || previewStats.chargeHitGaugeBonus > 0
-                        ? 'text-[#7cc8f5]'
-                        : 'text-[#7c889f]'
-                  }`}
-                >
-                  受け流し +{previewStats.parryGaugeBonus} / 溜め斬り +
-                  {previewStats.chargeHitGaugeBonus}
+              {/* Evade Dash Step Distance */}
+              <div className="h-[30px] flex items-center justify-between gap-3">
+                <dt className="text-xs text-[#9aa6bc] shrink-0">回避距離</dt>
+                <dd className="text-right font-mono-tech tabular-nums whitespace-nowrap">
+                  {dashChanged ? (
+                    <span className="flex items-baseline justify-end gap-1.5">
+                      <span className="text-[#7c889f]">
+                        ×{currentStats.dashDistanceMult.toFixed(2)}
+                      </span>
+                      <span className="text-[#7c889f]">→</span>
+                      <span
+                        className={
+                          previewStats.dashDistanceMult > currentStats.dashDistanceMult
+                            ? 'text-[#7fdca0] font-semibold'
+                            : 'text-[#ee8a92] font-semibold'
+                        }
+                      >
+                        ×{previewStats.dashDistanceMult.toFixed(2)}
+                      </span>
+                    </span>
+                  ) : (
+                    <span
+                      className={`font-semibold ${
+                        previewStats.dashDistanceMult > 1.001
+                          ? 'text-[#7cc8f5]'
+                          : 'text-[#f2ede0]'
+                      }`}
+                    >
+                      ×{previewStats.dashDistanceMult.toFixed(2)}
+                    </span>
+                  )}
                 </dd>
               </div>
 
               {/* Posture Damage Multiplier */}
-              <div className="h-[33px] flex items-center justify-between gap-3">
+              <div className="h-[30px] flex items-center justify-between gap-3">
                 <dt className="text-xs text-[#9aa6bc] shrink-0">体幹削り</dt>
                 <dd
                   className={`text-right text-xs font-mono-tech tabular-nums whitespace-nowrap ${
@@ -817,7 +769,7 @@ export function EquipmentScreen({
           </div>
 
           {/* Separate Fixed-height Armor Set Bonus Box */}
-          <div className="mt-3 h-[92px] shrink-0 border border-[#dbb054]/55 bg-[#141d31] px-5 py-3 flex flex-col justify-between overflow-hidden">
+          <div className="mt-2.5 h-[76px] shrink-0 border border-[#dbb054]/55 bg-[#141d31] px-5 py-2.5 flex flex-col justify-between overflow-hidden">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-semibold tracking-[0.16em] text-[#9aa6bc]">
                 一式効果

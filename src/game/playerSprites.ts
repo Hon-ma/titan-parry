@@ -175,24 +175,37 @@ function drawHead(
     // Lower rim collar
     px(g, hx, hy + 5, 6, 1, '#23334f');
   } else if (headId === 'volc_head') {
-    // Black-iron horned greathelm with glowing azure visor
-    // Swept side horns
-    px(g, hx - 2, hy - 2, 2, 2, '#677ea6');
-    px(g, hx - 1, hy - 1, 2, 2, '#35435c');
-    px(g, hx + 5, hy - 2, 2, 2, '#677ea6');
-    px(g, hx + 4, hy - 1, 2, 2, '#35435c');
-    // Helmet dome
-    px(g, hx, hy - 1, 6, 1, '#677ea6');
-    px(g, hx - 1, hy, 7, 6, '#35435c');
-    px(g, hx - 1, hy, 2, 6, '#1b2230');
-    px(g, hx + 1, hy, 4, 2, '#677ea6');
-    // T-visor slit with azure glow
-    px(g, hx + 2, hy + 2, 4, 2, '#0d1320');
-    px(g, hx + 3, hy + 2, 3, 1, '#44d8ff');
-    px(g, hx + 5, hy + 2, 1, 1, '#e8fcff');
-    // Chin guard ridge
-    px(g, hx + 2, hy + 4, 3, 1, '#4d6082');
-    px(g, hx, hy + 5, 6, 1, '#1b2230');
+    // Faithful miniature Volcanos head (exact Volcanos shades: #161b2e / #28314c / #48587e / #7a92c0, gold: #946e2a / #d4a43e / #ffe073, glow: #4cd4ff / #dcfcfe)
+    // Back sweeping horn curving far back & UP with gold tip (clean gap from center spire so NO crown silhouette)
+    px(g, hx - 1, hy, 2, 2, '#28314c');
+    px(g, hx - 2, hy - 1, 2, 2, '#48587e');
+    px(g, hx - 3, hy - 2, 2, 2, '#d4a43e');
+    px(g, hx - 3, hy - 3, 1, 2, '#ffe073');
+    // Far-side sweeping horn tip peeking forward-up
+    px(g, hx + 5, hy - 1, 2, 2, '#48587e');
+    px(g, hx + 6, hy - 3, 1, 2, '#d4a43e');
+    px(g, hx + 6, hy - 3, 1, 1, '#ffe073');
+    // Broad upper iron helm dome tapering sharply down to a narrow jaw (matches volcanos.ts lines 71-78)
+    px(g, hx, hy, 6, 4, '#28314c');
+    px(g, hx, hy, 2, 4, '#161b2e');
+    px(g, hx + 1, hy, 4, 2, '#48587e');
+    px(g, hx + 2, hy, 2, 1, '#7a92c0');
+    // Single narrow sharp central GOLD forehead spire (clearly separated from curved side horns!)
+    px(g, hx + 2, hy - 2, 2, 2, '#d4a43e');
+    px(g, hx + 3, hy - 3, 1, 2, '#ffe073');
+    // Gold brow bands flanking the eye slit
+    px(g, hx + 1, hy + 1, 2, 1, '#d4a43e');
+    px(g, hx + 5, hy + 1, 1, 1, '#d4a43e');
+    // Iconic vertical glowing cyan eye slit
+    px(g, hx + 3, hy + 1, 2, 3, '#101526');
+    px(g, hx + 4, hy + 1, 1, 2, '#dcfcfe');
+    px(g, hx + 4, hy + 2, 1, 2, '#4cd4ff');
+    // Narrow tapered armored jaw with dark vertical grill slots
+    px(g, hx + 1, hy + 4, 5, 2, '#28314c');
+    px(g, hx + 1, hy + 4, 1, 2, '#161b2e');
+    px(g, hx + 2, hy + 5, 3, 1, '#161b2e');
+    px(g, hx + 3, hy + 4, 1, 2, '#080a12');
+    px(g, hx + 5, hy + 4, 1, 2, '#080a12');
   } else {
     // Bare head: dark tousled hair + warm skin face
     px(g, hx, hy, 6, 5, SKIN_MID);
@@ -222,13 +235,31 @@ function drawLegs(
       drawLimb(g, x2, y2 - 2, x2, y2, 2, isFront ? '#785838' : '#4e3a28');
       px(g, x2, y2, 3, 1, isFront ? '#9c7852' : '#5e4631');
     } else if (legsId === 'volc_legs') {
-      // Heavy black-iron greaves + azure knee rivet
-      drawLimb(g, x1, y1, x2, y2, 2, isFront ? '#37445e' : '#1d2433');
+      // Faithful miniature Volcanos thigh + shin + boot (iron plate, cyan knee core, crisp 1px gold shin band & gold bottom sole)
+      drawLimb(g, x1, y1, x2, y2 - 1, 2, isFront ? '#28314c' : '#161b2e');
+      if (isFront) {
+        // Upper cyan thigh seam slit + bright slate highlight
+        px(g, x1 + 1, y1, 1, 1, '#4cd4ff');
+        drawLimb(g, x1 + 1, y1 + 1, x2 + 1, y2 - 2, 1, '#48587e');
+      }
+      // Broad Volcanos knee guard with glowing cyan core
       const kneeX = Math.round((x1 + x2) * 0.5);
       const kneeY = Math.round((y1 + y2) * 0.5) - 1;
-      px(g, kneeX, kneeY, 2, 2, isFront ? '#62789e' : '#37445e');
-      if (isFront) px(g, kneeX + 1, kneeY, 1, 1, '#44d8ff');
-      px(g, x2, y2, 3, 1, isFront ? '#50648a' : '#263042');
+      px(g, kneeX, kneeY, 2, 2, isFront ? '#7a92c0' : '#28314c');
+      if (isFront) {
+        px(g, kneeX + 1, kneeY, 1, 1, '#4cd4ff');
+      }
+      // Crisp 1px gold shin stripe matching Volcanos shin
+      if (y2 - 2 > kneeY + 1) {
+        px(g, x2, y2 - 2, 2, 1, isFront ? '#d4a43e' : '#946e2a');
+      }
+      // Heavy forward-jutting iron boot with crisp 1px GOLD bottom sole (matches volcanos.ts line 193)
+      px(g, x2, y2 - 1, 3, 1, isFront ? '#48587e' : '#28314c');
+      if (isFront) {
+        px(g, x2 + 2, y2 - 1, 1, 1, '#7a92c0');
+        px(g, x2 + 1, y2 - 1, 1, 1, '#4cd4ff');
+      }
+      px(g, x2, y2, 3, 1, isFront ? '#d4a43e' : '#946e2a');
     } else {
       // Bare legs (skin tone) below white briefs
       drawLimb(g, x1, y1 + 1, x2, y2, 2, isFront ? SKIN_MID : SKIN_DARK);
@@ -281,18 +312,39 @@ function drawTorso(
       px(g, tx, ty + 5, 6, 1, '#232c40');
     }
   } else if (bodyId === 'volc_body') {
-    // Heavy black-iron breastplate + pauldrons + glowing azure rune core
-    px(g, tx - 1, ty, 8, 2, '#5d749c');
-    px(g, tx, ty, 6, 5, '#323f57');
-    px(g, tx, ty, 2, 5, '#1b2230');
-    px(g, tx + 1, ty, 4, 1, '#7994bd');
-    // Chest rune slit
-    px(g, tx + 3, ty + 1, 2, 3, '#0d1526');
-    px(g, tx + 3, ty + 2, 2, 1, '#33c8ff');
-    px(g, tx + 4, ty + 2, 1, 1, '#aaf4ff');
-    // Heavy waist fauld
-    px(g, tx, ty + 4, 6, 2, '#1b2230');
-    px(g, tx + 1, ty + 4, 4, 1, '#4d6185');
+    // Faithful miniature Volcanos torso + pauldrons + pelvis:
+    // Broad iron cuirass (#28314c/#48587e), gold collar, bright ROUND cyan core ringed in gold, cyan side crack, peaked pauldrons w/ gold bottom rim, gold-striped waist tasset
+    // Gold collar gorget (volcanos.ts line 96)
+    px(g, tx + 1, ty - 1, 4, 1, '#d4a43e');
+    px(g, tx + 2, ty - 1, 2, 1, '#ffe073');
+    // Broad V-tapered iron torso
+    px(g, tx, ty, 6, 5, '#28314c');
+    px(g, tx, ty, 2, 5, '#161b2e');
+    px(g, tx + 1, ty, 4, 2, '#48587e');
+    // Volcanos signature cyan vertical side seam on chest
+    px(g, tx + 1, ty + 1, 1, 2, '#4cd4ff');
+    // Peaked shoulder pauldrons: back iron spike + gold trim rim + cyan slit (volcanos.ts lines 110-128)
+    px(g, tx - 2, ty - 1, 2, 1, '#7a92c0');
+    px(g, tx - 2, ty, 3, 2, '#48587e');
+    px(g, tx - 2, ty + 1, 3, 1, '#d4a43e');
+    px(g, tx + 5, ty - 1, 2, 1, '#ffe073');
+    px(g, tx + 5, ty, 3, 2, '#48587e');
+    px(g, tx + 5, ty + 1, 3, 1, '#d4a43e');
+    px(g, tx + 6, ty, 1, 1, '#4cd4ff');
+    // Bright ROUND cyan reactor core framed in gold ring (volcanos.ts lines 93-95)
+    px(g, tx + 2, ty + 1, 3, 3, '#d4a43e');
+    px(g, tx + 3, ty + 1, 1, 1, '#ffe073');
+    px(g, tx + 3, ty + 2, 1, 1, '#dcfcfe');
+    px(g, tx + 4, ty + 2, 1, 1, '#4cd4ff');
+    px(g, tx + 2, ty + 2, 1, 1, '#4cd4ff');
+    // Pelvis armor belt + bright gold center buckle + narrow hanging loin tasset (volcanos.ts lines 130-147)
+    px(g, tx, ty + 4, 6, 1, '#161b2e');
+    px(g, tx + 1, ty + 4, 4, 1, '#28314c');
+    px(g, tx + 3, ty + 4, 2, 1, '#d4a43e');
+    px(g, tx, ty + 5, 2, 1, '#161b2e');
+    px(g, tx + 2, ty + 5, 4, 1, '#28314c');
+    px(g, tx + 3, ty + 5, 1, 2, '#d4a43e');
+    px(g, tx + 2, ty + 5, 1, 2, '#48587e');
   } else {
     // Bare muscular torso
     px(g, tx, ty, 6, 5, SKIN_MID);
@@ -320,11 +372,16 @@ function drawArm(
     col = isFront ? '#445e8c' : '#273854';
     handCol = isFront ? '#9c7852' : '#5e4631';
   } else if (bodyId === 'volc_body') {
-    col = isFront ? '#323f57' : '#1b2230';
-    handCol = isFront ? '#62789e' : '#323f57';
+    col = isFront ? '#28314c' : '#161b2e';
+    handCol = isFront ? '#48587e' : '#28314c';
   }
   drawLimb(g, x1, y1, x2, y2, 2, col);
-  px(g, x2, y2, 2, 2, handCol);
+  if (bodyId === 'volc_body' && isFront) {
+    // Volcanos glowing cyan arm joint + gold knuckle band (volcanos.ts lines 247-249)
+    px(g, Math.round((x1 + x2) * 0.5), Math.round((y1 + y2) * 0.5), 1, 1, '#4cd4ff');
+    px(g, x2, y2, 2, 1, '#d4a43e');
+  }
+  px(g, x2, y2 + (bodyId === 'volc_body' && isFront ? 1 : 0), 2, bodyId === 'volc_body' && isFront ? 1 : 2, handCol);
 }
 
 function drawAccessoryOnBody(
@@ -339,26 +396,209 @@ function drawAccessoryOnBody(
     px(g, rig.torsoX - 4, rig.torsoY - 3, 7, 2, primary);
     px(g, rig.torsoX - 5, rig.torsoY - 2, 3, 2, accent);
     px(g, rig.torsoX - 3, rig.torsoY - 2, 4, 1, '#9c1430');
+  } else if (style === 'abyss_cloak') {
+    // Volcanos-inspired dark-blue armored mantle collar fastening across shoulders
+    px(g, rig.torsoX - 4, rig.torsoY - 3, 8, 2, primary);
+    px(g, rig.torsoX - 5, rig.torsoY - 2, 4, 2, accent);
+    px(g, rig.torsoX - 4, rig.torsoY - 3, 7, 1, '#3a588a');
+    px(g, rig.torsoX + 2, rig.torsoY - 2, 1, 1, '#9ab4db');
   } else if (style === 'emblem') {
-    // Volcanos rune waist sash & glowing azure medallion (NO cloak!)
-    px(g, rig.torsoX - 4, rig.torsoY + 1, 8, 2, '#1c2436');
-    px(g, rig.torsoX - 3, rig.torsoY + 1, 2, 3, primary);
-    px(g, rig.torsoX - 3, rig.torsoY + 2, 1, 1, accent);
-    px(g, rig.torsoX + 1, rig.torsoY + 1, 2, 2, accent);
-    px(g, rig.torsoX + 1, rig.torsoY + 1, 1, 1, '#ffffff');
-    // Subtle glowing pendant tab hanging slightly down
-    px(g, rig.torsoX - 4, rig.torsoY + 4, 1, 1, accent);
+    // Floating rune stone tablet is rendered dynamically via drawFloatingRuneTablet
+    // so it visibly hovers behind the player's shoulder without obscuring the armor.
   }
+}
+
+export function drawAbyssCloakPreview(
+  ctx: CanvasRenderingContext2D,
+  footX: number,
+  footY: number,
+  nowMs: number,
+  primaryColor = '#16223d',
+  accentColor = '#3a588a'
+) {
+  // Dramatic wide billowing Volcanos-inspired abyssal black-and-blue mantle behind player
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(footX - 3, footY - 14);
+  for (let i = 1; i <= 5; i++) {
+    const wx = footX - 3 - i * 2.6;
+    const wy = footY - 14 + i * 1.15 + Math.sin(nowMs * 0.006 + i * 0.7) * 1.1;
+    ctx.lineTo(wx, wy);
+  }
+  // Tattered bottom hem flaring wider toward feet
+  for (let i = 5; i >= 1; i--) {
+    const wx = footX - 2 - i * 2.3 + (i % 2 === 0 ? 1 : -0.5);
+    const wy = footY - 10 + i * 1.9 + Math.sin(nowMs * 0.006 + i * 0.8 + 1) * 1.2;
+    ctx.lineTo(wx, wy);
+  }
+  ctx.lineTo(footX - 2, footY - 9);
+  ctx.closePath();
+
+  ctx.fillStyle = primaryColor;
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = accentColor;
+  ctx.stroke();
+
+  // Inner cold-blue highlight ridge
+  ctx.strokeStyle = '#5c87c9';
+  ctx.beginPath();
+  ctx.moveTo(footX - 4, footY - 13);
+  ctx.lineTo(footX - 10, footY - 10 + Math.sin(nowMs * 0.006 + 1.2) * 0.9);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawFloatingRuneTablet(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  footY: number,
+  facing: number,
+  nowMs: number,
+  primaryColor = '#4cd4ff',
+  accentColor = '#dcfcfe'
+) {
+  const bob = Math.sin(nowMs * 0.0045) * 1.4;
+  const tx = Math.round(centerX - facing * 10);
+  const ty = Math.round(footY - 19 + bob);
+  const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.008);
+
+  // Soft pulsing cyan halo around hovering tablet
+  ctx.save();
+  ctx.globalAlpha = 0.16 + pulse * 0.14;
+  ctx.fillStyle = primaryColor;
+  ctx.fillRect(tx - 4, ty - 2, 8, 12);
+  ctx.restore();
+
+  // Crisp dark outline (5x9 body -> 7x11 silhouette)
+  px(ctx, tx - 3, ty - 1, 6, 10, '#090a12');
+  // Chamfered ancient dark-stone monolith corners
+  px(ctx, tx - 2, ty - 1, 4, 1, '#090a12');
+  px(ctx, tx - 2, ty + 8, 4, 1, '#090a12');
+
+  // Stone body
+  px(ctx, tx - 2, ty, 4, 8, '#28314c');
+  px(ctx, tx - 2, ty, 1, 8, '#161b2e');
+  px(ctx, tx + 1, ty, 1, 7, '#48587e');
+
+  // Antique gold cap & base trim (mirrors Volcanos trim)
+  px(ctx, tx - 2, ty, 4, 1, '#d4a43e');
+  px(ctx, tx - 1, ty, 2, 1, '#ffe073');
+  px(ctx, tx - 2, ty + 7, 4, 1, '#946e2a');
+  px(ctx, tx - 1, ty + 7, 2, 1, '#d4a43e');
+
+  // Vertical glowing cyan rune slit carved down center
+  px(ctx, tx - 1, ty + 2, 2, 4, '#101b33');
+  px(ctx, tx, ty + 2, 1, 4, primaryColor);
+  if (pulse > 0.3) {
+    px(ctx, tx, ty + 3, 1, 2, accentColor);
+  }
+  // Tiny horizontal levitation rune tick
+  px(ctx, tx - 1, ty + 3, 1, 1, primaryColor);
+
+  // Subtle floating dust / ember mote drifting below tablet
+  const moteY = Math.round(ty + 9 + (nowMs * 0.008) % 3);
+  ctx.save();
+  ctx.globalAlpha = 0.7;
+  ctx.fillStyle = pulse > 0.5 ? accentColor : primaryColor;
+  ctx.fillRect(tx, moteY, 1, 1);
+  ctx.restore();
 }
 
 function drawWeapon(
   g: CanvasRenderingContext2D,
   rig: PoseRig,
   pal: PlayerWeaponVisualPalette,
-  isBareSword: boolean
+  weaponId: string | null
 ) {
   const { x, y, dir } = rig.sword;
-  const len = isBareSword ? 5 : 8;
+  const isBareSword = !weaponId;
+  const isVolcSword = weaponId === 'volc_sword';
+  const len = isBareSword ? 5 : isVolcSword ? 10 : 8;
+
+  if (isVolcSword) {
+    // Faithful miniature Volcanos greatsword (volcanos.ts lines 256-277):
+    // wide bold winged GOLD crossguard, gold pommel, VERY broad parallel notched obsidian-iron blade, #7a92c0 edges, continuous blazing cyan center fuller
+    if (dir === 'REST_SIDE') {
+      px(g, x, y + 1, 2, 1, '#946e2a');
+      // Wide bold winged gold crossguard
+      px(g, x - 2, y - 1, 6, 1, '#d4a43e');
+      px(g, x - 1, y - 1, 4, 1, '#ffe073');
+      px(g, x - 1, y, 4, 1, '#946e2a');
+      for (let i = 0; i < len; i++) {
+        const bx = x + Math.floor(i * 0.58);
+        const by = y - 2 - i;
+        const notch = i > 1 && i < len - 2 && i % 3 === 0;
+        px(g, bx, by, notch ? 2 : 3, 1, '#28314c');
+        px(g, bx, by, 1, 1, i >= len - 2 ? '#7a92c0' : '#48587e');
+        if (!notch && i < len - 1) px(g, bx + 2, by, 1, 1, '#7a92c0');
+        px(g, bx + 1, by, 1, 1, i >= len - 2 ? '#dcfcfe' : '#4cd4ff');
+      }
+      // Stout triangular tip highlight
+      px(g, x + Math.floor((len - 1) * 0.58) + 1, y - 2 - len, 1, 1, '#dcfcfe');
+    } else if (dir === 'RUN') {
+      px(g, x, y, 2, 2, '#946e2a');
+      px(g, x - 1, y - 2, 2, 5, '#d4a43e');
+      px(g, x, y - 1, 1, 3, '#ffe073');
+      for (let i = 0; i < len; i++) {
+        const bx = x - 2 - i;
+        const by = y - Math.floor(i * 0.52);
+        const notch = i > 1 && i < len - 2 && i % 3 === 0;
+        px(g, bx, by, 2, notch ? 2 : 3, '#28314c');
+        px(g, bx, by, 2, 1, '#7a92c0');
+        px(g, bx, by + 1, 2, 1, i >= len - 2 ? '#dcfcfe' : '#4cd4ff');
+      }
+    } else if (dir === 'REST_BACK') {
+      px(g, x - 1, y - 2, 2, 4, '#d4a43e');
+      for (let i = 0; i < len; i++) {
+        const bx = x - 2 - i;
+        const by = y - 1 - Math.floor(i * 0.65);
+        px(g, bx, by, 2, 3, '#28314c');
+        px(g, bx, by, 2, 1, '#7a92c0');
+        px(g, bx, by + 1, 2, 1, i >= len - 2 ? '#dcfcfe' : '#4cd4ff');
+      }
+    } else if (dir === 'JUMP') {
+      px(g, x, y - 1, 2, 4, '#d4a43e');
+      px(g, x + 1, y, 1, 2, '#ffe073');
+      for (let i = 0; i < len; i++) {
+        const bx = x + 1 + Math.floor(i * 0.78);
+        const by = y - 1 - Math.floor(i * 0.66);
+        px(g, bx, by, 2, 3, '#28314c');
+        px(g, bx, by, 1, 1, '#7a92c0');
+        px(g, bx + 1, by + 1, 1, 1, i >= len - 2 ? '#dcfcfe' : '#4cd4ff');
+      }
+    } else if (dir === 'SLASH') {
+      px(g, x - 1, y - 2, 2, 5, '#d4a43e');
+      px(g, x, y - 1, 1, 3, '#ffe073');
+      for (let i = 0; i < len; i++) {
+        const bx = x + 1 + i;
+        const notch = i > 1 && i < len - 2 && i % 3 === 0;
+        px(g, bx, y - 1, 1, 1, i >= len - 1 ? '#dcfcfe' : '#7a92c0');
+        px(g, bx, y, 1, 1, i >= len - 2 ? '#dcfcfe' : '#4cd4ff');
+        if (!notch && i < len - 1) px(g, bx, y + 1, 1, 1, '#28314c');
+      }
+    } else if (dir === 'PARRY') {
+      px(g, x - 2, y + 1, 6, 1, '#d4a43e');
+      px(g, x - 1, y + 1, 4, 1, '#ffe073');
+      px(g, x, y + 2, 2, 1, '#946e2a');
+      for (let i = 0; i < len; i++) {
+        const notch = i > 1 && i < len - 2 && i % 3 === 0;
+        px(g, x - 1, y - i, 1, 1, notch ? '#161b2e' : '#7a92c0');
+        px(g, x, y - i, 1, 1, i >= len - 2 ? '#dcfcfe' : '#4cd4ff');
+        if (!notch && i < len - 1) px(g, x + 1, y - i, 1, 1, '#48587e');
+      }
+    } else if (dir === 'PLUNGE') {
+      px(g, x - 2, y - 1, 6, 1, '#d4a43e');
+      px(g, x - 1, y - 1, 4, 1, '#ffe073');
+      for (let i = 0; i < len; i++) {
+        const notch = i > 1 && i < len - 2 && i % 3 === 0;
+        px(g, x - 1, y + i, 1, 1, '#48587e');
+        px(g, x, y + i, 1, 1, i >= len - 2 ? '#dcfcfe' : '#4cd4ff');
+        if (!notch && i < len - 1) px(g, x + 1, y + i, 1, 1, '#7a92c0');
+      }
+    }
+    return;
+  }
 
   if (dir === 'REST_SIDE') {
     // Angled greatsword held casually forward-up
@@ -478,19 +718,18 @@ function buildPoseCanvas(pose: PlayerPoseKey, sel: PlayerVisualSelection): HTMLC
   g.imageSmoothingEnabled = false;
 
   const rig = POSE_RIGS[pose];
-  const isBareSword = !sel.weaponId;
 
   // Back arm behind torso
   drawArm(g, rig.backArm, sel.bodyId, false);
   // Sword behind body only on RUN / REST_BACK
   if (pose === 'run1' || pose === 'run2') {
-    drawWeapon(g, rig, sel.weaponPalette, isBareSword);
+    drawWeapon(g, rig, sel.weaponPalette, sel.weaponId);
   }
   // Legs & bare white briefs
   drawLegs(g, rig, sel.legsId);
   // Torso armor / bare skin
   drawTorso(g, rig, sel.bodyId, sel.legsId);
-  // Accessory collar / waist rune emblem
+  // Accessory collar (floating tablet is rendered dynamically in player/preview)
   drawAccessoryOnBody(g, rig, sel.accessoryStyle, sel.accessoryPrimary, sel.accessoryAccent);
   // Head / hood / horned helm
   drawHead(g, rig, sel.headId);
@@ -498,7 +737,7 @@ function buildPoseCanvas(pose: PlayerPoseKey, sel: PlayerVisualSelection): HTMLC
   drawArm(g, rig.frontArm, sel.bodyId, true);
   // Foreground weapon
   if (pose !== 'run1' && pose !== 'run2') {
-    drawWeapon(g, rig, sel.weaponPalette, isBareSword);
+    drawWeapon(g, rig, sel.weaponPalette, sel.weaponId);
   }
 
   applyCrispOutline(c);

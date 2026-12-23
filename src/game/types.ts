@@ -72,7 +72,7 @@ export type BossRank = 'S' | 'A' | 'B' | 'C';
 
 export type EquipmentSlot = 'head' | 'body' | 'legs' | 'accessory' | 'weapon';
 
-export type AccessoryVisualStyle = 'cloak' | 'emblem' | 'aura' | 'none';
+export type AccessoryVisualStyle = 'cloak' | 'abyss_cloak' | 'emblem' | 'aura' | 'none';
 
 export type MaterialRarity = 'COMMON' | 'RARE';
 
@@ -148,6 +148,7 @@ export interface PlayerComputedStats {
   parryGaugeBonus: number;
   chargeHitGaugeBonus: number;
   attackMult: number;
+  dashDistanceMult: number;
   postureParryMult: number;
   postureChargeMult: number;
   comboCount: number;

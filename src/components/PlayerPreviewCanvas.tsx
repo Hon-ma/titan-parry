@@ -1,5 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { getPlayerSpriteSet, visualSelectionFromEquipped } from '../game/playerSprites';
+import {
+  drawAbyssCloakPreview,
+  drawFloatingRuneTablet,
+  getPlayerSpriteSet,
+  visualSelectionFromEquipped,
+} from '../game/playerSprites';
 import { EquipmentSlot, PlayerComputedStats } from '../game/types';
 
 export type PreviewPose = 'IDLE' | 'RUN' | 'ATTACK' | 'PARRY';
@@ -61,14 +66,25 @@ export function PlayerPreviewCanvas({ equipped, stats, pose }: PlayerPreviewCanv
           const sz = i < 3 ? 2 : 1;
           ctx.fillRect(sx, sy, sz, sz);
         }
+      } else if (stats.accessoryVisualStyle === 'abyss_cloak') {
+        drawAbyssCloakPreview(
+          ctx,
+          footX,
+          footY,
+          now,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor
+        );
       } else if (stats.accessoryVisualStyle === 'emblem') {
-        for (let i = 0; i < 2; i++) {
-          const ang = now * 0.004 + i * Math.PI;
-          const ex = Math.round(footX - 5 + Math.cos(ang) * 3.5);
-          const ey = Math.round(footY - 10 + Math.sin(ang * 1.4) * 2.8);
-          ctx.fillStyle = i === 0 ? stats.accessoryAccentColor : stats.accessoryPrimaryColor;
-          ctx.fillRect(ex, ey, 1, 1);
-        }
+        drawFloatingRuneTablet(
+          ctx,
+          footX,
+          footY,
+          1,
+          now,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor
+        );
       }
 
       let spr = sprites.idle;

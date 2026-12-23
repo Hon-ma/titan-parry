@@ -208,11 +208,11 @@ export function EquipmentModal({
                   </span>
                 </div>
                 <div className="text-[10px] text-slate-400 text-right tabular-nums">
-                  {stats.gaugeGainMult <= BARE_GAUGE_GAIN_MULT + 0.001
-                    ? `素体基準 (${bareRefPct}%) · 0→100に約137秒`
-                    : stats.gaugeGainMult >= 1.79
-                      ? `裸の約${stats.gaugeGainMult.toFixed(1)}倍 · 0→100に約77秒`
-                      : `パリィ+${stats.parryGaugeBonus} / 溜め命中+${stats.chargeHitGaugeBonus}`}
+                  {stats.dashDistanceMult > 1.001
+                    ? `回避ステップ距離 ×${stats.dashDistanceMult.toFixed(2)}`
+                    : stats.gaugeGainMult <= BARE_GAUGE_GAIN_MULT + 0.001
+                      ? `素体基準 (${bareRefPct}%) · 0→100に約137秒`
+                      : `裸の約${stats.gaugeGainMult.toFixed(1)}倍 · 0→100に約77秒`}
                 </div>
               </div>
 
@@ -299,9 +299,11 @@ export function EquipmentModal({
                         ? `HP +${def.hpBonus}`
                         : def.slot === 'weapon'
                           ? `${def.powerLabel} / ${def.intervalLabel} / ${def.comboLabel}`
-                          : def.gaugeGainBonus !== undefined
-                            ? `ゲージ +${def.gaugeGainBonus.toFixed(2)}×${def.parryGaugeBonus ? ` · パリィ+${def.parryGaugeBonus}` : ''}`
-                            : def.description
+                          : def.dashDistanceMult !== undefined
+                            ? `回避距離 ×${def.dashDistanceMult.toFixed(2)}`
+                            : def.gaugeGainBonus !== undefined
+                              ? `ゲージ +${def.gaugeGainBonus.toFixed(2)}×${def.parryGaugeBonus ? ` · パリィ+${def.parryGaugeBonus}` : ''}`
+                              : def.description
                       : slot === 'weapon'
                         ? '錆びた短剣（0.90× / 三段切り）'
                         : slot === 'accessory'
