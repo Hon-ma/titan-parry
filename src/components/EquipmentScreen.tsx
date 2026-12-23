@@ -94,10 +94,13 @@ function CharacterStageCanvas({
       ctx.fillRect(footX - 8, footY - 1, 16, 1);
 
       if (stats.accessoryVisualStyle === 'cloak') {
+        const isVolcBody = stats.equippedBodyId === 'volc_body';
+        const baseX = isVolcBody ? footX - 5 : footX - 4;
+        const baseY = isVolcBody ? footY - 15 : footY - 13;
         ctx.fillStyle = stats.accessoryPrimaryColor;
         for (let i = 0; i < 6; i++) {
-          const sx = footX - 4 - i * 2;
-          const sy = footY - 13 + Math.round(Math.sin(now * 0.008 + i * 0.7) * 1.4 + i * 0.35);
+          const sx = baseX - i * 2;
+          const sy = baseY + Math.round(Math.sin(now * 0.008 + i * 0.7) * 1.4 + i * 0.35);
           const sz = i < 3 ? 2 : 1;
           ctx.fillRect(sx, sy, sz, sz);
         }

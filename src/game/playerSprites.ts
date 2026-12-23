@@ -133,6 +133,95 @@ function px(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: num
   g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 }
 
+// Exact palette transcribed from the user's reference knight pixel art
+const VOLC_PAL: Record<string, string> = {
+  k: '#090a12', // crisp black outline & internal part divider
+  '1': '#21263c', // darkest armor slate
+  '2': '#38415e', // mid armor slate
+  '3': '#556589', // light armor slate highlight
+  '4': '#455377', // sword blade steel
+  B: '#7a92c0', // sword silver-steel bevel edge
+  s: '#b8d2f2', // sword pale ice-blue bevel highlight
+  W: '#ffffff', // sword pure white tip specular
+  C: '#4cd5ff', // glowing cyan
+  E: '#d4fafe', // hot white-cyan center glow
+  G: '#cc9436', // antique gold
+  Y: '#fbd75d', // bright gold highlight
+  p: '#272952', // cloak deep midnight indigo
+  P: '#444782', // cloak indigo highlight
+};
+
+function plotMap(g: CanvasRenderingContext2D, ox: number, oy: number, rows: string[]) {
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    for (let c = 0; c < row.length; c++) {
+      const ch = row[c];
+      if (ch === '.' || ch === ' ') continue;
+      const col = VOLC_PAL[ch];
+      if (!col) continue;
+      g.fillStyle = col;
+      g.fillRect(Math.round(ox + c), Math.round(oy + r), 1, 1);
+    }
+  }
+}
+
+const VOLC_HEAD_MAP = [
+  '............', // 0  (applyCrispOutline adds 1px outline above horn tips)
+  '.G.......G..', // 1  gold horn tips
+  '.22.k.GY.2..', // 2  horn bases + gold crown peak
+  '..12GGGYG...', // 3  gold brow band (shifted right)
+  '...k22232...', // 4  3/4 right-facing helm top
+  '...k2CEEC...', // 5  3/4 right-facing horizontal cyan visor
+  '...k22232...', // 6  helm jaw
+  '...k12231...', // 7  chin
+  '....kkkkk...', // 8  crisp black neck/chin divider
+];
+
+const VOLC_BODY_MAP = [
+  '..Y3Gkkkkk2Y.', // 8  wide near pauldron + black neck bar + narrow far pauldron
+  '.1232k2232121', // 9  black vertical shoulder/chest divider
+  '.GGGYk2GY2kG.', // 10 gold near pauldron rim + chest core top + far rim
+  '..11k2GCEYk..', // 11 black under-pauldron line + chest core mid
+  '..1k12GCCY1..', // 12 near left arm w/ black crease + chest core lower
+  '..1k122GY2k..', // 13 near left arm + core bottom gold rim + right black edge
+  '..23k12232k2.', // 14 near gauntleted fist + waist + far right arm
+  '..22k21112k22', // 15 near arm bottom + waist shadow + far right arm
+  '..kkkk223kG..', // 16 crisp black waist-to-leg divider
+];
+
+const VOLC_BODY_NO_ARMS_MAP = [
+  '..Y3Gkkkkk2Y.', // 8
+  '.1232k2232121', // 9
+  '.GGGYk2GY2kG.', // 10
+  '.....2GCEYk..', // 11
+  '.....2GCCY1..', // 12
+  '.....22GY2k..', // 13
+  '.....12232k..', // 14
+  '.....21112k..', // 15
+  '.....k223kG..', // 16
+];
+
+const VOLC_LEGS_MAP = [
+  '..11kk1...', // 17 black hip seam meets waist divider
+  '..2Ckk2C..', // 18 legs w/ cyan knee dots + crisp black leg gap
+  '.222kk22..', // 19 upper shin + crisp black leg gap
+  '.233kk233.', // 20 lower shin highlight + crisp black leg gap
+  '.GGYkkGGY.', // 21 gold boot toes/soles + crisp black leg gap
+];
+
+// Volcanos Colossal Greatsword (drawn via helper in drawWeapon for clean symmetry & blade notches)
+
+const ABYSS_CLOAK_MAP = [
+  '..kPPk..', // 12
+  '..kPpk..', // 13
+  '..kPpk..', // 14
+  '.kPppk..', // 15
+  '.kPpppk.', // 16
+  'kPpppppk', // 17
+  'kYGGpppk', // 18 crisp gold bottom hem
+  '.kkkGGk.', // 19 gold corner fold + black bottom outline
+];
+
 function drawLimb(
   g: CanvasRenderingContext2D,
   x1: number,
@@ -175,32 +264,8 @@ function drawHead(
     // Lower rim collar
     px(g, hx, hy + 5, 6, 1, '#23334f');
   } else if (headId === 'volc_head') {
-    // 1:1 match to user reference image: clean dark-slate helm, gold brow crown w/ single neat center peak, diagonal sweeping gold-tipped horns, horizontal cyan visor slit
-    // Left sweeping horn (diagonal out-up: dark base -> gold tip)
-    px(g, hx - 1, hy, 1, 1, '#28314c');
-    px(g, hx - 2, hy - 1, 2, 1, '#3f4f73');
-    px(g, hx - 3, hy - 2, 2, 1, '#d4a43e');
-    px(g, hx - 3, hy - 3, 1, 1, '#ffe073');
-    // Right sweeping horn (mirror diagonal out-up: dark base -> gold tip)
-    px(g, hx + 6, hy, 1, 1, '#28314c');
-    px(g, hx + 6, hy - 1, 2, 1, '#3f4f73');
-    px(g, hx + 7, hy - 2, 2, 1, '#d4a43e');
-    px(g, hx + 8, hy - 3, 1, 1, '#ffe073');
-    // Solid clean dark-slate helm dome
-    px(g, hx, hy, 6, 6, '#28314c');
-    px(g, hx, hy + 1, 2, 5, '#1b2236');
-    px(g, hx + 3, hy + 1, 2, 5, '#3f4f73');
-    // Clean gold crown brow band + single neat central gold peak
-    px(g, hx, hy, 6, 1, '#d4a43e');
-    px(g, hx + 2, hy - 1, 2, 1, '#d4a43e');
-    px(g, hx + 3, hy - 1, 1, 1, '#ffe073');
-    px(g, hx + 1, hy, 4, 1, '#ffe073');
-    // Clean HORIZONTAL glowing cyan visor slit
-    px(g, hx + 1, hy + 2, 5, 1, '#36c8ff');
-    px(g, hx + 2, hy + 2, 3, 1, '#b8f5ff');
-    // Clean subtle jaw shadow
-    px(g, hx, hy + 5, 6, 1, '#1b2236');
-    px(g, hx + 2, hy + 4, 2, 2, '#3f4f73');
+    // 1:1 transcription from reference image: 3/4 right-facing helm, horizontal cyan visor, gold crown peak, diagonal gold-tipped horns, crisp black neck divider
+    plotMap(g, rig.headX - 6, rig.headY - 7, VOLC_HEAD_MAP);
   } else {
     // Bare head: dark tousled hair + warm skin face
     px(g, hx, hy, 6, 5, SKIN_MID);
@@ -220,8 +285,15 @@ function drawHead(
 function drawLegs(
   g: CanvasRenderingContext2D,
   rig: PoseRig,
-  legsId: string | null
+  legsId: string | null,
+  pose: PlayerPoseKey = 'idle'
 ) {
+  if (legsId === 'volc_legs' && pose === 'idle') {
+    // 1:1 transcription from reference image: crisp black hip divider & leg gap, cyan knee dots, gold boot toes
+    plotMap(g, rig.torsoX - 4, rig.torsoY + 4, VOLC_LEGS_MAP);
+    return;
+  }
+
   const drawOneLeg = (leg: [number, number, number, number], isFront: boolean) => {
     const [x1, y1, x2, y2] = leg;
     if (legsId === 'trav_legs') {
@@ -230,24 +302,17 @@ function drawLegs(
       drawLimb(g, x2, y2 - 2, x2, y2, 2, isFront ? '#785838' : '#4e3a28');
       px(g, x2, y2, 3, 1, isFront ? '#9c7852' : '#5e4631');
     } else if (legsId === 'volc_legs') {
-      // 1:1 match to user reference image: clean dark-slate greaves, crisp cyan knee dot, flat gold boot toes
-      drawLimb(g, x1, y1, x2, y2 - 1, 2, isFront ? '#28314c' : '#1b2236');
+      // Dynamic pose black-separated greaves matching reference palette
+      drawLimb(g, x1, y1, x2, y2 - 1, 2, isFront ? '#38415e' : '#21263c');
+      px(g, x1, y1, 2, 1, '#090a12'); // hip divider
       if (isFront) {
-        drawLimb(g, x1 + 1, y1, x2 + 1, y2 - 2, 1, '#3f4f73');
+        drawLimb(g, x1 + 1, y1 + 2, x2 + 1, y2 - 1, 1, '#556589');
       }
-      // Crisp single cyan knee dot on BOTH legs (matches reference!)
       const kneeX = Math.round((x1 + x2) * 0.5);
       const kneeY = Math.round((y1 + y2) * 0.5) - 1;
-      px(g, kneeX + (isFront ? 1 : 0), kneeY, 1, 2, '#36c8ff');
-      if (isFront) {
-        px(g, kneeX + 1, kneeY, 1, 1, '#99f2ff');
-      }
-      // Clean flat gold boot sole/toe
-      px(g, x2, y2 - 1, 3, 1, isFront ? '#3f4f73' : '#28314c');
-      px(g, x2, y2, 3, 1, isFront ? '#d4a43e' : '#b88c32');
-      if (isFront) {
-        px(g, x2 + 1, y2, 1, 1, '#ffe073');
-      }
+      px(g, kneeX + (isFront ? 1 : 0), kneeY, 1, 1, '#4cd5ff');
+      px(g, x2, y2, 3, 1, isFront ? '#cc9436' : '#b8832c');
+      px(g, x2 + 2, y2, 1, 1, '#fbd75d');
     } else {
       // Bare legs (skin tone) below white briefs
       drawLimb(g, x1, y1 + 1, x2, y2, 2, isFront ? SKIN_MID : SKIN_DARK);
@@ -275,7 +340,8 @@ function drawTorso(
   g: CanvasRenderingContext2D,
   rig: PoseRig,
   bodyId: string | null,
-  legsId: string | null
+  legsId: string | null,
+  pose: PlayerPoseKey = 'idle'
 ) {
   const tx = rig.torsoX - 3;
   const ty = rig.torsoY - 3;
@@ -300,30 +366,13 @@ function drawTorso(
       px(g, tx, ty + 5, 6, 1, '#232c40');
     }
   } else if (bodyId === 'volc_body') {
-    // 1:1 match to user reference image:
-    // Broad gold-rimmed pauldrons w/ gold peak dot, clean dark-slate cuirass, prominent round gold-ringed cyan chest core, clean waist
-    // Main cuirass body
-    px(g, tx, ty, 6, 6, '#28314c');
-    px(g, tx, ty, 1, 6, '#1b2236');
-    px(g, tx + 1, ty, 4, 1, '#3f4f73');
-    // Broad shoulder pauldrons overhanging BOTH arms with gold top stud & crisp gold bottom rim
-    px(g, tx - 2, ty, 3, 2, '#28314c');
-    px(g, tx - 1, ty, 1, 1, '#ffe073');
-    px(g, tx - 2, ty + 1, 3, 1, '#d4a43e');
-    px(g, tx + 5, ty, 3, 2, '#28314c');
-    px(g, tx + 6, ty, 1, 1, '#ffe073');
-    px(g, tx + 5, ty + 1, 3, 1, '#d4a43e');
-    // Prominent circular glowing cyan chest reactor core completely ringed in gold!
-    px(g, tx + 2, ty + 1, 2, 1, '#d4a43e'); // top ring
-    px(g, tx + 1, ty + 2, 4, 2, '#d4a43e'); // middle outer gold
-    px(g, tx + 2, ty + 4, 2, 1, '#d4a43e'); // bottom ring
-    px(g, tx + 2, ty + 1, 1, 1, '#ffe073');
-    px(g, tx + 2, ty + 2, 2, 2, '#36c8ff'); // bright cyan core
-    px(g, tx + 2, ty + 2, 1, 1, '#dcfcfe'); // inner glint
-    // Clean waist armor shading + crisp gold side edge dot
-    px(g, tx, ty + 5, 6, 1, '#1b2236');
-    px(g, tx + 1, ty + 5, 4, 1, '#3f4f73');
-    px(g, tx + 5, ty + 5, 1, 1, '#d4a43e');
+    // 1:1 transcription from reference image: 3/4 right-facing chestplate, wide near pauldron, narrow far pauldron, black part dividers, gold-ringed cyan core
+    plotMap(
+      g,
+      rig.torsoX - 7,
+      rig.torsoY - 5,
+      pose === 'idle' ? VOLC_BODY_MAP : VOLC_BODY_NO_ARMS_MAP
+    );
   } else {
     // Bare muscular torso
     px(g, tx, ty, 6, 5, SKIN_MID);
@@ -351,8 +400,8 @@ function drawArm(
     col = isFront ? '#445e8c' : '#273854';
     handCol = isFront ? '#9c7852' : '#5e4631';
   } else if (bodyId === 'volc_body') {
-    col = isFront ? '#28314c' : '#1b2236';
-    handCol = isFront ? '#3f4f73' : '#28314c';
+    col = isFront ? '#38415e' : '#21263c';
+    handCol = isFront ? '#556589' : '#38415e';
   }
   drawLimb(g, x1, y1, x2, y2, 2, col);
   px(g, x2, y2, 2, 2, handCol);
@@ -363,13 +412,21 @@ function drawAccessoryOnBody(
   rig: PoseRig,
   style: AccessoryVisualStyle,
   primary: string,
-  accent: string
+  accent: string,
+  bodyId: string | null = null
 ) {
   if (style === 'cloak') {
-    // Crisp scarf collar around shoulders (tail is simulated in Player.draw)
-    px(g, rig.torsoX - 4, rig.torsoY - 3, 7, 2, primary);
-    px(g, rig.torsoX - 5, rig.torsoY - 2, 3, 2, accent);
-    px(g, rig.torsoX - 3, rig.torsoY - 2, 4, 1, '#9c1430');
+    if (bodyId === 'volc_body') {
+      // Sleek neck scarf tucked cleanly between the two pauldrons without covering the chest core
+      px(g, rig.torsoX - 2, rig.torsoY - 5, 5, 1, primary);
+      px(g, rig.torsoX - 2, rig.torsoY - 5, 2, 1, accent);
+      px(g, rig.torsoX + 1, rig.torsoY - 5, 2, 1, '#9c1430');
+    } else {
+      // Crisp scarf collar around shoulders (tail is simulated in Player.draw)
+      px(g, rig.torsoX - 4, rig.torsoY - 3, 7, 2, primary);
+      px(g, rig.torsoX - 5, rig.torsoY - 2, 3, 2, accent);
+      px(g, rig.torsoX - 3, rig.torsoY - 2, 4, 1, '#9c1430');
+    }
   } else if (style === 'abyss_cloak') {
     // Subtle dark-navy back attachment tucked cleanly behind shoulder
     px(g, rig.torsoX - 4, rig.torsoY - 2, 1, 2, primary);
@@ -383,51 +440,24 @@ export function drawAbyssCloakPreview(
   ctx: CanvasRenderingContext2D,
   footX: number,
   footY: number,
-  nowMs: number,
-  primaryColor = '#232952',
-  accentColor = '#d4a43e'
+  _nowMs: number,
+  primaryColor = '#272952',
+  accentColor = '#cc9436'
 ) {
-  // 1:1 match to user reference image:
-  // Deep midnight navy-indigo cape draping GRACEFULLY DOWN behind the left side with a crisp GOLD bottom hem!
-  const sway = Math.round(Math.sin(nowMs * 0.0045) * 0.7);
-  const outline = '#080a12';
-  const foldDark = '#181d3b';
-  const foldLight = '#343e73';
-  const goldHi = '#ffe073';
-
-  // Vertical columns from left trailing tip sweeping up right to behind shoulder
-  // [dx, topYOffFromFoot, botYOffFromFoot]
-  const cols: Array<[number, number, number]> = [
-    [-11 + sway, -6, -4],
-    [-10 + sway, -8, -4],
-    [-9 + sway, -10, -4],
-    [-8 + sway, -12, -3],
-    [-7, -12, -3],
-    [-6, -13, -3],
-    [-5, -13, -4],
-    [-4, -14, -4],
-  ];
-
-  // 1. Crisp 1px dark outline pass
-  for (const [dx, topOff, botOff] of cols) {
-    const x = footX + dx;
-    const y0 = footY + topOff;
-    const y1 = footY + botOff;
-    px(ctx, x - 1, y0, 3, y1 - y0 + 1, outline);
-    px(ctx, x, y0 - 1, 1, y1 - y0 + 3, outline);
-  }
-
-  // 2. Deep navy-indigo fabric fill + subtle vertical fold + crisp GOLD bottom hem
-  for (let i = 0; i < cols.length; i++) {
-    const [dx, topOff, botOff] = cols[i];
-    const x = footX + dx;
-    const y0 = footY + topOff;
-    const y1 = footY + botOff;
-    const h = Math.max(1, y1 - y0 + 1);
-    const col = i === 1 || i === 4 ? foldDark : i === 2 || i === 3 ? foldLight : primaryColor;
-    px(ctx, x, y0, 1, h, col);
-    // Crisp antique gold bottom hem border (matches target image!)
-    px(ctx, x, y1, 1, 1, i <= 2 ? goldHi : accentColor);
+  // 1:1 transcription from reference image: deep midnight indigo draping cape with crisp black outline & gold bottom hem
+  const ox = footX - 10;
+  const oy = footY - 11;
+  for (let r = 0; r < ABYSS_CLOAK_MAP.length; r++) {
+    const row = ABYSS_CLOAK_MAP[r];
+    for (let c = 0; c < row.length; c++) {
+      const ch = row[c];
+      if (ch === '.') continue;
+      let col = VOLC_PAL[ch];
+      if (ch === 'p') col = primaryColor;
+      if (ch === 'G') col = accentColor;
+      ctx.fillStyle = col;
+      ctx.fillRect(Math.round(ox + c), Math.round(oy + r), 1, 1);
+    }
   }
 }
 
@@ -499,77 +529,159 @@ function drawWeapon(
   const len = isBareSword ? 5 : isVolcSword ? 10 : 8;
 
   if (isVolcSword) {
-    // 1:1 match to user reference image:
-    // clean gold crossguard, bold slate-blue broadsword blade, crisp bright cyan center fuller, bright white-blue upper razor edge
+    // Volcanos colossal greatsword: wide flared antique gold wing-guard, broad flat notched slate-iron blade, bright silver bevels, straight cyan center fuller, symmetrical spearhead tip
+    const plotVolc = (bx: number, by: number, color: string) => px(g, bx, by, 1, 1, color);
     if (dir === 'REST_SIDE') {
-      px(g, x, y, 2, 1, '#d4a43e');
-      px(g, x - 1, y - 1, 4, 1, '#d4a43e');
-      px(g, x, y - 1, 2, 1, '#ffe073');
-      for (let i = 0; i < len - 1; i++) {
-        const bx = x + Math.floor(i * 0.65);
-        const by = y - 2 - i;
-        px(g, bx, by, 3, 1, '#28314c');
-        px(g, bx, by, 1, 1, i >= len - 4 ? '#eaf6ff' : '#6d84b0');
-        px(g, bx + 1, by, 1, 1, i >= len - 3 ? '#99f2ff' : '#36c8ff');
-        px(g, bx + 2, by, 1, 1, i >= len - 5 ? '#6d84b0' : '#28314c');
+      // Pommel & dark slate grip tucked cleanly by right hand
+      plotVolc(17, 15, '#cc9436');
+      plotVolc(18, 15, '#fbd75d');
+      plotVolc(18, 14, '#21263c');
+      plotVolc(19, 14, '#21263c');
+      plotVolc(19, 13, '#21263c');
+      // Crisp black gap from right shoulder pauldron + WIDE flared antique gold wing-guard
+      plotVolc(17, 10, '#090a12');
+      plotVolc(18, 10, '#fbd75d');
+      plotVolc(18, 11, '#cc9436');
+      plotVolc(19, 11, '#cc9436');
+      plotVolc(19, 12, '#fbd75d');
+      plotVolc(20, 12, '#fbd75d');
+      plotVolc(20, 13, '#cc9436');
+      plotVolc(21, 13, '#cc9436');
+      plotVolc(21, 14, '#fbd75d');
+      plotVolc(22, 14, '#cc9436');
+      // Broad flat Volcanos blade with signature square edge notches & straight cyan center fuller
+      for (let t = 1; t <= 7; t++) {
+        const cx = 19 + t;
+        const cy = 12 - t;
+        if (t <= 6) plotVolc(cx, cy, t === 6 ? '#d4fafe' : '#4cd5ff');
+        plotVolc(cx - 1, cy, '#38415e');
+        plotVolc(cx, cy + 1, '#38415e');
+        // Square Volcanos edge notches (carved at t=3 and t=5)
+        if (t === 1 || t === 2 || t === 4 || t === 6) {
+          plotVolc(cx - 1, cy - 1, t === 6 ? '#7a92c0' : '#b8d2f2');
+          plotVolc(cx + 1, cy + 1, '#7a92c0');
+        }
+        if (t === 7) {
+          // Symmetrical sharp spearhead tip
+          plotVolc(cx, cy, '#b8d2f2');
+          plotVolc(cx - 1, cy, '#7a92c0');
+          plotVolc(cx, cy + 1, '#7a92c0');
+          plotVolc(cx + 1, cy - 1, '#ffffff');
+        }
       }
-      // Clean rounded-sharp white-blue tip
-      const txTip = x + Math.floor((len - 2) * 0.65) + 1;
-      const tyTip = y - 2 - (len - 1);
-      px(g, txTip - 1, tyTip, 2, 1, '#ffffff');
-      px(g, txTip, tyTip + 1, 1, 1, '#99f2ff');
     } else if (dir === 'RUN') {
-      px(g, x, y, 2, 1, '#d4a43e');
-      px(g, x - 1, y - 1, 2, 3, '#d4a43e');
-      for (let i = 0; i < len - 1; i++) {
-        const bx = x - 2 - i;
-        const by = y - Math.floor(i * 0.55);
-        px(g, bx, by, 2, 3, '#28314c');
-        px(g, bx, by, 2, 1, i >= len - 4 ? '#eaf6ff' : '#6d84b0');
-        px(g, bx, by + 1, 2, 1, i >= len - 3 ? '#99f2ff' : '#36c8ff');
+      // Swept backward: wide gold guard, notched slate-iron blade, cyan center fuller
+      px(g, x, y - 1, 2, 3, '#cc9436');
+      px(g, x - 1, y - 3, 2, 7, '#090a12');
+      px(g, x - 1, y - 2, 1, 5, '#fbd75d');
+      for (let i = 0; i < 8; i++) {
+        const bx = x - 3 - i;
+        const by = y - Math.floor(i * 0.45);
+        const notched = i === 2 || i === 5;
+        px(g, bx, by - 1, 1, 5, '#090a12');
+        if (!notched && i < 7) plotVolc(bx, by - 1, '#b8d2f2');
+        plotVolc(bx, by, i >= 6 ? '#ffffff' : '#38415e');
+        plotVolc(bx, by + 1, i >= 6 ? '#d4fafe' : '#4cd5ff');
+        plotVolc(bx, by + 2, i >= 6 ? '#7a92c0' : '#38415e');
+        if (!notched && i < 7) plotVolc(bx, by + 3, '#7a92c0');
       }
+      plotVolc(x - 11, y - 2, '#ffffff');
     } else if (dir === 'REST_BACK') {
-      px(g, x - 1, y - 1, 2, 3, '#d4a43e');
-      for (let i = 0; i < len - 1; i++) {
-        const bx = x - 2 - i;
-        const by = y - 1 - Math.floor(i * 0.65);
-        px(g, bx, by, 2, 3, '#28314c');
-        px(g, bx, by, 2, 1, '#6d84b0');
-        px(g, bx, by + 1, 2, 1, '#36c8ff');
+      px(g, x - 1, y - 2, 2, 5, '#cc9436');
+      for (let i = 0; i < 8; i++) {
+        const bx = x - 3 - i;
+        const by = y - 1 - Math.floor(i * 0.55);
+        const notched = i === 2 || i === 5;
+        px(g, bx, by - 1, 1, 5, '#090a12');
+        if (!notched && i < 7) plotVolc(bx, by - 1, '#b8d2f2');
+        plotVolc(bx, by, '#38415e');
+        plotVolc(bx, by + 1, i >= 6 ? '#d4fafe' : '#4cd5ff');
+        plotVolc(bx, by + 2, '#38415e');
+        if (!notched && i < 7) plotVolc(bx, by + 3, '#7a92c0');
       }
     } else if (dir === 'JUMP') {
-      px(g, x, y - 1, 2, 3, '#d4a43e');
-      for (let i = 0; i < len - 1; i++) {
-        const bx = x + 1 + Math.floor(i * 0.8);
-        const by = y - 1 - Math.floor(i * 0.65);
-        px(g, bx, by, 2, 3, '#28314c');
-        px(g, bx, by, 1, 1, i >= len - 4 ? '#eaf6ff' : '#6d84b0');
-        px(g, bx + 1, by + 1, 1, 1, '#36c8ff');
+      px(g, x, y - 2, 2, 5, '#cc9436');
+      for (let i = 0; i < 8; i++) {
+        const bx = x + 2 + i;
+        const by = y - 1 - Math.floor(i * 0.55);
+        const notched = i === 2 || i === 5;
+        px(g, bx, by - 1, 1, 5, '#090a12');
+        if (!notched && i < 7) plotVolc(bx, by - 1, '#b8d2f2');
+        plotVolc(bx, by, '#38415e');
+        plotVolc(bx, by + 1, i >= 6 ? '#d4fafe' : '#4cd5ff');
+        plotVolc(bx, by + 2, '#38415e');
+        if (!notched && i < 7) plotVolc(bx, by + 3, '#7a92c0');
       }
+      plotVolc(x + 10, y - 5, '#ffffff');
     } else if (dir === 'SLASH') {
-      px(g, x - 1, y - 2, 2, 5, '#d4a43e');
-      px(g, x, y - 1, 1, 3, '#ffe073');
-      for (let i = 0; i < len - 1; i++) {
+      // Wide horizontal colossal greatsword slash with flared gold guard, edge notches & cyan center fuller
+      px(g, x - 1, y - 4, 2, 9, '#090a12');
+      px(g, x - 1, y - 3, 2, 7, '#cc9436');
+      px(g, x, y - 2, 1, 5, '#fbd75d');
+      for (let i = 0; i < 9; i++) {
         const bx = x + 1 + i;
-        px(g, bx, y - 1, 1, 1, i >= len - 3 ? '#ffffff' : '#6d84b0');
-        px(g, bx, y, 1, 1, i >= len - 3 ? '#99f2ff' : '#36c8ff');
-        if (i < len - 2) px(g, bx, y + 1, 1, 1, '#28314c');
+        const notched = i === 2 || i === 5;
+        px(g, bx, y - 3, 1, 7, '#090a12');
+        if (i < 7) {
+          if (!notched) plotVolc(bx, y - 2, '#b8d2f2');
+          plotVolc(bx, y - 1, '#38415e');
+          plotVolc(bx, y, i >= 5 ? '#d4fafe' : '#4cd5ff');
+          plotVolc(bx, y + 1, '#38415e');
+          if (!notched) plotVolc(bx, y + 2, '#7a92c0');
+        } else if (i === 7) {
+          plotVolc(bx, y - 1, '#b8d2f2');
+          plotVolc(bx, y, '#d4fafe');
+          plotVolc(bx, y + 1, '#7a92c0');
+        } else {
+          plotVolc(bx, y, '#ffffff');
+        }
       }
     } else if (dir === 'PARRY') {
-      px(g, x - 1, y + 1, 4, 1, '#d4a43e');
-      px(g, x, y + 1, 2, 1, '#ffe073');
-      for (let i = 0; i < len - 1; i++) {
-        px(g, x - 1, y - i, 1, 1, i >= len - 3 ? '#ffffff' : '#6d84b0');
-        px(g, x, y - i, 1, 1, i >= len - 3 ? '#99f2ff' : '#36c8ff');
-        if (i < len - 2) px(g, x + 1, y - i, 1, 1, '#28314c');
+      // Upright colossal greatsword guard stance with wide flared gold wing-guard & notched blade
+      px(g, x - 4, y + 1, 9, 2, '#090a12');
+      px(g, x - 3, y + 1, 7, 1, '#cc9436');
+      px(g, x - 2, y + 1, 5, 1, '#fbd75d');
+      px(g, x, y + 2, 1, 2, '#cc9436');
+      for (let i = 0; i < 9; i++) {
+        const by = y - i;
+        const notched = i === 2 || i === 5;
+        px(g, x - 3, by, 7, 1, '#090a12');
+        if (i < 7) {
+          if (!notched) plotVolc(x - 2, by, '#b8d2f2');
+          plotVolc(x - 1, by, '#38415e');
+          plotVolc(x, by, i >= 5 ? '#d4fafe' : '#4cd5ff');
+          plotVolc(x + 1, by, '#38415e');
+          if (!notched) plotVolc(x + 2, by, '#7a92c0');
+        } else if (i === 7) {
+          plotVolc(x - 1, by, '#b8d2f2');
+          plotVolc(x, by, '#d4fafe');
+          plotVolc(x + 1, by, '#7a92c0');
+        } else {
+          plotVolc(x, by, '#ffffff');
+        }
       }
     } else if (dir === 'PLUNGE') {
-      px(g, x - 1, y - 1, 4, 1, '#d4a43e');
-      px(g, x, y - 1, 2, 1, '#ffe073');
-      for (let i = 0; i < len - 1; i++) {
-        px(g, x - 1, y + i, 1, 1, '#28314c');
-        px(g, x, y + i, 1, 1, i >= len - 3 ? '#99f2ff' : '#36c8ff');
-        if (i < len - 2) px(g, x + 1, y + i, 1, 1, '#6d84b0');
+      // Pointed straight down: flared gold guard, notched slate-iron blade, cyan center fuller
+      px(g, x - 4, y - 1, 9, 1, '#090a12');
+      px(g, x - 3, y - 1, 7, 1, '#cc9436');
+      px(g, x - 2, y - 1, 5, 1, '#fbd75d');
+      for (let i = 0; i < 8; i++) {
+        const by = y + i;
+        const notched = i === 2 || i === 5;
+        px(g, x - 3, by, 7, 1, '#090a12');
+        if (i < 6) {
+          if (!notched) plotVolc(x - 2, by, '#b8d2f2');
+          plotVolc(x - 1, by, '#38415e');
+          plotVolc(x, by, i >= 4 ? '#d4fafe' : '#4cd5ff');
+          plotVolc(x + 1, by, '#38415e');
+          if (!notched) plotVolc(x + 2, by, '#7a92c0');
+        } else if (i === 6) {
+          plotVolc(x - 1, by, '#b8d2f2');
+          plotVolc(x, by, '#d4fafe');
+          plotVolc(x + 1, by, '#7a92c0');
+        } else {
+          plotVolc(x, by, '#ffffff');
+        }
       }
     }
     return;
@@ -693,27 +805,36 @@ function buildPoseCanvas(pose: PlayerPoseKey, sel: PlayerVisualSelection): HTMLC
   g.imageSmoothingEnabled = false;
 
   const rig = POSE_RIGS[pose];
+  const isVolcIdleBody = sel.bodyId === 'volc_body' && pose === 'idle';
 
-  // Back arm behind torso
-  drawArm(g, rig.backArm, sel.bodyId, false);
+  // Back arm behind torso (skipped on volc_body idle where VOLC_BODY_MAP draws exact reference arms with black creases)
+  if (!isVolcIdleBody) {
+    drawArm(g, rig.backArm, sel.bodyId, false);
+  }
   // Sword behind body only on RUN / REST_BACK
   if (pose === 'run1' || pose === 'run2') {
     drawWeapon(g, rig, sel.weaponPalette, sel.weaponId);
   }
   // Legs & bare white briefs
-  drawLegs(g, rig, sel.legsId);
+  drawLegs(g, rig, sel.legsId, pose);
   // Accessory collar behind armor so it never erases chestplate details
-  drawAccessoryOnBody(g, rig, sel.accessoryStyle, sel.accessoryPrimary, sel.accessoryAccent);
+  drawAccessoryOnBody(g, rig, sel.accessoryStyle, sel.accessoryPrimary, sel.accessoryAccent, sel.bodyId);
   // Torso armor / bare skin
-  drawTorso(g, rig, sel.bodyId, sel.legsId);
-  // Red scarf collar sits nicely on top of tunic collar
-  if (sel.accessoryStyle === 'cloak') {
-    drawAccessoryOnBody(g, rig, sel.accessoryStyle, sel.accessoryPrimary, sel.accessoryAccent);
+  drawTorso(g, rig, sel.bodyId, sel.legsId, pose);
+  // Red scarf collar sits nicely on top of tunic collar (volc_body draws it at the neck after drawHead)
+  if (sel.accessoryStyle === 'cloak' && sel.bodyId !== 'volc_body') {
+    drawAccessoryOnBody(g, rig, sel.accessoryStyle, sel.accessoryPrimary, sel.accessoryAccent, sel.bodyId);
   }
   // Head / hood / horned helm
   drawHead(g, rig, sel.headId);
-  // Front arm
-  drawArm(g, rig.frontArm, sel.bodyId, true);
+  // For volc_body, draw the crimson neck scarf right on top of the black neck seam under the visor
+  if (sel.accessoryStyle === 'cloak' && sel.bodyId === 'volc_body') {
+    drawAccessoryOnBody(g, rig, sel.accessoryStyle, sel.accessoryPrimary, sel.accessoryAccent, sel.bodyId);
+  }
+  // Front arm (skipped on volc_body idle so exact reference chest/pauldron/sword hand stays crisp)
+  if (!isVolcIdleBody) {
+    drawArm(g, rig.frontArm, sel.bodyId, true);
+  }
   // Foreground weapon
   if (pose !== 'run1' && pose !== 'run2') {
     drawWeapon(g, rig, sel.weaponPalette, sel.weaponId);

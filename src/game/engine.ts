@@ -1688,7 +1688,10 @@ export class GameEngine {
         this.records,
         this.hoveredMapNode,
         performance.now(),
-        this.devMode
+        this.devMode,
+        this.devMode && Player.spriteSet
+          ? { sprites: Player.spriteSet, stats: Player.equipStats }
+          : undefined
       );
       const W = this.dispCanvas.width;
       const H = this.dispCanvas.height;

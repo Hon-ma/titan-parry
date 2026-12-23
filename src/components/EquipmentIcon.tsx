@@ -195,130 +195,156 @@ function renderIconToCanvas(id: string | null): HTMLCanvasElement {
     }
 
     case 'volc_head': {
-      // 1:1 match to user reference image: clean dark-slate helm, gold brow crown w/ neat center peak, diagonal outward horns w/ gold tips, HORIZONTAL cyan visor slit
-      // Sweeping diagonal horns
-      px(g, 1, 2, 2, 2, '#d4a43e');
-      px(g, 1, 2, 1, 1, '#ffe073');
-      px(g, 2, 4, 2, 2, '#3f4f73');
-      px(g, 3, 5, 1, 1, '#28314c');
-      px(g, 13, 2, 2, 2, '#d4a43e');
-      px(g, 14, 2, 1, 1, '#ffe073');
-      px(g, 12, 4, 2, 2, '#3f4f73');
-      px(g, 12, 5, 1, 1, '#28314c');
-      // Gold crown brow band + neat single center peak
-      px(g, 7, 2, 2, 2, '#d4a43e');
-      px(g, 7, 2, 1, 1, '#ffe073');
-      px(g, 4, 4, 8, 2, '#d4a43e');
-      px(g, 5, 4, 6, 1, '#ffe073');
-      // Solid clean dark-slate helm body
-      px(g, 4, 6, 8, 7, '#28314c');
-      px(g, 4, 6, 2, 7, '#1b2236');
-      px(g, 10, 6, 2, 7, '#1b2236');
-      px(g, 6, 6, 4, 7, '#3f4f73');
-      // Clean HORIZONTAL glowing cyan visor slit
-      px(g, 5, 8, 6, 2, '#36c8ff');
-      px(g, 6, 8, 4, 1, '#b8f5ff');
-      // Bottom chin shadow
-      px(g, 4, 12, 8, 1, '#1b2236');
+      // Exact 3/4 right-facing horned helm matching reference knight
+      // Left diagonal horn
+      px(g, 1, 2, 2, 2, '#cc9436');
+      px(g, 1, 2, 1, 1, '#fbd75d');
+      px(g, 2, 4, 2, 2, '#38415e');
+      px(g, 3, 5, 1, 1, '#090a12');
+      // Right diagonal horn
+      px(g, 13, 2, 2, 2, '#cc9436');
+      px(g, 14, 2, 1, 1, '#fbd75d');
+      px(g, 12, 4, 2, 2, '#38415e');
+      px(g, 12, 5, 1, 1, '#090a12');
+      // Gold crown brow band + right-shifted single peak
+      px(g, 8, 2, 2, 2, '#cc9436');
+      px(g, 9, 2, 1, 1, '#fbd75d');
+      px(g, 4, 4, 8, 2, '#cc9436');
+      px(g, 7, 4, 4, 1, '#fbd75d');
+      px(g, 4, 5, 8, 1, '#090a12'); // crisp brow/face separator
+      // Solid 3/4 right-facing dark-slate helm body
+      px(g, 4, 6, 8, 6, '#38415e');
+      px(g, 4, 6, 2, 6, '#21263c');
+      px(g, 9, 6, 2, 6, '#556589');
+      // Horizontal glowing cyan visor shifted slightly right
+      px(g, 6, 8, 6, 2, '#4cd5ff');
+      px(g, 7, 8, 4, 1, '#d4fafe');
+      px(g, 6, 7, 6, 1, '#090a12'); // crisp visor top seam
+      // Solid black chin/neck divider
+      px(g, 4, 12, 8, 1, '#090a12');
       break;
     }
 
     case 'volc_body': {
-      // 1:1 match to user reference image: rounded gold-rimmed pauldrons w/ gold peak dot, clean dark-slate cuirass, BIG gold-ringed cyan chest core
-      // Broad shoulder pauldrons w/ gold top stud & gold bottom rim
-      px(g, 1, 4, 4, 3, '#28314c');
-      px(g, 2, 3, 2, 1, '#ffe073');
-      px(g, 1, 4, 4, 1, '#3f4f73');
-      px(g, 1, 6, 4, 1, '#d4a43e');
-      px(g, 11, 4, 4, 3, '#28314c');
-      px(g, 12, 3, 2, 1, '#ffe073');
-      px(g, 11, 4, 4, 1, '#3f4f73');
-      px(g, 11, 6, 4, 1, '#d4a43e');
-      // Clean collar
-      px(g, 5, 2, 6, 2, '#1b2236');
-      px(g, 6, 3, 4, 1, '#28314c');
-      // Dark-slate cuirass body
-      px(g, 4, 4, 8, 9, '#28314c');
-      px(g, 4, 4, 2, 9, '#1b2236');
-      px(g, 10, 4, 2, 9, '#1b2236');
-      px(g, 5, 4, 6, 2, '#3f4f73');
-      // Large circular glowing cyan chest reactor core completely ringed in gold!
-      px(g, 6, 5, 4, 5, '#d4a43e');
-      px(g, 5, 6, 6, 3, '#d4a43e');
-      px(g, 7, 5, 2, 1, '#ffe073');
-      px(g, 7, 6, 2, 3, '#36c8ff');
-      px(g, 6, 7, 4, 1, '#36c8ff');
-      px(g, 7, 7, 1, 1, '#dcfcfe');
-      // Clean lower belt & gold trim edge
-      px(g, 4, 11, 8, 2, '#1b2236');
-      px(g, 5, 11, 6, 1, '#3f4f73');
-      px(g, 10, 12, 2, 1, '#d4a43e');
+      // Exact 3/4 right-facing cuirass with wide near pauldron, narrow far pauldron, black part dividers, gold-ringed cyan core
+      // Near (left) wide shoulder pauldron
+      px(g, 1, 4, 4, 3, '#38415e');
+      px(g, 1, 4, 2, 1, '#fbd75d');
+      px(g, 3, 4, 1, 1, '#556589');
+      px(g, 1, 6, 4, 1, '#cc9436');
+      px(g, 2, 6, 2, 1, '#fbd75d');
+      px(g, 1, 7, 4, 1, '#090a12'); // black under-pauldron divider
+      // Far (right) narrower shoulder pauldron
+      px(g, 11, 4, 3, 3, '#21263c');
+      px(g, 12, 4, 2, 1, '#fbd75d');
+      px(g, 11, 6, 3, 1, '#cc9436');
+      px(g, 11, 7, 3, 1, '#090a12');
+      // Black collar/neck divider
+      px(g, 5, 3, 6, 1, '#090a12');
+      // Main torso cuirass separated cleanly from pauldrons by black lines
+      px(g, 5, 4, 6, 8, '#38415e');
+      px(g, 4, 4, 1, 8, '#090a12');
+      px(g, 11, 4, 1, 8, '#090a12');
+      px(g, 5, 4, 6, 1, '#556589');
+      // Prominent right-shifted circular cyan core ringed in gold
+      px(g, 7, 5, 3, 5, '#cc9436');
+      px(g, 6, 6, 5, 3, '#cc9436');
+      px(g, 8, 5, 2, 1, '#fbd75d');
+      px(g, 7, 6, 3, 3, '#4cd5ff');
+      px(g, 8, 6, 1, 2, '#d4fafe');
+      // Clean lower waist + black waist border
+      px(g, 5, 11, 6, 1, '#21263c');
+      px(g, 6, 11, 4, 1, '#556589');
+      px(g, 5, 12, 6, 1, '#090a12');
       break;
     }
 
     case 'volc_legs': {
-      // 1:1 match to user reference image: clean dark-slate greaves, crisp cyan knee dot, flat gold boot soles
+      // Exact black-separated slate greaves with cyan knee dots & gold boot toes
+      // Black hip divider bar
+      px(g, 3, 2, 4, 1, '#090a12');
+      px(g, 9, 2, 4, 1, '#090a12');
       // Left leg
-      px(g, 3, 2, 4, 9, '#28314c');
-      px(g, 3, 2, 1, 9, '#1b2236');
-      px(g, 5, 2, 1, 9, '#3f4f73');
-      // Crisp cyan knee dot
-      px(g, 4, 6, 2, 2, '#36c8ff');
-      px(g, 4, 6, 1, 1, '#99f2ff');
-      // Clean flat gold boot sole/toe
-      px(g, 2, 11, 5, 1, '#3f4f73');
-      px(g, 2, 12, 5, 2, '#d4a43e');
-      px(g, 3, 12, 3, 1, '#ffe073');
+      px(g, 3, 3, 4, 8, '#38415e');
+      px(g, 5, 7, 2, 4, '#556589');
+      px(g, 4, 5, 2, 2, '#4cd5ff');
+      px(g, 2, 11, 5, 2, '#cc9436');
+      px(g, 4, 11, 2, 1, '#fbd75d');
+      // Crisp black center gap between legs (flush with boots, no overhang)
+      px(g, 7, 2, 2, 11, '#090a12');
       // Right leg
-      px(g, 9, 2, 4, 9, '#1b2236');
-      px(g, 10, 2, 2, 9, '#28314c');
-      px(g, 10, 6, 2, 2, '#36c8ff');
-      px(g, 9, 11, 5, 1, '#28314c');
-      px(g, 9, 12, 5, 2, '#b88c32');
-      px(g, 10, 12, 3, 1, '#d4a43e');
+      px(g, 9, 3, 4, 8, '#38415e');
+      px(g, 11, 7, 2, 4, '#556589');
+      px(g, 10, 5, 2, 2, '#4cd5ff');
+      px(g, 9, 11, 5, 2, '#cc9436');
+      px(g, 11, 11, 2, 1, '#fbd75d');
       break;
     }
 
     case 'volc_emblem': {
-      // 1:1 match to user reference image: deep midnight navy-indigo cape with crisp GOLD bottom hem
-      // Shoulder collar
-      px(g, 5, 2, 6, 2, '#232952');
-      px(g, 6, 2, 4, 1, '#343e73');
-      // Draping deep navy-indigo mantle widening toward the hem
-      px(g, 4, 4, 8, 4, '#232952');
-      px(g, 3, 7, 10, 5, '#232952');
-      // Vertical fold shading
-      px(g, 5, 4, 2, 8, '#181d3b');
-      px(g, 9, 4, 2, 8, '#181d3b');
-      px(g, 7, 4, 2, 8, '#343e73');
-      // Sweeping left edge
-      px(g, 2, 10, 2, 2, '#232952');
-      // Signature crisp GOLD bottom hem border
-      px(g, 2, 12, 11, 2, '#d4a43e');
-      px(g, 3, 12, 5, 1, '#ffe073');
-      px(g, 11, 12, 2, 1, '#b88c32');
+      // Exact deep midnight indigo cape with crisp fold highlight & gold bottom hem
+      px(g, 5, 2, 6, 2, '#272952');
+      px(g, 5, 2, 2, 2, '#444782');
+      px(g, 4, 4, 8, 4, '#272952');
+      px(g, 4, 4, 2, 4, '#444782');
+      px(g, 3, 7, 10, 5, '#272952');
+      px(g, 3, 7, 2, 5, '#444782');
+      px(g, 7, 4, 1, 8, '#1d2042');
+      px(g, 2, 10, 2, 2, '#444782');
+      // Crisp gold bottom hem border with bright left glint
+      px(g, 2, 12, 10, 1, '#cc9436');
+      px(g, 2, 12, 3, 1, '#fbd75d');
+      px(g, 8, 13, 4, 1, '#cc9436');
       break;
     }
 
     case 'volc_sword': {
-      // 1:1 match to user reference image: gold crossguard, bold slate-blue broadsword blade, crisp cyan center fuller, white-blue top edge
-      // Gold pommel & hilt
-      px(g, 2, 12, 2, 2, '#d4a43e');
-      px(g, 3, 11, 2, 2, '#28314c');
-      // Gold crossguard
-      px(g, 3, 7, 2, 2, '#d4a43e');
-      px(g, 4, 8, 2, 2, '#ffe073');
-      px(g, 5, 9, 3, 2, '#d4a43e');
-      // Bold broadsword blade w/ bright cyan center line & crisp white-blue upper edge
-      for (let i = 0; i < 6; i++) {
-        px(g, 6 + i, 8 - i, 3, 2, '#28314c');
-        px(g, 6 + i, 7 - i, 1, 1, i >= 3 ? '#eaf6ff' : '#6d84b0');
-        px(g, 7 + i, 7 - i, 1, 1, i >= 4 ? '#99f2ff' : '#36c8ff');
+      // Volcanos colossal greatsword: wide flared gold wing-guard, notched broad slate-iron blade, silver bevels, straight cyan center fuller, symmetrical spearhead tip
+      // Antique gold pommel cap
+      px(g, 1, 13, 2, 2, '#cc9436');
+      px(g, 2, 14, 1, 1, '#fbd75d');
+      // Slim dark slate grip
+      px(g, 2, 12, 2, 1, '#21263c');
+      px(g, 3, 11, 2, 1, '#21263c');
+      // WIDE flared antique gold wing-guard
+      px(g, 2, 7, 1, 1, '#fbd75d');
+      px(g, 2, 8, 1, 1, '#cc9436');
+      px(g, 3, 8, 1, 1, '#cc9436');
+      px(g, 3, 9, 1, 1, '#fbd75d');
+      px(g, 4, 9, 1, 1, '#cc9436');
+      px(g, 4, 10, 1, 1, '#fbd75d');
+      px(g, 5, 10, 1, 1, '#fbd75d');
+      px(g, 5, 11, 1, 1, '#cc9436');
+      px(g, 6, 11, 1, 1, '#cc9436');
+      px(g, 6, 12, 1, 1, '#fbd75d');
+      px(g, 7, 12, 1, 1, '#fbd75d');
+      px(g, 7, 13, 1, 1, '#cc9436');
+      // Broad flat Volcanos blade with square edge notches & straight cyan center fuller
+      for (let t = 1; t <= 7; t++) {
+        const cx = 5 + t;
+        const cy = 10 - t;
+        if (t <= 6) {
+          px(g, cx, cy, 1, 1, t === 6 ? '#d4fafe' : '#4cd5ff');
+        }
+        px(g, cx - 1, cy, 1, 1, '#38415e');
+        px(g, cx, cy + 1, 1, 1, '#38415e');
+        // Signature Volcanos square edge notches (open at t=3 and t=6)
+        if (t === 1 || t === 2 || t === 4 || t === 5) {
+          px(g, cx - 1, cy - 1, 1, 1, '#b8d2f2');
+          px(g, cx + 1, cy + 1, 1, 1, '#7a92c0');
+        }
+        if (t === 6) {
+          px(g, cx - 1, cy - 1, 1, 1, '#7a92c0');
+          px(g, cx + 1, cy + 1, 1, 1, '#7a92c0');
+        }
+        if (t === 7) {
+          // Symmetrical sharp spearhead tip
+          px(g, cx, cy, 1, 1, '#b8d2f2');
+          px(g, cx - 1, cy, 1, 1, '#7a92c0');
+          px(g, cx, cy + 1, 1, 1, '#7a92c0');
+          px(g, cx + 1, cy - 1, 1, 1, '#ffffff');
+        }
       }
-      // Crisp bright white-blue tip
-      px(g, 11, 2, 3, 3, '#6d84b0');
-      px(g, 12, 2, 2, 2, '#eaf6ff');
-      px(g, 13, 2, 1, 1, '#ffffff');
       break;
     }
 

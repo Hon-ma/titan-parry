@@ -1289,8 +1289,11 @@ export const Player: PlayerInterface & {
       if (this.afterimages[i].alpha <= 0) this.afterimages.splice(i, 1);
     }
 
-    let prevX = this.x - this.facing * 2;
-    let prevY = this.y - 13;
+    const isVolcCloak =
+      this.equipStats.accessoryVisualStyle === 'cloak' &&
+      this.equipStats.equippedBodyId === 'volc_body';
+    let prevX = this.x - this.facing * (isVolcCloak ? 4 : 2);
+    let prevY = this.y - (isVolcCloak ? 15 : 13);
     for (let i = 0; i < this.scarf.length; i++) {
       const s = this.scarf[i];
       s.x += -this.facing * 0.85 - this.vx * 0.15;

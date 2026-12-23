@@ -1,7 +1,17 @@
 import { Const } from './constants';
 import { getNodeDossier, isDossierVisible, MAP_NODE_DOSSIERS } from './bossDossierData';
 import { PixelArt } from './pixelArt';
-import { BossRecord } from './types';
+import {
+  drawAbyssCloakPreview,
+  drawFloatingRuneTablet,
+  PlayerSpriteSet,
+} from './playerSprites';
+import { BossRecord, PlayerComputedStats } from './types';
+
+export interface MapPlayerVisual {
+  sprites: PlayerSpriteSet;
+  stats: PlayerComputedStats;
+}
 
 export const MAP_W = 960;
 export const MAP_H = 540;
@@ -1667,7 +1677,8 @@ export function drawContinentMap(
   records: Record<string, BossRecord>,
   hoveredNode: number | null,
   now: number,
-  devMode = false
+  devMode = false,
+  playerVisual?: MapPlayerVisual
 ) {
   if (!mapTerrainCache) buildContinentTerrainCache();
 
@@ -1991,8 +2002,8 @@ export function drawContinentMap(
     ctx.restore();
   }
 
-  // 12. Walking player sprite
-  const ps = PixelArt.playerSprites;
+  // 12. Walking player sprite (reflects equipped outfit & accessory when provided)
+  const ps = playerVisual?.sprites ?? PixelArt.playerSprites;
   if (ps) {
     const spr = walker.isMoving
       ? Math.floor(walker.walkCycle) % 2 === 0
@@ -2012,11 +2023,53 @@ export function drawContinentMap(
     ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
     ctx.fillRect(px - 6, Math.round(walker.y) + 1, 12, 3);
 
-    ctx.save();
-    ctx.translate(px, py - spr.height + 2);
-    ctx.scale(walker.facing, 1);
-    ctx.drawImage(spr, -Math.floor(spr.width / 2), 0);
-    ctx.restore();
+    if (playerVisual) {
+      const { sprites, stats } = playerVisual;
+      ctx.save();
+      ctx.translate(px, py + 2);
+      ctx.scale(walker.facing, 1);
+
+      if (stats.accessoryVisualStyle === 'cloak') {
+        const isVolcBody = stats.equippedBodyId === 'volc_body';
+        const baseX = isVolcBody ? -5 : -4;
+        const baseY = isVolcBody ? -15 : -13;
+        ctx.fillStyle = stats.accessoryPrimaryColor;
+        for (let i = 0; i < 6; i++) {
+          const sx = baseX - i * 2;
+          const sy = baseY + Math.round(Math.sin(now * 0.008 + i * 0.7) * 1.4 + i * 0.35);
+          const sz = i < 3 ? 2 : 1;
+          ctx.fillRect(sx, sy, sz, sz);
+        }
+      } else if (stats.accessoryVisualStyle === 'abyss_cloak') {
+        drawAbyssCloakPreview(
+          ctx,
+          0,
+          0,
+          now,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor
+        );
+      } else if (stats.accessoryVisualStyle === 'emblem') {
+        drawFloatingRuneTablet(
+          ctx,
+          0,
+          0,
+          1,
+          now,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor
+        );
+      }
+
+      ctx.drawImage(spr, -sprites.anchorX, -sprites.anchorY);
+      ctx.restore();
+    } else {
+      ctx.save();
+      ctx.translate(px, py - spr.height + 2);
+      ctx.scale(walker.facing, 1);
+      ctx.drawImage(spr, -Math.floor(spr.width / 2), 0);
+      ctx.restore();
+    }
   }
 
   // 13. High-altitude drifting layered pixel clouds + ground shadows
