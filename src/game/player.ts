@@ -1691,7 +1691,7 @@ export const Player: PlayerInterface & {
         ctx.fillRect(Math.round(this.scarf[i].x), Math.round(this.scarf[i].y), sz, sz);
       }
     } else if (this.equipStats.accessoryVisualStyle === 'abyss_cloak') {
-      // Volcanos-inspired deep black-and-blue tattered mantle billowing dynamically along scarf nodes
+      // Crisp integer pixel-art deep navy-indigo mantle with gold bottom hem (1:1 match to reference!)
       const primary =
         this.counterWindow > 0
           ? '#4a3d1a'
@@ -1709,33 +1709,23 @@ export const Player: PlayerInterface & {
               ? '#55ff99'
               : this.equipStats.accessoryAccentColor;
       const nodes = this.scarf;
-      if (nodes.length >= 2) {
-        ctx.save();
-        ctx.fillStyle = '#090b12';
-        ctx.strokeStyle = trim;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(Math.round(nodes[0].x), Math.round(nodes[0].y - 1));
-        for (let i = 1; i < nodes.length; i++) {
-          ctx.lineTo(Math.round(nodes[i].x), Math.round(nodes[i].y - (i < 3 ? 1 : 0)));
-        }
-        for (let i = nodes.length - 1; i >= 0; i--) {
-          const drop = 3 + i * 1.15;
-          ctx.lineTo(Math.round(nodes[i].x + this.facing * (i === nodes.length - 1 ? 1.5 : 0)), Math.round(nodes[i].y + drop));
-        }
-        ctx.closePath();
-        ctx.fillStyle = primary;
-        ctx.fill();
-        ctx.stroke();
-        // Crisp inner cold-blue highlight streak along upper ridge
-        ctx.strokeStyle = '#5c87c9';
-        ctx.beginPath();
-        ctx.moveTo(Math.round(nodes[0].x), Math.round(nodes[0].y));
-        for (let i = 1; i < Math.min(4, nodes.length); i++) {
-          ctx.lineTo(Math.round(nodes[i].x), Math.round(nodes[i].y + 1));
-        }
-        ctx.stroke();
-        ctx.restore();
+      // Dark crisp outline pass first
+      ctx.fillStyle = '#080a12';
+      for (let i = 0; i < nodes.length; i++) {
+        const x = Math.round(nodes[i].x);
+        const y = Math.round(nodes[i].y);
+        const h = Math.round(3 + i * 0.9);
+        ctx.fillRect(x - 1, y - 1, 4, h + 2);
+      }
+      // Solid deep navy-indigo fill + fold shade + crisp gold bottom hem
+      for (let i = 0; i < nodes.length; i++) {
+        const x = Math.round(nodes[i].x);
+        const y = Math.round(nodes[i].y);
+        const h = Math.round(3 + i * 0.9);
+        ctx.fillStyle = i % 3 === 1 ? '#181d3b' : i % 3 === 2 ? '#343e73' : primary;
+        ctx.fillRect(x, y, 2, h);
+        ctx.fillStyle = i >= nodes.length - 2 ? '#ffe073' : trim;
+        ctx.fillRect(x, y + h - 1, 2, 1);
       }
     } else if (this.equipStats.accessoryVisualStyle === 'emblem' && this.state !== 'DEAD') {
       // Orbiting ancient rune stone tablet visibly hovering behind the player's shoulder
