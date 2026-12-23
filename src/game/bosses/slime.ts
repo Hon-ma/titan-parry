@@ -2105,7 +2105,14 @@ export const SlimeBoss: BossEntity & {
       const pd = this.puddles[i];
       pd.life -= dt;
       pd.phase += 0.14 * dt;
-      if (this.state !== 'PHASE_CHANGE' && Math.abs(player.x - pd.x) < pd.halfW && player.y >= GY() - 4) player.slowTimer = 10;
+      if (
+        this.state !== 'PHASE_CHANGE' &&
+        player.equipStats?.equippedLegsId !== 'slime_legs' &&
+        Math.abs(player.x - pd.x) < pd.halfW &&
+        player.y >= GY() - 4
+      ) {
+        player.slowTimer = 10;
+      }
       if (pd.life <= 0) this.puddles.splice(i, 1);
     }
 

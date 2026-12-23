@@ -4,6 +4,7 @@ import { Effects } from './effects';
 import { BARE_GAUGE_INTERNAL_SCALE, computePlayerStats, STARTER_EQUIPPED } from './equipmentData';
 import { Input } from './input';
 import {
+  drawChibiSlime,
   drawFloatingRuneTablet,
   getPlayerSpriteSet,
   PlayerSpriteSet,
@@ -78,6 +79,10 @@ export const Player: PlayerInterface & {
   wireTarget: WireTarget | null;
   afterimages: Afterimage[];
   scarf: ScarfNode[];
+  petX: number;
+  petY: number;
+  petVx: number;
+  petFacing: number;
   lastSkillLabel: string;
   lastSkillTimer: number;
   parryCount: number;
@@ -166,6 +171,10 @@ export const Player: PlayerInterface & {
   wireTarget: null,
   afterimages: [],
   scarf: [],
+  petX: 226,
+  petY: 238,
+  petVx: 0,
+  petFacing: 1,
   lastSkillLabel: '',
   lastSkillTimer: 0,
   parryCount: 0,
@@ -269,6 +278,10 @@ export const Player: PlayerInterface & {
     this.attackHitIds.clear();
     this.afterimages = [];
     this.scarf = Array.from({ length: 7 }, () => ({ x: this.x, y: GY - 13 }));
+    this.petX = this.x - this.facing * 14;
+    this.petY = GY;
+    this.petVx = 0;
+    this.petFacing = this.facing;
     this.lastSkillLabel = '';
     this.lastSkillTimer = 0;
     this.parryCount = 0;
@@ -433,25 +446,40 @@ export const Player: PlayerInterface & {
     this.multiHitStep = 0;
 
     const wp = this.equipStats.weaponPalette;
+    const reachSteps = this.equipStats.comboReachSteps;
 
     if (type === 'NORMAL1') {
       this.consumeStamina(10);
       this.vx = this.facing * 1.8;
       Sound.slash(1);
-      Effects.addSlash(this.x + this.facing * 10, this.y - 10, this.facing > 0 ? -0.2 : Math.PI + 0.2, 24, 1.8, wp.slashLight);
-      this.lastSkillLabel = '斬撃 I (長押しで溜めへ)';
+      const r1 = reachSteps ? reachSteps[0] : 24;
+      Effects.addSlash(this.x + this.facing * (reachSteps ? 11 : 10), this.y - 10, this.facing > 0 ? -0.2 : Math.PI + 0.2, r1, 1.8, wp.slashLight);
+      if (reachSteps) {
+        Effects.spawnParticles(this.x + this.facing * (r1 * 0.72), this.y - 11, '#8af8e8', 4, 2.2, 1.5);
+      }
+      this.lastSkillLabel = reachSteps ? '伸縮斬 I (長押しで溜めへ)' : '斬撃 I (長押しで溜めへ)';
     } else if (type === 'NORMAL2') {
       this.consumeStamina(12);
       this.vx = this.facing * 2.4;
       Sound.slash(2);
-      Effects.addSlash(this.x + this.facing * 11, this.y - 11, this.facing > 0 ? 0.2 : Math.PI - 0.2, 27, 2.0, wp.slashLight);
-      this.lastSkillLabel = '斬撃 II';
+      const r2 = reachSteps ? reachSteps[1] : 27;
+      Effects.addSlash(this.x + this.facing * (reachSteps ? 14 : 11), this.y - 11, this.facing > 0 ? 0.2 : Math.PI - 0.2, r2, 2.0, wp.slashLight);
+      if (reachSteps) {
+        Effects.spawnParticles(this.x + this.facing * (r2 * 0.8), this.y - 11, '#30baa8', 7, 2.8, 1.8);
+      }
+      this.lastSkillLabel = reachSteps ? '伸縮斬 II（延伸）' : '斬撃 II';
     } else if (type === 'NORMAL3') {
       this.consumeStamina(16);
       this.vx = this.facing * 3.8;
       Sound.slash(3);
-      Effects.addSlash(this.x + this.facing * 12, this.y - 11, this.facing > 0 ? 0 : Math.PI, 34, 2.4, wp.slashHeavy, true);
-      this.lastSkillLabel = '重撃フィニッシュ';
+      const r3 = reachSteps ? reachSteps[2] : 34;
+      Effects.addSlash(this.x + this.facing * (reachSteps ? 18 : 12), this.y - 11, this.facing > 0 ? 0 : Math.PI, r3, 2.4, wp.slashHeavy, true);
+      if (reachSteps) {
+        Effects.addSlash(this.x + this.facing * 22, this.y - 11, this.facing > 0 ? -0.08 : Math.PI + 0.08, r3 - 4, 1.6, '#e8ffff', true);
+        Effects.spawnParticles(this.x + this.facing * (r3 * 0.85), this.y - 11, '#8af8e8', 11, 3.4, 2.0);
+        Effects.spawnParticles(this.x + this.facing * (r3 * 0.7), this.y - 11, '#e8ffff', 5, 2.6, 1.5);
+      }
+      this.lastSkillLabel = reachSteps ? '伸縮斬 III（最大延伸！）' : '重撃フィニッシュ';
     } else if (type === 'AIR_SLASH') {
       this.consumeStamina(10);
       this.airSlashCount++;
@@ -735,6 +763,13 @@ export const Player: PlayerInterface & {
         s.x = BossUtil.lerp(s.x, this.x, 0.35);
         s.y = BossUtil.lerp(s.y, this.y - 11, 0.35);
       }
+      // Chibi Slime stays grounded directly beneath the player even while engulfed/airborne
+      const petTargetEng = Math.max(18, Math.min(WW - 18, this.x - this.facing * 14));
+      const dxEng = petTargetEng - this.petX;
+      this.petVx = Math.max(-8.5, Math.min(8.5, this.petVx * Math.pow(0.76, dt) + dxEng * 0.032 * dt));
+      this.petX = Math.max(18, Math.min(WW - 18, this.petX + this.petVx * dt));
+      this.petY = GY;
+      this.petFacing = Math.abs(dxEng) > 3 ? (dxEng >= 0 ? 1 : -1) : this.facing;
       return;
     }
 
@@ -758,7 +793,8 @@ export const Player: PlayerInterface & {
     if (this.plungeCooldown > 0) this.plungeCooldown -= dt;
     if (this.dashCooldown > 0) this.dashCooldown -= dt;
     if (this.wireCooldown > 0) this.wireCooldown -= dt;
-    if (this.slowTimer > 0) this.slowTimer -= dt;
+    if (this.equipStats.equippedLegsId === 'slime_legs') this.slowTimer = 0;
+    else if (this.slowTimer > 0) this.slowTimer -= dt;
     if (this.reverseTimer > 0) this.reverseTimer = Math.max(0, this.reverseTimer - dt);
     if (this.quickChargeTimer > 0) this.quickChargeTimer -= dt;
     if (this.staminaRegenDelay > 0) this.staminaRegenDelay -= dt;
@@ -792,7 +828,8 @@ export const Player: PlayerInterface & {
     const isLightAttack = this.state === 'ATTACK' && (this.attackType === 'NORMAL1' || this.attackType === 'NORMAL2');
     const isCancelableAir = this.state === 'ATTACK' && this.attackType === 'AIR_SLASH';
     const canLightCancel = (isLightAttack || isCancelableAir) && (this.stateTimer >= 3 || this.attackHitIds.size > 0);
-    const canComboChain = isLightAttack && this.stateTimer >= 9;
+    const chainThr = this.equipStats.attackSpeedMult > 1 ? Math.max(6, Math.round(9 / this.equipStats.attackSpeedMult)) : 9;
+    const canComboChain = isLightAttack && this.stateTimer >= chainThr;
     const canExitParry = this.state === 'PARRY' && (this.guardedThisParry || this.stateTimer >= 8);
     const isCharging = this.state === 'CHARGE';
 
@@ -1036,7 +1073,7 @@ export const Player: PlayerInterface & {
       if (this.stateTimer >= 15 && !this.healedThisUse) {
         this.healedThisUse = true;
         this.flasks = Math.max(0, this.flasks - 1);
-        const healAmt = 50;
+        const healAmt = 50 + (this.equipStats.healBonus ?? 0);
         this.hp = Math.min(this.maxHp, this.hp + healAmt);
         this.stamina = this.maxStamina;
         this.staminaExhausted = false;
@@ -1200,6 +1237,7 @@ export const Player: PlayerInterface & {
           if (this.stateTimer >= 2 && this.stateTimer <= 14) this.checkAttackHit(boss);
         }
 
+        const spd = this.equipStats.attackSpeedMult || 1;
         const endDur =
           this.attackType === 'ULT' || this.attackType === 'TRUE_ULT'
             ? 28
@@ -1208,13 +1246,13 @@ export const Player: PlayerInterface & {
                 ? 28
                 : 22
               : this.attackType === 'NORMAL3'
-                ? 24
+                ? Math.max(16, Math.round(24 / spd))
                 : this.attackType === 'UPPER' ||
                     this.attackType === 'STINGER' ||
                     this.attackType === 'COUNTER' ||
                     this.attackType === 'AIR_SLASH'
                   ? 17
-                  : 14;
+                  : Math.max(10, Math.round(14 / spd));
         if (this.stateTimer >= endDur) this.state = this.grounded ? 'IDLE' : 'JUMP';
       }
     } else if (this.state === 'HURT') {
@@ -1289,11 +1327,11 @@ export const Player: PlayerInterface & {
       if (this.afterimages[i].alpha <= 0) this.afterimages.splice(i, 1);
     }
 
-    const isVolcCloak =
+    const isHighCollarCloak =
       this.equipStats.accessoryVisualStyle === 'cloak' &&
       this.equipStats.equippedBodyId === 'volc_body';
-    let prevX = this.x - this.facing * (isVolcCloak ? 4 : 2);
-    let prevY = this.y - (isVolcCloak ? 15 : 13);
+    let prevX = this.x - this.facing * (isHighCollarCloak ? 4 : 2);
+    let prevY = this.y - (isHighCollarCloak ? 15 : 13);
     for (let i = 0; i < this.scarf.length; i++) {
       const s = this.scarf[i];
       s.x += -this.facing * 0.85 - this.vx * 0.15;
@@ -1308,22 +1346,37 @@ export const Player: PlayerInterface & {
       prevX = s.x;
       prevY = s.y;
     }
+
+    // Chibi Slime pet ALWAYS stays grounded on Const.GROUND_Y underneath the player (never airborne during wire/jump)
+    const petTargetX = Math.max(18, Math.min(WW - 18, this.x - this.facing * 14));
+    const dxPet = petTargetX - this.petX;
+    this.petVx = Math.max(-8.5, Math.min(8.5, this.petVx * Math.pow(0.76, dt) + dxPet * 0.032 * dt));
+    this.petX = Math.max(18, Math.min(WW - 18, this.petX + this.petVx * dt));
+    this.petY = GY;
+    if (Math.abs(dxPet) > 3) this.petFacing = dxPet >= 0 ? 1 : -1;
+    else this.petFacing = this.facing;
   },
 
   checkAttackHit(boss) {
     if (!boss || boss.isDead()) return;
+    const reachSteps = this.equipStats.comboReachSteps;
     let hx = this.x + this.facing * 18;
     let hy = this.y - 12;
-    let reach = 26;
+    let reach = reachSteps ? reachSteps[0] : 26;
     let baseDmg = 26;
     let postureDmg = 8;
 
     if (this.attackType === 'NORMAL2') {
       baseDmg = 32;
+      if (reachSteps) {
+        reach = reachSteps[1];
+        hx = this.x + this.facing * 21;
+      }
       postureDmg = 10;
     } else if (this.attackType === 'NORMAL3') {
       baseDmg = 60;
-      reach = 34;
+      reach = reachSteps ? reachSteps[2] : 34;
+      if (reachSteps) hx = this.x + this.facing * 26;
       postureDmg = 20;
     } else if (this.attackType === 'AIR_SLASH') {
       baseDmg = 28;
@@ -1584,11 +1637,20 @@ export const Player: PlayerInterface & {
       return;
     }
 
+    const yellowReduced =
+      canParry && !options?.purpleGuardBreak && this.equipStats.yellowDamageMult < 1 && rawDmg > 0;
+    const effDmg = yellowReduced
+      ? Math.max(1, Math.round(rawDmg * this.equipStats.yellowDamageMult))
+      : rawDmg;
+
     if (canParry && this.state === 'PARRY') {
       this.guardedThisParry = true;
       this._onTrainingEvent?.({ type: 'GUARD_EARLY' });
-      const chip = Math.max(1, Math.round(rawDmg * 0.25));
+      const chip = Math.max(1, Math.round(effDmg * 0.25));
       this.hp = Math.max(0, this.hp - chip);
+      if (yellowReduced) {
+        Effects.spawnParticles(this.x, this.y - 10, '#8af8e8', 6, 2.4, 1.5);
+      }
       if (options?.noKnockback) {
         this.invulnTimer = 14;
         Sound.guard();
@@ -1617,14 +1679,14 @@ export const Player: PlayerInterface & {
         }
       }
     } else if (options?.noKnockback) {
-      this.hp = Math.max(0, this.hp - rawDmg);
+      this.hp = Math.max(0, this.hp - effDmg);
       this.invulnTimer = 14;
       Sound.slimeSquish();
       Effects.triggerFlash(0.18, '#ff4444');
-      Effects.spawnParticles(this.x, this.y - 10, '#ff4444', 10, 2.8, 1.5);
-      Effects.spawnFloatingText(this.x, this.y - 24, `-${rawDmg}`, '#ff6666', 19);
+      Effects.spawnParticles(this.x, this.y - 10, yellowReduced ? '#8af8e8' : '#ff4444', 10, 2.8, 1.5);
+      Effects.spawnFloatingText(this.x, this.y - 24, `-${effDmg}`, yellowReduced ? '#8af8e8' : '#ff6666', 19);
     } else {
-      this.hp = Math.max(0, this.hp - rawDmg);
+      this.hp = Math.max(0, this.hp - effDmg);
       this.invulnTimer = 26;
       if (options?.stunFrames && options.stunFrames > 0) {
         this.state = 'GUARD_BREAK';
@@ -1636,13 +1698,22 @@ export const Player: PlayerInterface & {
       this.vx = knockDir * (options?.knockSpeedX ?? (options?.stunFrames ? 2.4 : 4.5));
       this.vy = options?.knockSpeedY ?? (options?.stunFrames ? -0.8 : -2.6);
       if (!options?.stunFrames) this.grounded = false;
-      if (rawDmg > 0) {
+      if (effDmg > 0) {
         this.currentHitCombo = 0;
         Sound.damage();
         Effects.triggerHitStop(8, 5.5);
         Effects.triggerFlash(0.35, '#ff2222');
         Effects.spawnParticles(this.x, this.y - 10, '#ff4444', 18, 3.8, 2);
-        Effects.spawnFloatingText(this.x, this.y - 24, `-${rawDmg}`, '#ff5555', 24);
+        if (yellowReduced) {
+          Effects.spawnParticles(this.x, this.y - 10, '#8af8e8', 8, 2.8, 1.6);
+        }
+        Effects.spawnFloatingText(
+          this.x,
+          this.y - 24,
+          yellowReduced ? `-${effDmg} (軽減)` : `-${effDmg}`,
+          yellowReduced ? '#8af8e8' : '#ff5555',
+          yellowReduced ? 22 : 24
+        );
       } else {
         Sound.guard();
         Effects.triggerHitStop(6, 4.0);
@@ -1738,6 +1809,18 @@ export const Player: PlayerInterface & {
         this.y,
         this.facing,
         performance.now(),
+        this.equipStats.accessoryPrimaryColor,
+        this.equipStats.accessoryAccentColor
+      );
+    } else if (this.equipStats.accessoryVisualStyle === 'slime_pet' && this.state !== 'DEAD') {
+      // Grounded Chibi Slime companion trailing directly beneath the player on Const.GROUND_Y
+      drawChibiSlime(
+        ctx,
+        this.petX,
+        Const.GROUND_Y,
+        this.petFacing,
+        performance.now(),
+        Math.abs(this.petVx) > 0.25,
         this.equipStats.accessoryPrimaryColor,
         this.equipStats.accessoryAccentColor
       );

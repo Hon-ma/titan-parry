@@ -209,6 +209,21 @@ const VOLC_LEGS_MAP = [
   '.GGYkkGGY.', // 21 gold boot toes/soles + crisp black leg gap
 ];
 
+function pxAlpha(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: string,
+  alpha: number
+) {
+  const prev = g.globalAlpha;
+  g.globalAlpha = prev * alpha;
+  px(g, x, y, w, h, color);
+  g.globalAlpha = prev;
+}
+
 // Volcanos Colossal Greatsword (drawn via helper in drawWeapon for clean symmetry & blade notches)
 
 const ABYSS_CLOAK_MAP = [
@@ -266,6 +281,36 @@ function drawHead(
   } else if (headId === 'volc_head') {
     // 1:1 transcription from reference image: 3/4 right-facing helm, horizontal cyan visor, gold crown peak, diagonal gold-tipped horns, crisp black neck divider
     plotMap(g, rig.headX - 6, rig.headY - 7, VOLC_HEAD_MAP);
+  } else if (headId === 'slime_head') {
+    // 1. Opaque bare head (hair, warm skin, dark eye) shows cleanly through translucent full-coverage slime dome
+    px(g, hx, hy, 6, 5, SKIN_MID);
+    px(g, hx + 4, hy + 1, 2, 3, SKIN_LIGHT);
+    px(g, hx, hy + 4, 5, 1, SKIN_DARK);
+    px(g, hx - 1, hy - 1, 7, 2, HAIR_MID);
+    px(g, hx - 1, hy, 2, 4, HAIR_DARK);
+    px(g, hx + 1, hy - 1, 3, 1, '#4d4766');
+    px(g, hx + 5, hy, 1, 1, HAIR_DARK);
+    px(g, hx + 4, hy + 2, 1, 1, '#101420');
+    px(g, hx + 5, hy + 2, 1, 1, '#1f283b');
+
+    // 2. Full-coverage smooth rounded translucent crystal-aqua slime dome & cute top droplet
+    pxAlpha(g, hx + 1, hy - 3, 2, 1, '#28b8ac', 0.78);
+    pxAlpha(g, hx + 2, hy - 3, 1, 1, '#e6ffff', 0.94);
+    pxAlpha(g, hx - 1, hy - 2, 7, 1, '#28b8ac', 0.74);
+    pxAlpha(g, hx - 2, hy - 1, 9, 2, '#28b8ac', 0.62);
+    // Thicker jelly rim around back/sides + trailing drop
+    pxAlpha(g, hx - 2, hy + 1, 2, 4, '#1a7d79', 0.64);
+    pxAlpha(g, hx - 2, hy + 4, 2, 2, '#28b8ac', 0.68);
+    pxAlpha(g, hx + 5, hy + 1, 2, 4, '#28b8ac', 0.52);
+    // Clear translucent veil across face so hair, skin & eye show cleanly through aqua jelly
+    pxAlpha(g, hx, hy + 1, 5, 4, '#4fe0d2', 0.34);
+    // Glossy crown sheen & tiny specular bubble
+    pxAlpha(g, hx, hy - 2, 3, 1, '#e6ffff', 0.9);
+    pxAlpha(g, hx - 1, hy - 1, 1, 2, '#e6ffff', 0.88);
+    pxAlpha(g, hx + 4, hy - 1, 1, 1, '#8cfaf0', 0.86);
+    pxAlpha(g, hx, hy + 3, 1, 1, '#8cfaf0', 0.72);
+    // Subtle dark chin seam separating head cleanly from torso
+    pxAlpha(g, hx - 1, hy + 5, 7, 1, '#090a12', 0.75);
   } else {
     // Bare head: dark tousled hair + warm skin face
     px(g, hx, hy, 6, 5, SKIN_MID);
@@ -313,6 +358,38 @@ function drawLegs(
       px(g, kneeX + (isFront ? 1 : 0), kneeY, 1, 1, '#4cd5ff');
       px(g, x2, y2, 3, 1, isFront ? '#cc9436' : '#b8832c');
       px(g, x2 + 2, y2, 1, 1, '#fbd75d');
+    } else if (legsId === 'slime_legs') {
+      // 1. Opaque bare skin leg underneath
+      drawLimb(g, x1, y1 + 1, x2, y2, 2, isFront ? SKIN_MID : SKIN_DARK);
+      px(g, x2, y2, 3, 1, isFront ? SKIN_MID : SKIN_DARK);
+
+      // 2. Full-coverage translucent aqua-teal jelly leg wrap & glossy boots (single alpha pass, exact match to bare leg)
+      const painted = new Set<number>();
+      const lyStart = y1 + 1;
+      const steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - lyStart), 1);
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const lx = Math.round(x1 + (x2 - x1) * t);
+        const ly = Math.round(lyStart + (y2 - lyStart) * t);
+        for (let dy = 0; dy < 2; dy++) {
+          for (let dx = 0; dx < 2; dx++) {
+            const key = (ly + dy) * 64 + (lx + dx);
+            if (painted.has(key)) continue;
+            painted.add(key);
+            pxAlpha(g, lx + dx, ly + dy, 1, 1, isFront ? '#28b8ac' : '#1a7d79', isFront ? 0.54 : 0.6);
+          }
+        }
+      }
+      if (isFront) {
+        const midX = Math.round((x1 + x2) * 0.5);
+        const midY = Math.round((y1 + y2) * 0.5);
+        pxAlpha(g, midX + 1, midY, 1, 1, '#8cfaf0', 0.85);
+      }
+      // Rounded translucent gel boot coating + glossy toe specular
+      pxAlpha(g, x2, y2 - 1, 2, 1, isFront ? '#28b8ac' : '#1a7d79', 0.66);
+      pxAlpha(g, x2, y2, 3, 1, isFront ? '#1a7d79' : '#115e5d', 0.72);
+      pxAlpha(g, x2 + 1, y2 - 1, 1, 1, '#8cfaf0', isFront ? 0.9 : 0.7);
+      pxAlpha(g, x2 + 2, y2, 1, 1, '#e6ffff', isFront ? 0.92 : 0.74);
     } else {
       // Bare legs (skin tone) below white briefs
       drawLimb(g, x1, y1 + 1, x2, y2, 2, isFront ? SKIN_MID : SKIN_DARK);
@@ -322,17 +399,28 @@ function drawLegs(
 
   // Back leg first
   drawOneLeg(rig.backLeg, false);
-  // Bare white briefs/shorts ("白のパンツだけ履かせてあげて")
-  if (!legsId) {
+  // Bare white briefs remain subtly visible through translucent slime pelvis wrap
+  if (!legsId || legsId === 'slime_legs') {
     px(g, rig.torsoX - 3, rig.torsoY + 2, 6, 3, UNDER_DARK);
     px(g, rig.torsoX - 2, rig.torsoY + 2, 5, 2, UNDER_LIGHT);
     px(g, rig.torsoX - 3, rig.torsoY + 2, 6, 1, '#dce5f4');
+    if (legsId === 'slime_legs') {
+      pxAlpha(g, rig.torsoX - 3, rig.torsoY + 2, 6, 3, '#28b8ac', 0.56);
+      pxAlpha(g, rig.torsoX - 3, rig.torsoY + 2, 6, 1, '#115e5d', 0.52);
+    }
   }
   drawOneLeg(rig.frontLeg, true);
-  // Keep front waistband crisp when bare legs
-  if (!legsId) {
+  // Keep front waistband crisp & clean leg gap on idle
+  if (!legsId || legsId === 'slime_legs') {
     px(g, rig.torsoX - 2, rig.torsoY + 2, 5, 2, UNDER_LIGHT);
     px(g, rig.torsoX, rig.torsoY + 3, 1, 1, UNDER_DARK);
+    if (legsId === 'slime_legs') {
+      pxAlpha(g, rig.torsoX - 2, rig.torsoY + 2, 5, 2, '#28b8ac', 0.52);
+      pxAlpha(g, rig.torsoX + 1, rig.torsoY + 2, 2, 1, '#4fe0d2', 0.55);
+      if (pose === 'idle') {
+        px(g, rig.torsoX - 1, rig.torsoY + 4, 1, 4, '#090a12');
+      }
+    }
   }
 }
 
@@ -373,6 +461,39 @@ function drawTorso(
       rig.torsoY - 5,
       pose === 'idle' ? VOLC_BODY_MAP : VOLC_BODY_NO_ARMS_MAP
     );
+  } else if (bodyId === 'slime_body') {
+    // 1. Opaque bare torso underneath so skin subtly shines through the full-coverage translucent slime shell
+    px(g, tx, ty, 6, 5, SKIN_MID);
+    px(g, tx, ty, 1, 5, SKIN_DARK);
+    px(g, tx + 2, ty, 3, 2, SKIN_LIGHT);
+    px(g, tx + 2, ty + 2, 2, 1, SKIN_DARK);
+    px(g, tx + 1, ty + 3, 4, 1, SKIN_DARK);
+    if (!legsId || legsId === 'slime_legs') {
+      px(g, tx, ty + 5, 6, 1, UNDER_LIGHT);
+    }
+
+    // 2. Full-coverage smooth rounded translucent crystal-aqua slime tunic
+    pxAlpha(g, tx - 1, ty, 8, 1, '#4fe0d2', 0.66);
+    pxAlpha(g, tx - 1, ty + 1, 8, 4, '#28b8ac', 0.5);
+    pxAlpha(g, tx - 1, ty + 1, 1, 3, '#1a7d79', 0.62);
+    pxAlpha(g, tx, ty + 1, 1, 4, '#1a7d79', 0.56);
+    pxAlpha(g, tx + 6, ty + 1, 1, 3, '#1a7d79', 0.58);
+    // Glossy shoulder highlights
+    pxAlpha(g, tx, ty, 2, 1, '#e6ffff', 0.9);
+    pxAlpha(g, tx + 4, ty, 2, 1, '#8cfaf0', 0.85);
+    // Soft wavy bottom hem wrapping cleanly to waist
+    pxAlpha(g, tx, ty + 4, 6, 1, '#1a7d79', 0.58);
+    pxAlpha(g, tx + 2, ty + 5, 1, 1, '#28b8ac', 0.6);
+    if (legsId) {
+      pxAlpha(g, tx, ty + 5, 6, 1, '#115e5d', 0.64);
+    }
+    // Crisp one-point glowing pink-magenta core gem nestled cleanly on chest
+    pxAlpha(g, tx + 3, ty + 1, 2, 3, '#115e5d', 0.85);
+    pxAlpha(g, tx + 2, ty + 2, 4, 1, '#115e5d', 0.85);
+    px(g, tx + 3, ty + 2, 2, 1, '#e03c7c');
+    px(g, tx + 3, ty + 2, 1, 1, '#ff9ec2');
+    // Tiny crystal bubble glint on upper-left chest
+    pxAlpha(g, tx + 1, ty + 2, 1, 1, '#e6ffff', 0.88);
   } else {
     // Bare muscular torso
     px(g, tx, ty, 6, 5, SKIN_MID);
@@ -394,6 +515,32 @@ function drawArm(
   isFront: boolean
 ) {
   const [x1, y1, x2, y2] = arm;
+  if (bodyId === 'slime_body') {
+    // Full-coverage translucent aqua-teal slime sleeves & gloves over bare arms (single alpha pass)
+    drawLimb(g, x1, y1, x2, y2, 2, isFront ? SKIN_MID : SKIN_DARK);
+    px(g, x2, y2, 2, 2, isFront ? SKIN_LIGHT : SKIN_DARK);
+    const painted = new Set<number>();
+    const steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1), 1);
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const ax = Math.round(x1 + (x2 - x1) * t);
+      const ay = Math.round(y1 + (y2 - y1) * t);
+      for (let dy = 0; dy < 2; dy++) {
+        for (let dx = 0; dx < 2; dx++) {
+          const key = (ay + dy) * 64 + (ax + dx);
+          if (painted.has(key)) continue;
+          painted.add(key);
+          pxAlpha(g, ax + dx, ay + dy, 1, 1, isFront ? '#28b8ac' : '#1a7d79', isFront ? 0.54 : 0.6);
+        }
+      }
+    }
+    pxAlpha(g, x2, y2, 2, 2, isFront ? '#4fe0d2' : '#115e5d', 0.58);
+    if (isFront) {
+      pxAlpha(g, x1, y1, 1, 1, '#8cfaf0', 0.85);
+      pxAlpha(g, x2 + 1, y2, 1, 1, '#e6ffff', 0.82);
+    }
+    return;
+  }
   let col = isFront ? SKIN_MID : SKIN_DARK;
   let handCol = isFront ? SKIN_LIGHT : SKIN_DARK;
   if (bodyId === 'trav_body') {
@@ -430,9 +577,8 @@ function drawAccessoryOnBody(
   } else if (style === 'abyss_cloak') {
     // Subtle dark-navy back attachment tucked cleanly behind shoulder
     px(g, rig.torsoX - 4, rig.torsoY - 2, 1, 2, primary);
-  } else if (style === 'emblem') {
-    // Floating rune stone tablet is rendered dynamically via drawFloatingRuneTablet
-    // so it visibly hovers behind the player's shoulder without obscuring the armor.
+  } else if (style === 'emblem' || style === 'slime_pet') {
+    // Rendered dynamically via drawFloatingRuneTablet / drawChibiSlime
   }
 }
 
@@ -515,6 +661,94 @@ export function drawFloatingRuneTablet(
   ctx.fillStyle = pulse > 0.5 ? accentColor : primaryColor;
   ctx.fillRect(tx, moteY, 1, 1);
   ctx.restore();
+}
+
+export function drawChibiSlime(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  groundY: number,
+  facing: number,
+  nowMs: number,
+  isMoving: boolean,
+  primaryColor = '#3ad4c6',
+  accentColor = '#b8fff6'
+) {
+  // Always grounded cleanly on top of groundY with cute rounded-dome squish/hop bounce (max 2px)
+  const phase = nowMs * (isMoving ? 0.015 : 0.0055);
+  const hopRaw = Math.abs(Math.sin(phase));
+  const hopY = isMoving ? Math.round(hopRaw * 2.2) : 0;
+  const squishWide = isMoving ? hopRaw < 0.25 : Math.sin(phase) > 0.35;
+
+  const cx = Math.round(x);
+  const by = Math.round(groundY - 1 - hopY); // bottom outline rests cleanly on groundY - 1
+
+  // Subtle ground contact shadow
+  ctx.save();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+  ctx.fillRect(cx - 4, Math.round(groundY - 1), 9, 1);
+  ctx.restore();
+
+  // Pure glossy translucent aqua-teal squishy dome (11x7 idle, 11x6 squished; zero red/pink)
+  const ox = cx - 5;
+  const oy = by - (squishWide ? 5 : 6);
+  const dome = squishWide
+    ? [
+        '...kkkkk...',
+        '..khhtttk..',
+        '.khtttswtk.',
+        'kbttrtttbbk',
+        'kbbtttttbbk',
+        '.kkkkkkkkk.',
+      ]
+    : [
+        '....kkk....',
+        '..kkhhhkk..',
+        '.khtwttttk.',
+        '.khttttttk.',
+        'kbttttsttbk',
+        'kbbtttttbbk',
+        '.kkkkkkkkk.',
+      ];
+
+  for (let r = 0; r < dome.length; r++) {
+    const row = dome[r];
+    for (let c = 0; c < row.length; c++) {
+      const ch = row[c];
+      if (ch === '.') continue;
+      let col = '#090a12';
+      let alpha = 1;
+      if (ch === 'h') {
+        col = accentColor;
+        alpha = 0.94;
+      } else if (ch === 'w') {
+        col = '#f2ffff';
+        alpha = 0.98;
+      } else if (ch === 's') {
+        col = '#d8fffb';
+        alpha = 0.88;
+      } else if (ch === 't') {
+        col = primaryColor;
+        alpha = 0.82;
+      } else if (ch === 'r') {
+        col = '#69eee2';
+        alpha = 0.86;
+      } else if (ch === 'b') {
+        col = '#16857f';
+        alpha = 0.88;
+      }
+      pxAlpha(ctx, ox + c, oy + r, 1, 1, col, alpha);
+    }
+  }
+
+  // Cute tiny dark eyes facing forward (offset so both eyes stay cleanly inside dome)
+  const eyeY = by - 2;
+  if (facing >= 0) {
+    px(ctx, cx + 1, eyeY, 1, 1, '#090a12');
+    px(ctx, cx + 3, eyeY, 1, 1, '#090a12');
+  } else {
+    px(ctx, cx - 3, eyeY, 1, 1, '#090a12');
+    px(ctx, cx - 1, eyeY, 1, 1, '#090a12');
+  }
 }
 
 function drawWeapon(
@@ -687,6 +921,120 @@ function drawWeapon(
     return;
   }
 
+  if (weaponId === 'slime_sword') {
+    // Crystal-clear aqua-teal slime gel longsword with a clean one-point pink-magenta core gem in the hilt/guard
+    const plotSlime = (bx: number, by: number, color: string, alpha = 1) =>
+      pxAlpha(g, bx, by, 1, 1, color, alpha);
+    if (dir === 'REST_SIDE') {
+      // One-point glowing pink-magenta core pommel & deep sea-teal grip
+      plotSlime(17, 15, '#e03c7c');
+      plotSlime(18, 15, '#ff9ec2');
+      plotSlime(18, 14, '#115e5d');
+      plotSlime(19, 13, '#115e5d');
+      // Soft curved teardrop aqua gel crossguard with tiny pink-magenta core center gem
+      plotSlime(17, 11, '#115e5d');
+      plotSlime(18, 12, '#28b8ac');
+      plotSlime(19, 12, '#e03c7c');
+      plotSlime(20, 13, '#28b8ac');
+      plotSlime(21, 14, '#115e5d');
+      // Pure crystal-clear aqua gel blade with icy mint edge sheen & bubble highlight
+      for (let t = 1; t <= 8; t++) {
+        const cx = 19 + t;
+        const cy = 12 - t;
+        plotSlime(cx, cy, t >= 6 ? '#d8fffb' : t % 3 === 0 ? '#69eee2' : '#3ad4c6', 0.88);
+        plotSlime(cx - 1, cy, t >= 6 ? '#f2ffff' : t === 2 || t === 5 ? '#e8ffff' : '#69eee2', 0.94);
+        if (t <= 6) {
+          plotSlime(cx, cy + 1, '#167a75', 0.82);
+        }
+        if (t === 8) {
+          plotSlime(cx + 1, cy - 1, '#f2ffff', 1);
+        }
+      }
+    } else if (dir === 'RUN') {
+      px(g, x, y, 2, 2, '#115e5d');
+      px(g, x + 1, y + 1, 1, 1, '#e03c7c');
+      px(g, x - 1, y - 2, 1, 5, '#3ad4c6');
+      plotSlime(x - 1, y, '#ff9ec2');
+      for (let i = 0; i < 8; i++) {
+        const bx = x - 2 - i;
+        const by = y - Math.floor(i * 0.45);
+        plotSlime(bx, by - 1, i % 3 === 0 ? '#e8ffff' : '#69eee2', 0.92);
+        plotSlime(bx, by, i >= 6 ? '#d8fffb' : '#3ad4c6', 0.86);
+        if (i < 6) plotSlime(bx, by + 1, '#167a75', 0.82);
+      }
+    } else if (dir === 'REST_BACK') {
+      px(g, x - 1, y - 1, 2, 2, '#115e5d');
+      px(g, x, y, 1, 1, '#e03c7c');
+      px(g, x - 2, y - 2, 1, 4, '#3ad4c6');
+      plotSlime(x - 2, y, '#ff9ec2');
+      for (let i = 0; i < 8; i++) {
+        const bx = x - 3 - i;
+        const by = y - 1 - Math.floor(i * 0.6);
+        plotSlime(bx, by - 1, '#e8ffff', 0.92);
+        plotSlime(bx, by, i >= 6 ? '#d8fffb' : '#3ad4c6', 0.86);
+        if (i < 6) plotSlime(bx, by + 1, '#167a75', 0.82);
+      }
+    } else if (dir === 'JUMP') {
+      px(g, x, y, 2, 2, '#115e5d');
+      px(g, x, y + 1, 1, 1, '#e03c7c');
+      px(g, x + 1, y - 2, 1, 4, '#3ad4c6');
+      plotSlime(x + 1, y, '#ff9ec2');
+      for (let i = 0; i < 8; i++) {
+        const bx = x + 2 + i;
+        const by = y - 1 - Math.floor(i * 0.55);
+        plotSlime(bx, by - 1, '#e8ffff', 0.92);
+        plotSlime(bx, by, i >= 6 ? '#d8fffb' : '#3ad4c6', 0.86);
+        if (i < 6) plotSlime(bx, by + 1, '#167a75', 0.82);
+      }
+    } else if (dir === 'SLASH') {
+      // Sleek stretched horizontal crystal-aqua gel blade + one-point pink-magenta core gem in guard
+      px(g, x - 1, y - 2, 2, 5, '#3ad4c6');
+      px(g, x - 1, y, 1, 2, '#115e5d');
+      plotSlime(x, y, '#e03c7c');
+      plotSlime(x, y - 1, '#ff9ec2');
+      for (let i = 0; i < 10; i++) {
+        const bx = x + 1 + i;
+        if (i < 8) {
+          plotSlime(bx, y - 1, i % 2 === 0 ? '#e8ffff' : '#69eee2', 0.94);
+          plotSlime(bx, y, i >= 6 ? '#d8fffb' : '#3ad4c6', 0.88);
+          plotSlime(bx, y + 1, '#167a75', 0.82);
+        } else {
+          plotSlime(bx, y, '#f2ffff', 1);
+        }
+      }
+    } else if (dir === 'PARRY') {
+      px(g, x - 2, y + 1, 6, 1, '#3ad4c6');
+      px(g, x, y + 2, 1, 2, '#115e5d');
+      plotSlime(x, y + 1, '#e03c7c');
+      plotSlime(x + 1, y + 1, '#ff9ec2');
+      for (let i = 0; i < 9; i++) {
+        const by = y - i;
+        if (i < 7) {
+          plotSlime(x - 1, by, i % 2 === 0 ? '#e8ffff' : '#69eee2', 0.94);
+          plotSlime(x, by, i >= 5 ? '#d8fffb' : '#3ad4c6', 0.88);
+          plotSlime(x + 1, by, '#167a75', 0.82);
+        } else {
+          plotSlime(x, by, '#f2ffff', 1);
+        }
+      }
+    } else if (dir === 'PLUNGE') {
+      px(g, x - 2, y - 1, 6, 1, '#3ad4c6');
+      plotSlime(x, y - 1, '#e03c7c');
+      plotSlime(x + 1, y - 1, '#ff9ec2');
+      for (let i = 0; i < 8; i++) {
+        const by = y + i;
+        if (i < 6) {
+          plotSlime(x - 1, by, '#e8ffff', 0.94);
+          plotSlime(x, by, i >= 4 ? '#d8fffb' : '#3ad4c6', 0.88);
+          plotSlime(x + 1, by, '#167a75', 0.82);
+        } else {
+          plotSlime(x, by, '#f2ffff', 1);
+        }
+      }
+    }
+    return;
+  }
+
   if (dir === 'REST_SIDE') {
     // Angled greatsword held casually forward-up
     px(g, x, y - 1, 2, 2, pal.hilt);
@@ -805,10 +1153,11 @@ function buildPoseCanvas(pose: PlayerPoseKey, sel: PlayerVisualSelection): HTMLC
   g.imageSmoothingEnabled = false;
 
   const rig = POSE_RIGS[pose];
-  const isVolcIdleBody = sel.bodyId === 'volc_body' && pose === 'idle';
+  const isCustomIdleBody = sel.bodyId === 'volc_body' && pose === 'idle';
+  const usesHighCollar = sel.bodyId === 'volc_body';
 
-  // Back arm behind torso (skipped on volc_body idle where VOLC_BODY_MAP draws exact reference arms with black creases)
-  if (!isVolcIdleBody) {
+  // Back arm behind torso (skipped on custom idle body maps that draw exact arms with black creases)
+  if (!isCustomIdleBody) {
     drawArm(g, rig.backArm, sel.bodyId, false);
   }
   // Sword behind body only on RUN / REST_BACK
@@ -821,18 +1170,18 @@ function buildPoseCanvas(pose: PlayerPoseKey, sel: PlayerVisualSelection): HTMLC
   drawAccessoryOnBody(g, rig, sel.accessoryStyle, sel.accessoryPrimary, sel.accessoryAccent, sel.bodyId);
   // Torso armor / bare skin
   drawTorso(g, rig, sel.bodyId, sel.legsId, pose);
-  // Red scarf collar sits nicely on top of tunic collar (volc_body draws it at the neck after drawHead)
-  if (sel.accessoryStyle === 'cloak' && sel.bodyId !== 'volc_body') {
+  // Red scarf collar sits nicely on top of tunic collar (high-collar armors draw it at the neck after drawHead)
+  if (sel.accessoryStyle === 'cloak' && !usesHighCollar) {
     drawAccessoryOnBody(g, rig, sel.accessoryStyle, sel.accessoryPrimary, sel.accessoryAccent, sel.bodyId);
   }
   // Head / hood / horned helm
   drawHead(g, rig, sel.headId);
   // For volc_body, draw the crimson neck scarf right on top of the black neck seam under the visor
-  if (sel.accessoryStyle === 'cloak' && sel.bodyId === 'volc_body') {
+  if (sel.accessoryStyle === 'cloak' && usesHighCollar) {
     drawAccessoryOnBody(g, rig, sel.accessoryStyle, sel.accessoryPrimary, sel.accessoryAccent, sel.bodyId);
   }
-  // Front arm (skipped on volc_body idle so exact reference chest/pauldron/sword hand stays crisp)
-  if (!isVolcIdleBody) {
+  // Front arm (skipped on custom idle body maps so exact chest/pauldron/sword hand stays crisp)
+  if (!isCustomIdleBody) {
     drawArm(g, rig.frontArm, sel.bodyId, true);
   }
   // Foreground weapon

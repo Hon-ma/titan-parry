@@ -348,6 +348,142 @@ function renderIconToCanvas(id: string | null): HTMLCanvasElement {
       break;
     }
 
+    case 'slime_head': {
+      // Clean standalone empty rounded crystal-aqua slime hood/helm (ZERO skin/hair/eyes!)
+      px(g, 7, 2, 2, 1, '#28b8ac');
+      px(g, 7, 2, 1, 1, '#e6ffff');
+      px(g, 5, 3, 6, 1, '#28b8ac');
+      px(g, 3, 4, 10, 7, '#28b8ac');
+      // Soft darker depth rim on left/back & bottom
+      px(g, 3, 5, 2, 6, '#1a7d79');
+      px(g, 3, 10, 2, 2, '#1a7d79'); // cute tiny trailing gel drop
+      px(g, 4, 11, 7, 1, '#115e5d');
+      // Smooth upper dome glow & glossy specular arc
+      px(g, 5, 3, 4, 1, '#4fe0d2');
+      px(g, 4, 4, 7, 2, '#4fe0d2');
+      px(g, 5, 3, 2, 1, '#e6ffff');
+      px(g, 4, 4, 1, 2, '#e6ffff');
+      px(g, 10, 5, 1, 1, '#8cfaf0');
+      // Clean empty hollow face opening (deep shaded teal, reads clearly as wearable headgear)
+      px(g, 6, 6, 6, 4, '#0f3e42');
+      px(g, 7, 7, 4, 3, '#115e5d');
+      px(g, 7, 6, 4, 1, '#167a75');
+      break;
+    }
+
+    case 'slime_body': {
+      // Clean standalone empty rounded crystal-aqua slime armor/tunic with one-point pink-magenta core gem
+      // Soft rounded shoulders & short sleeves
+      px(g, 4, 3, 8, 1, '#4fe0d2');
+      px(g, 2, 4, 12, 3, '#28b8ac');
+      px(g, 2, 5, 2, 2, '#1a7d79');
+      px(g, 12, 5, 2, 2, '#1a7d79');
+      // Hollow neck collar opening
+      px(g, 6, 3, 4, 1, '#0f3e42');
+      // Smooth rounded chest & waist
+      px(g, 4, 5, 8, 6, '#28b8ac');
+      px(g, 4, 5, 1, 6, '#1a7d79');
+      px(g, 11, 5, 1, 6, '#1a7d79');
+      // Subtle wavy bottom hem
+      px(g, 4, 10, 8, 1, '#1a7d79');
+      px(g, 5, 11, 2, 1, '#28b8ac');
+      px(g, 9, 11, 2, 1, '#1a7d79');
+      px(g, 7, 11, 1, 2, '#4fe0d2');
+      // Glossy shoulder highlights & tiny bubble
+      px(g, 4, 4, 2, 1, '#e6ffff');
+      px(g, 10, 4, 2, 1, '#8cfaf0');
+      px(g, 5, 6, 1, 1, '#e6ffff');
+      // One-point glowing pink-magenta core gem centered cleanly on chest inside dark-teal bezel
+      px(g, 7, 6, 2, 3, '#115e5d');
+      px(g, 6, 7, 4, 1, '#115e5d');
+      px(g, 7, 7, 2, 1, '#e03c7c');
+      px(g, 7, 7, 1, 1, '#ff9ec2');
+      break;
+    }
+
+    case 'slime_legs': {
+      // Clean standalone empty pair of rounded crystal-aqua slime greaves/boots (ZERO skin!)
+      // Hollow dark-teal top waist/cuff openings
+      px(g, 3, 2, 4, 1, '#0f3e42');
+      px(g, 9, 2, 4, 1, '#0f3e42');
+      // Left leg
+      px(g, 3, 3, 4, 8, '#28b8ac');
+      px(g, 3, 3, 1, 8, '#1a7d79');
+      px(g, 5, 4, 2, 5, '#4fe0d2');
+      px(g, 2, 10, 5, 2, '#28b8ac');
+      px(g, 2, 11, 5, 1, '#115e5d');
+      px(g, 5, 6, 1, 1, '#e6ffff');
+      px(g, 3, 10, 2, 1, '#8cfaf0');
+      // Clean center leg gap
+      px(g, 7, 2, 2, 10, '#090a12');
+      // Right leg
+      px(g, 9, 3, 4, 8, '#28b8ac');
+      px(g, 12, 3, 1, 8, '#1a7d79');
+      px(g, 10, 4, 2, 5, '#4fe0d2');
+      px(g, 9, 10, 5, 2, '#28b8ac');
+      px(g, 9, 11, 5, 1, '#115e5d');
+      px(g, 10, 6, 1, 1, '#e6ffff');
+      px(g, 11, 10, 2, 1, '#8cfaf0');
+      break;
+    }
+
+    case 'slime_pet': {
+      // Pure cute crystal-aqua translucent squishy dome slime with sparkling bubbles & dark eyes
+      g.globalAlpha = 0.84;
+      px(g, 5, 4, 6, 2, '#3ad4c6');
+      px(g, 3, 6, 10, 5, '#16857f');
+      px(g, 4, 5, 8, 6, '#3ad4c6');
+      px(g, 2, 8, 12, 3, '#16857f');
+      px(g, 3, 7, 10, 3, '#3ad4c6');
+      px(g, 3, 11, 10, 1, '#167a75');
+      // Top-left glossy bubble specular & soft inner aqua glow
+      g.globalAlpha = 0.95;
+      px(g, 4, 5, 3, 1, '#b8fff6');
+      px(g, 3, 6, 1, 2, '#f2ffff');
+      px(g, 5, 6, 1, 1, '#f2ffff');
+      px(g, 6, 8, 2, 1, '#69eee2');
+      px(g, 5, 9, 1, 1, '#d8fffb');
+      // Cute dark eyes
+      g.globalAlpha = 1;
+      px(g, 9, 8, 1, 2, '#090a12');
+      px(g, 11, 8, 1, 2, '#090a12');
+      break;
+    }
+
+    case 'slime_sword': {
+      // Diagonal crystal-aqua translucent longsword with a clean one-point pink-magenta core gem in the hilt/guard
+      // One-point pink-magenta core pommel & deep sea-teal grip
+      px(g, 1, 13, 2, 2, '#e03c7c');
+      px(g, 2, 13, 1, 1, '#ff9ec2');
+      px(g, 2, 12, 2, 1, '#115e5d');
+      px(g, 3, 11, 2, 1, '#115e5d');
+      // Soft curved teardrop aqua gel crossguard with tiny pink-magenta core gem
+      px(g, 3, 8, 1, 2, '#167a75');
+      px(g, 4, 9, 2, 2, '#3ad4c6');
+      px(g, 5, 10, 2, 2, '#28b8ac');
+      px(g, 6, 11, 2, 1, '#167a75');
+      px(g, 4, 9, 1, 1, '#ff9ec2');
+      px(g, 5, 10, 1, 1, '#e03c7c');
+      // Crystal-clear translucent aqua gel blade with icy mint edge sheen & bubble sparkles
+      for (let i = 0; i < 7; i++) {
+        const bx = 6 + i;
+        const by = 9 - i;
+        g.globalAlpha = 0.94;
+        px(g, bx - 1, by, 1, 1, i % 2 === 0 ? '#e8ffff' : '#69eee2');
+        g.globalAlpha = 0.88;
+        px(g, bx, by, 1, 1, i >= 5 ? '#d8fffb' : '#3ad4c6');
+        if (i < 6) {
+          g.globalAlpha = 0.82;
+          px(g, bx, by + 1, 1, 1, '#167a75');
+        }
+      }
+      // Sparkling crystal-white tip
+      g.globalAlpha = 1;
+      px(g, 13, 2, 1, 1, '#f2ffff');
+      px(g, 12, 2, 1, 1, '#d8fffb');
+      break;
+    }
+
     default: {
       // Quiet fallback diamond
       px(g, 7, 4, 2, 8, '#8b97ae');

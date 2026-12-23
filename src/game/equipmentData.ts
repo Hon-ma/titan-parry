@@ -18,7 +18,7 @@ export interface MaterialDef {
   description: string;
   color: string;
   accentColor: string;
-  iconKind: 'shard' | 'flame' | 'core';
+  iconKind: 'shard' | 'flame' | 'core' | 'drop' | 'gel';
 }
 
 export interface CraftIngredient {
@@ -32,6 +32,7 @@ export interface EquipmentSetDef {
   armorIds: [string, string, string]; // head, body, legs
   bonusLabel: string;
   hpBonus?: number;
+  healBonus?: number;
   gaugeGainBonus?: number; // additive on top of bare 1.00x display baseline
   postureParryBonusMult?: number; // e.g. 0.3 => +30%
   postureChargeBonusMult?: number; // e.g. 0.3 => +30%
@@ -51,12 +52,15 @@ export interface EquipmentDef {
   parryGaugeBonus?: number;
   chargeHitGaugeBonus?: number;
   dashDistanceMult?: number;
+  yellowDamageMult?: number;
   accessoryVisualStyle?: AccessoryVisualStyle;
   accessoryPrimaryColor?: string;
   accessoryAccentColor?: string;
-  // Weapon tuning (extensible for future 5-hit weapons etc.)
+  // Weapon tuning (extensible for future 5-hit or stretching combo weapons)
   attackMult?: number;
+  attackSpeedMult?: number;
   comboCount?: number;
+  comboReachSteps?: [number, number, number];
   powerLabel?: string;
   intervalLabel?: string;
   comboLabel?: string;
@@ -148,6 +152,39 @@ export const MATERIALS: MaterialDef[] = [
     accentColor: '#ffe078',
     iconKind: 'core',
   },
+  {
+    id: 'slime_gel_drop',
+    name: '深淵の粘液',
+    rarity: 'COMMON',
+    sourceBossId: 'slime',
+    sourceLabel: 'ゲル・アビス',
+    description: '深淵に棲む粘体の滴り。透き通る蒼緑の液は冷たく、武具の被膜に弾力を与える。',
+    color: '#1a746c',
+    accentColor: '#8af8e8',
+    iconKind: 'drop',
+  },
+  {
+    id: 'slime_gel_chunk',
+    name: '蒼緑のゲル片',
+    rarity: 'COMMON',
+    sourceBossId: 'slime',
+    sourceLabel: 'ゲル・アビス',
+    description: 'ほどよい硬度を保ったゲル外皮の欠片。衝撃をしなやかに受け流す。',
+    color: '#30baa8',
+    accentColor: '#8af8e8',
+    iconKind: 'gel',
+  },
+  {
+    id: 'slime_abyss_core',
+    name: '深淵の核',
+    rarity: 'RARE',
+    sourceBossId: 'slime',
+    sourceLabel: 'ゲル・アビス',
+    description: 'ゲル・アビスの体内で脈打っていた桃紅色の生体核。伸縮と再生の力を秘める。',
+    color: '#e13776',
+    accentColor: '#ff91b9',
+    iconKind: 'core',
+  },
 ];
 
 export const MATERIAL_MAP: Record<string, MaterialDef> = Object.fromEntries(
@@ -171,6 +208,14 @@ export const EQUIPMENT_SETS: EquipmentSetDef[] = [
     postureParryBonusMult: 0.15,
     postureChargeBonusMult: 0.15,
     accentColor: '#d4a43e',
+  },
+  {
+    id: 'slime',
+    name: 'スライム一式',
+    armorIds: ['slime_head', 'slime_body', 'slime_legs'],
+    bonusLabel: '聖杯瓶の回復量 +10',
+    healBonus: 10,
+    accentColor: '#3ad4c6',
   },
 ];
 
@@ -305,7 +350,7 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     name: '太古のマント',
     setId: null,
     description: '鉄巨人が纏っていた金縁の深淵色のマント。重厚な布が踏み込みを軽く押し出す。',
-    dashDistanceMult: 1.2,
+    dashDistanceMult: 1.8,
     accessoryVisualStyle: 'abyss_cloak',
     accessoryPrimaryColor: '#232952',
     accessoryAccentColor: '#d4a43e',
@@ -346,6 +391,101 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
       { materialId: 'volc_ancient_core', count: 1 },
     ],
     accentColor: '#4cd4ff',
+  },
+
+  // === ゲル・アビス装備（スライムシリーズ） ===
+  {
+    id: 'slime_head',
+    slot: 'head',
+    name: 'スライムの兜',
+    setId: 'slime',
+    description: '透き通った蒼緑のスライムを丸く固めた兜。ぷるぷるとした艶やかな曲線が頭部をすっぽりと覆う。',
+    hpBonus: 12,
+    maxUpgradeLevel: 3,
+    recipe: [
+      { materialId: 'slime_gel_drop', count: 3 },
+      { materialId: 'slime_gel_chunk', count: 2 },
+    ],
+    accentColor: '#3ad4c6',
+  },
+  {
+    id: 'slime_body',
+    slot: 'body',
+    name: 'スライムの鎧',
+    setId: 'slime',
+    description: '蒼緑の粘体を全身に纏う柔らかな鎧。胸元には小さく輝く紅の核をひとつ宿している。',
+    hpBonus: 14,
+    maxUpgradeLevel: 3,
+    recipe: [
+      { materialId: 'slime_gel_drop', count: 3 },
+      { materialId: 'slime_gel_chunk', count: 3 },
+      { materialId: 'slime_abyss_core', count: 1 },
+    ],
+    accentColor: '#3ad4c6',
+  },
+  {
+    id: 'slime_legs',
+    slot: 'legs',
+    name: 'スライムの脚当て',
+    setId: 'slime',
+    description: '艶やかな蒼緑のスライムで脚をすっぽり覆う具足。丸く滑らかなつま先が軽やかな足運びを生む。',
+    hpBonus: 9,
+    maxUpgradeLevel: 3,
+    recipe: [
+      { materialId: 'slime_gel_drop', count: 2 },
+      { materialId: 'slime_gel_chunk', count: 2 },
+    ],
+    accentColor: '#3ad4c6',
+  },
+  {
+    id: 'slime_pet',
+    slot: 'accessory',
+    name: 'ちびスライム',
+    setId: null,
+    description: '深淵からついてきた小さなスライム。主人の後ろを地面に沿ってぷよぷよ跳ね、受け流せる一撃を和らげる。',
+    yellowDamageMult: 0.8,
+    accessoryVisualStyle: 'slime_pet',
+    accessoryPrimaryColor: '#3ad4c6',
+    accessoryAccentColor: '#b8fff6',
+    recipe: [
+      { materialId: 'slime_gel_drop', count: 2 },
+      { materialId: 'slime_gel_chunk', count: 2 },
+    ],
+    accentColor: '#3ad4c6',
+  },
+  {
+    id: 'slime_sword',
+    slot: 'weapon',
+    name: 'スライムの剣',
+    setId: null,
+    description: '澄んだ蒼緑の粘体を刃状に固めた伸縮自在の長剣。鍔に宿る紅の核とともに連撃の間合いが伸びる。',
+    attackMult: 0.85,
+    attackSpeedMult: 1.22,
+    comboCount: 3,
+    comboReachSteps: [28, 36, 46],
+    powerLabel: '控えめ',
+    intervalLabel: '速い',
+    comboLabel: '伸縮三段切り',
+    maxUpgradeLevel: 3,
+    weaponPalette: {
+      bladeDark: '#126361',
+      bladeMid: '#2cb3a8',
+      bladeLight: '#6eeede',
+      edgeGlow: '#e8ffff',
+      hilt: '#145a5a',
+      slashLight: '#4fe6d8',
+      slashHeavy: '#a4fff4',
+      slashUlt: '#e8ffff',
+      charge1: '#3ad4c6',
+      charge2: '#98fff2',
+      charge3: '#e8ffff',
+    },
+    recipe: [
+      { materialId: 'slime_gel_drop', count: 2 },
+      { materialId: 'slime_gel_chunk', count: 3 },
+      { materialId: 'slime_abyss_core', count: 1 },
+    ],
+    accentColor: '#3ad4c6',
   },
 ];
 
@@ -392,6 +532,32 @@ export const BOSS_DROP_TABLES: Record<string, BossDropTable> = {
     },
     rare: {
       materialId: 'volc_ancient_core',
+      chanceByRank: { C: 0.3, B: 0.5, A: 0.7, S: 0.95 },
+      pityByRank: { C: 4, B: 3, A: 2, S: 1 },
+    },
+  },
+  slime: {
+    bossId: 'slime',
+    common: {
+      C: [
+        { materialId: 'slime_gel_drop', min: 2, max: 3, chance: 1 },
+        { materialId: 'slime_gel_chunk', min: 2, max: 2, chance: 1 },
+      ],
+      B: [
+        { materialId: 'slime_gel_drop', min: 3, max: 4, chance: 1 },
+        { materialId: 'slime_gel_chunk', min: 2, max: 3, chance: 1 },
+      ],
+      A: [
+        { materialId: 'slime_gel_drop', min: 4, max: 5, chance: 1 },
+        { materialId: 'slime_gel_chunk', min: 3, max: 4, chance: 1 },
+      ],
+      S: [
+        { materialId: 'slime_gel_drop', min: 5, max: 6, chance: 1 },
+        { materialId: 'slime_gel_chunk', min: 4, max: 5, chance: 1 },
+      ],
+    },
+    rare: {
+      materialId: 'slime_abyss_core',
       chanceByRank: { C: 0.3, B: 0.5, A: 0.7, S: 0.95 },
       pityByRank: { C: 4, B: 3, A: 2, S: 1 },
     },
@@ -530,6 +696,9 @@ export function computePlayerStats(
   const postureParryMult = 1 + (activeSet?.postureParryBonusMult ?? 0);
   const postureChargeMult = 1 + (activeSet?.postureChargeBonusMult ?? 0);
   const dashDistanceMult = accessory?.dashDistanceMult ?? 1.0;
+  const healBonus = activeSet?.healBonus ?? 0;
+  const yellowDamageMult = accessory?.yellowDamageMult ?? 1.0;
+  const attackSpeedMult = weapon?.attackSpeedMult ?? 1.0;
 
   return {
     baseHp: BARE_BASE_HP,
@@ -543,6 +712,10 @@ export function computePlayerStats(
     parryGaugeBonus,
     chargeHitGaugeBonus,
     attackMult: weapon?.attackMult ?? 0.9, // bare rusty shortblade is slightly weaker than traveler sword
+    attackSpeedMult,
+    comboReachSteps: weapon?.comboReachSteps,
+    healBonus,
+    yellowDamageMult,
     dashDistanceMult,
     postureParryMult,
     postureChargeMult,

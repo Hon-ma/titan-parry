@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import {
   drawAbyssCloakPreview,
+  drawChibiSlime,
   drawFloatingRuneTablet,
   getPlayerSpriteSet,
   visualSelectionFromEquipped,
@@ -59,9 +60,9 @@ export function PlayerPreviewCanvas({ equipped, stats, pose }: PlayerPreviewCanv
 
       // Animated accessory behind player
       if (stats.accessoryVisualStyle === 'cloak') {
-        const isVolcBody = stats.equippedBodyId === 'volc_body';
-        const baseX = isVolcBody ? footX - 5 : footX - 4;
-        const baseY = isVolcBody ? footY - 15 : footY - 13;
+        const isHighCollar = stats.equippedBodyId === 'volc_body';
+        const baseX = isHighCollar ? footX - 5 : footX - 4;
+        const baseY = isHighCollar ? footY - 15 : footY - 13;
         ctx.fillStyle = stats.accessoryPrimaryColor;
         for (let i = 0; i < 6; i++) {
           const sx = baseX - i * 2;
@@ -85,6 +86,17 @@ export function PlayerPreviewCanvas({ equipped, stats, pose }: PlayerPreviewCanv
           footY,
           1,
           now,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor
+        );
+      } else if (stats.accessoryVisualStyle === 'slime_pet') {
+        drawChibiSlime(
+          ctx,
+          footX - 13,
+          footY,
+          1,
+          now,
+          pose === 'RUN',
           stats.accessoryPrimaryColor,
           stats.accessoryAccentColor
         );

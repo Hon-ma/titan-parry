@@ -208,11 +208,13 @@ export function EquipmentModal({
                   </span>
                 </div>
                 <div className="text-[10px] text-slate-400 text-right tabular-nums">
-                  {stats.dashDistanceMult > 1.001
-                    ? `回避ステップ距離 ×${stats.dashDistanceMult.toFixed(2)}`
-                    : stats.gaugeGainMult <= BARE_GAUGE_GAIN_MULT + 0.001
-                      ? `素体基準 (${bareRefPct}%) · 0→100に約137秒`
-                      : `裸の約${stats.gaugeGainMult.toFixed(1)}倍 · 0→100に約77秒`}
+                  {stats.yellowDamageMult < 0.999
+                    ? `黄色攻撃被ダメ -${Math.round((1 - stats.yellowDamageMult) * 100)}%`
+                    : stats.dashDistanceMult > 1.001
+                      ? `回避ステップ距離 ×${stats.dashDistanceMult.toFixed(2)}`
+                      : stats.gaugeGainMult <= BARE_GAUGE_GAIN_MULT + 0.001
+                        ? `素体基準 (${bareRefPct}%) · 0→100に約137秒`
+                        : `裸の約${stats.gaugeGainMult.toFixed(1)}倍 · 0→100に約77秒`}
                 </div>
               </div>
 
@@ -299,11 +301,13 @@ export function EquipmentModal({
                         ? `HP +${def.hpBonus}`
                         : def.slot === 'weapon'
                           ? `${def.powerLabel} / ${def.intervalLabel} / ${def.comboLabel}`
-                          : def.dashDistanceMult !== undefined
-                            ? `回避距離 ×${def.dashDistanceMult.toFixed(2)}`
-                            : def.gaugeGainBonus !== undefined
-                              ? `ゲージ +${def.gaugeGainBonus.toFixed(2)}×${def.parryGaugeBonus ? ` · パリィ+${def.parryGaugeBonus}` : ''}`
-                              : def.description
+                          : def.yellowDamageMult !== undefined && def.yellowDamageMult < 0.999
+                            ? `黄色攻撃被ダメ -${Math.round((1 - def.yellowDamageMult) * 100)}%`
+                            : def.dashDistanceMult !== undefined
+                              ? `回避距離 ×${def.dashDistanceMult.toFixed(2)}`
+                              : def.gaugeGainBonus !== undefined
+                                ? `ゲージ +${def.gaugeGainBonus.toFixed(2)}×${def.parryGaugeBonus ? ` · パリィ+${def.parryGaugeBonus}` : ''}`
+                                : def.description
                       : slot === 'weapon'
                         ? '錆びた短剣（0.90× / 三段切り）'
                         : slot === 'accessory'
@@ -355,7 +359,11 @@ export function EquipmentModal({
                                 className="text-[10px] font-mono-tech"
                                 style={{ color: def.accentColor }}
                               >
-                                {def.setId === 'traveler' ? '旅人シリーズ' : '黒鉄シリーズ'}
+                                {def.setId === 'traveler'
+                                  ? '旅人シリーズ'
+                                  : def.setId === 'slime'
+                                    ? 'スライムシリーズ'
+                                    : '黒鉄シリーズ'}
                               </span>
                             )}
                           </div>
@@ -377,6 +385,12 @@ export function EquipmentModal({
                         </p>
                         <div className="mt-1.5 text-[10px] font-mono-tech text-[#9ed8ff] tabular-nums">
                           {def.hpBonus ? `最大HP +${def.hpBonus}` : ''}
+                          {def.dashDistanceMult && def.dashDistanceMult > 1.001
+                            ? `回避距離 ×${def.dashDistanceMult.toFixed(2)}`
+                            : ''}
+                          {def.yellowDamageMult !== undefined && def.yellowDamageMult < 0.999
+                            ? `黄色攻撃被ダメ -${Math.round((1 - def.yellowDamageMult) * 100)}%`
+                            : ''}
                           {def.slot === 'weapon'
                             ? `攻撃力:${def.powerLabel}(${def.attackMult?.toFixed(2)}×) / 間隔:${def.intervalLabel} / ${def.comboLabel}`
                             : ''}
@@ -424,7 +438,7 @@ export function EquipmentModal({
               <div className="flex-1 flex flex-col min-h-0">
                 <div className="text-[11px] font-bold text-[#ffe066] px-0.5 mb-1.5 flex items-center gap-1.5">
                   <Hammer className="w-3.5 h-3.5" />
-                  <span>ヴォルカノス装備の鍛造</span>
+                  <span>討伐装備の鍛造</span>
                 </div>
                 <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
                   {craftableAll.map((def) => {

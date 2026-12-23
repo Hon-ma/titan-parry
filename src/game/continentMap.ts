@@ -3,6 +3,7 @@ import { getNodeDossier, isDossierVisible, MAP_NODE_DOSSIERS } from './bossDossi
 import { PixelArt } from './pixelArt';
 import {
   drawAbyssCloakPreview,
+  drawChibiSlime,
   drawFloatingRuneTablet,
   PlayerSpriteSet,
 } from './playerSprites';
@@ -2030,9 +2031,9 @@ export function drawContinentMap(
       ctx.scale(walker.facing, 1);
 
       if (stats.accessoryVisualStyle === 'cloak') {
-        const isVolcBody = stats.equippedBodyId === 'volc_body';
-        const baseX = isVolcBody ? -5 : -4;
-        const baseY = isVolcBody ? -15 : -13;
+        const isHighCollar = stats.equippedBodyId === 'volc_body';
+        const baseX = isHighCollar ? -5 : -4;
+        const baseY = isHighCollar ? -15 : -13;
         ctx.fillStyle = stats.accessoryPrimaryColor;
         for (let i = 0; i < 6; i++) {
           const sx = baseX - i * 2;
@@ -2056,6 +2057,17 @@ export function drawContinentMap(
           0,
           1,
           now,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor
+        );
+      } else if (stats.accessoryVisualStyle === 'slime_pet') {
+        drawChibiSlime(
+          ctx,
+          -13,
+          -bob,
+          1,
+          now,
+          walker.isMoving,
           stats.accessoryPrimaryColor,
           stats.accessoryAccentColor
         );
