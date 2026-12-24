@@ -5,6 +5,8 @@ import {
   drawAbyssCloakPreview,
   drawChibiSlime,
   drawFloatingRuneTablet,
+  drawStaticScarfTail,
+  drawTyrantTail,
   PlayerSpriteSet,
 } from './playerSprites';
 import { BossRecord, PlayerComputedStats } from './types';
@@ -2031,16 +2033,17 @@ export function drawContinentMap(
       ctx.scale(walker.facing, 1);
 
       if (stats.accessoryVisualStyle === 'cloak') {
-        const isHighCollar = stats.equippedBodyId === 'volc_body';
-        const baseX = isHighCollar ? -5 : -4;
-        const baseY = isHighCollar ? -15 : -13;
-        ctx.fillStyle = stats.accessoryPrimaryColor;
-        for (let i = 0; i < 6; i++) {
-          const sx = baseX - i * 2;
-          const sy = baseY + Math.round(Math.sin(now * 0.008 + i * 0.7) * 1.4 + i * 0.35);
-          const sz = i < 3 ? 2 : 1;
-          ctx.fillRect(sx, sy, sz, sz);
-        }
+        drawStaticScarfTail(
+          ctx,
+          0,
+          0,
+          1,
+          now,
+          stats.equippedBodyId,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor,
+          walker.isMoving
+        );
       } else if (stats.accessoryVisualStyle === 'abyss_cloak') {
         drawAbyssCloakPreview(
           ctx,
@@ -2070,6 +2073,18 @@ export function drawContinentMap(
           walker.isMoving,
           stats.accessoryPrimaryColor,
           stats.accessoryAccentColor
+        );
+      } else if (stats.accessoryVisualStyle === 'tail') {
+        drawTyrantTail(
+          ctx,
+          0,
+          0,
+          1,
+          now,
+          walker.isMoving,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor,
+          stats.equippedBodyId
         );
       }
 

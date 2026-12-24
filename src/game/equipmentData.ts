@@ -36,6 +36,8 @@ export interface EquipmentSetDef {
   gaugeGainBonus?: number; // additive on top of bare 1.00x display baseline
   postureParryBonusMult?: number; // e.g. 0.3 => +30%
   postureChargeBonusMult?: number; // e.g. 0.3 => +30%
+  lowHpAttackMult?: number; // e.g. 1.3 => +30% when hp/maxHp <= lowHpThreshold
+  lowHpThreshold?: number; // e.g. 0.3
   accentColor: string;
 }
 
@@ -52,7 +54,9 @@ export interface EquipmentDef {
   parryGaugeBonus?: number;
   chargeHitGaugeBonus?: number;
   dashDistanceMult?: number;
+  moveSpeedMult?: number;
   yellowDamageMult?: number;
+  damageTakenMult?: number;
   accessoryVisualStyle?: AccessoryVisualStyle;
   accessoryPrimaryColor?: string;
   accessoryAccentColor?: string;
@@ -185,6 +189,39 @@ export const MATERIALS: MaterialDef[] = [
     accentColor: '#ff91b9',
     iconKind: 'core',
   },
+  {
+    id: 'sand_carapace_shard',
+    name: '砂殻の破片',
+    rarity: 'COMMON',
+    sourceBossId: 'sandworm',
+    sourceLabel: 'デザート・イーター',
+    description: '灼熱の砂を潜り抜けてきた甲殻の破片。軽く硬質で、砂漠の武具に欠かせない。',
+    color: '#6d4235',
+    accentColor: '#a3714f',
+    iconKind: 'shard',
+  },
+  {
+    id: 'sand_fang_shard',
+    name: '穿孔の牙片',
+    rarity: 'COMMON',
+    sourceBossId: 'sandworm',
+    sourceLabel: 'デザート・イーター',
+    description: '岩盤すら削り取る暴君の鋸歯片。鋭い象牙色の断面が武器の切れ味を高める。',
+    color: '#c4ac88',
+    accentColor: '#f4e7c5',
+    iconKind: 'shard',
+  },
+  {
+    id: 'sand_scorched_core',
+    name: '灼熱の砂核',
+    rarity: 'RARE',
+    sourceBossId: 'sandworm',
+    sourceLabel: 'デザート・イーター',
+    description: '砂王の体内で赤熱し続ける琥珀色の生体核。窮地で激しい闘気を呼び覚ます。',
+    color: '#fe6521',
+    accentColor: '#feb532',
+    iconKind: 'core',
+  },
 ];
 
 export const MATERIAL_MAP: Record<string, MaterialDef> = Object.fromEntries(
@@ -216,6 +253,15 @@ export const EQUIPMENT_SETS: EquipmentSetDef[] = [
     bonusLabel: '聖杯瓶の回復量 +10',
     healBonus: 10,
     accentColor: '#3ad4c6',
+  },
+  {
+    id: 'sandworm',
+    name: '砂王一式',
+    armorIds: ['sand_head', 'sand_body', 'sand_legs'],
+    bonusLabel: 'HP30%以下のとき攻撃力 +30%（琥珀オーラ）',
+    lowHpAttackMult: 1.3,
+    lowHpThreshold: 0.3,
+    accentColor: '#e8a84b',
   },
 ];
 
@@ -307,7 +353,7 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     name: '黒鉄の角兜',
     setId: 'volcanos',
     description: '鉄巨人の面影を宿す金縁の角兜。額の縦裂から蒼い機光が鋭く覗く。',
-    hpBonus: 10,
+    hpBonus: 16,
     maxUpgradeLevel: 3,
     recipe: [
       { materialId: 'volc_iron_shard', count: 3 },
@@ -321,7 +367,7 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     name: '黒鉄の重鎧',
     setId: 'volcanos',
     description: '金装飾の肩甲を備えた古代兵器の重鎧。胸の円環炉心に蒼焔が静かに脈打つ。',
-    hpBonus: 12,
+    hpBonus: 20,
     maxUpgradeLevel: 3,
     recipe: [
       { materialId: 'volc_iron_shard', count: 4 },
@@ -336,7 +382,7 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     name: '黒鉄の脛当て',
     setId: 'volcanos',
     description: '黄金の鉄底と蒼い膝炉を備えた重装具足。大地を踏み抜くような重みを持つ。',
-    hpBonus: 8,
+    hpBonus: 14,
     maxUpgradeLevel: 3,
     recipe: [
       { materialId: 'volc_iron_shard', count: 2 },
@@ -350,6 +396,7 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     name: '太古のマント',
     setId: null,
     description: '鉄巨人が纏っていた金縁の深淵色のマント。重厚な布が踏み込みを軽く押し出す。',
+    hpBonus: 10,
     dashDistanceMult: 1.8,
     accessoryVisualStyle: 'abyss_cloak',
     accessoryPrimaryColor: '#232952',
@@ -400,7 +447,7 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     name: 'スライムの兜',
     setId: 'slime',
     description: '透き通った蒼緑のスライムを丸く固めた兜。ぷるぷるとした艶やかな曲線が頭部をすっぽりと覆う。',
-    hpBonus: 12,
+    hpBonus: 13,
     maxUpgradeLevel: 3,
     recipe: [
       { materialId: 'slime_gel_drop', count: 3 },
@@ -414,7 +461,7 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     name: 'スライムの鎧',
     setId: 'slime',
     description: '蒼緑の粘体を全身に纏う柔らかな鎧。胸元には小さく輝く紅の核をひとつ宿している。',
-    hpBonus: 14,
+    hpBonus: 16,
     maxUpgradeLevel: 3,
     recipe: [
       { materialId: 'slime_gel_drop', count: 3 },
@@ -429,7 +476,7 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     name: 'スライムの脚当て',
     setId: 'slime',
     description: '艶やかな蒼緑のスライムで脚をすっぽり覆う具足。丸く滑らかなつま先が軽やかな足運びを生む。',
-    hpBonus: 9,
+    hpBonus: 11,
     maxUpgradeLevel: 3,
     recipe: [
       { materialId: 'slime_gel_drop', count: 2 },
@@ -443,6 +490,7 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     name: 'ちびスライム',
     setId: null,
     description: '深淵からついてきた小さなスライム。主人の後ろを地面に沿ってぷよぷよ跳ね、受け流せる一撃を和らげる。',
+    hpBonus: 10,
     yellowDamageMult: 0.8,
     accessoryVisualStyle: 'slime_pet',
     accessoryPrimaryColor: '#3ad4c6',
@@ -486,6 +534,103 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
       { materialId: 'slime_abyss_core', count: 1 },
     ],
     accentColor: '#3ad4c6',
+  },
+
+  // === デザート・イーター装備（砂王シリーズ） ===
+  {
+    id: 'sand_head',
+    slot: 'head',
+    name: '砂王の角兜',
+    setId: 'sandworm',
+    description: '象牙の二本角を掲げた焦げ茶の甲殻兜。縦裂の奥で琥珀色の眼光が鋭く煌めく。',
+    hpBonus: 10,
+    maxUpgradeLevel: 3,
+    recipe: [
+      { materialId: 'sand_carapace_shard', count: 3 },
+      { materialId: 'sand_fang_shard', count: 2 },
+    ],
+    accentColor: '#e8a84b',
+  },
+  {
+    id: 'sand_body',
+    slot: 'body',
+    name: '砂王の重殻',
+    setId: 'sandworm',
+    description: '重ね合わせた砂色の外殻で仕立てた胸鎧。中央の琥珀核が主人の逆境に応えて熱を帯びる。',
+    hpBonus: 12,
+    maxUpgradeLevel: 3,
+    recipe: [
+      { materialId: 'sand_carapace_shard', count: 4 },
+      { materialId: 'sand_fang_shard', count: 2 },
+      { materialId: 'sand_scorched_core', count: 1 },
+    ],
+    accentColor: '#e8a84b',
+  },
+  {
+    id: 'sand_legs',
+    slot: 'legs',
+    name: '砂王の脛甲',
+    setId: 'sandworm',
+    description: '象牙の膝甲とつま先を備えた焦げ茶の具足。軽快な踏み込みで砂嵐の只中を駆け抜ける。',
+    hpBonus: 8,
+    maxUpgradeLevel: 3,
+    recipe: [
+      { materialId: 'sand_carapace_shard', count: 2 },
+      { materialId: 'sand_fang_shard', count: 2 },
+    ],
+    accentColor: '#e8a84b',
+  },
+  {
+    id: 'sand_tail',
+    slot: 'accessory',
+    name: '暴君の尾鰭',
+    setId: null,
+    description: '砂王のしなやかな尾鰭を模した装備。走るたびに大きくうねり、地上の足取りを一段と加速させる。',
+    hpBonus: 10,
+    moveSpeedMult: 1.2,
+    accessoryVisualStyle: 'tail',
+    accessoryPrimaryColor: '#6d4235',
+    accessoryAccentColor: '#f4e7c5',
+    recipe: [
+      { materialId: 'sand_carapace_shard', count: 2 },
+      { materialId: 'sand_fang_shard', count: 2 },
+    ],
+    accentColor: '#a3714f',
+  },
+  {
+    id: 'sand_sword',
+    slot: 'weapon',
+    name: '砂王の牙刃',
+    setId: null,
+    description: '暴君の牙を研ぎ上げた分厚い片刃剣。守りを薄くする危うさと引き換えに、鋭く重い連撃を叩き込む。',
+    attackMult: 1.25,
+    attackSpeedMult: 1.16,
+    damageTakenMult: 1.2,
+    comboCount: 3,
+    comboReachSteps: [23, 25, 29],
+    powerLabel: 'とても高め',
+    intervalLabel: '速い',
+    comboLabel: '短三段切り',
+    maxUpgradeLevel: 3,
+    weaponPalette: {
+      bladeDark: '#442723',
+      bladeMid: '#6d4235',
+      bladeLight: '#a3714f',
+      edgeGlow: '#f4e7c5',
+      hilt: '#0b0c10',
+      slashLight: '#f4e7c5',
+      slashHeavy: '#feb532',
+      slashUlt: '#fe6521',
+      charge1: '#a3714f',
+      charge2: '#feb532',
+      charge3: '#fe6521',
+    },
+    recipe: [
+      { materialId: 'sand_carapace_shard', count: 2 },
+      { materialId: 'sand_fang_shard', count: 3 },
+      { materialId: 'sand_scorched_core', count: 1 },
+    ],
+    accentColor: '#ffaa44',
   },
 ];
 
@@ -558,6 +703,32 @@ export const BOSS_DROP_TABLES: Record<string, BossDropTable> = {
     },
     rare: {
       materialId: 'slime_abyss_core',
+      chanceByRank: { C: 0.3, B: 0.5, A: 0.7, S: 0.95 },
+      pityByRank: { C: 4, B: 3, A: 2, S: 1 },
+    },
+  },
+  sandworm: {
+    bossId: 'sandworm',
+    common: {
+      C: [
+        { materialId: 'sand_carapace_shard', min: 2, max: 3, chance: 1 },
+        { materialId: 'sand_fang_shard', min: 2, max: 2, chance: 1 },
+      ],
+      B: [
+        { materialId: 'sand_carapace_shard', min: 3, max: 4, chance: 1 },
+        { materialId: 'sand_fang_shard', min: 2, max: 3, chance: 1 },
+      ],
+      A: [
+        { materialId: 'sand_carapace_shard', min: 4, max: 5, chance: 1 },
+        { materialId: 'sand_fang_shard', min: 3, max: 4, chance: 1 },
+      ],
+      S: [
+        { materialId: 'sand_carapace_shard', min: 5, max: 6, chance: 1 },
+        { materialId: 'sand_fang_shard', min: 4, max: 5, chance: 1 },
+      ],
+    },
+    rare: {
+      materialId: 'sand_scorched_core',
       chanceByRank: { C: 0.3, B: 0.5, A: 0.7, S: 0.95 },
       pityByRank: { C: 4, B: 3, A: 2, S: 1 },
     },
@@ -698,6 +869,10 @@ export function computePlayerStats(
   const dashDistanceMult = accessory?.dashDistanceMult ?? 1.0;
   const healBonus = activeSet?.healBonus ?? 0;
   const yellowDamageMult = accessory?.yellowDamageMult ?? 1.0;
+  const damageTakenMult = weapon?.damageTakenMult ?? 1.0;
+  const moveSpeedMult = accessory?.moveSpeedMult ?? 1.0;
+  const lowHpAttackMult = activeSet?.lowHpAttackMult ?? 1.0;
+  const lowHpThreshold = activeSet?.lowHpThreshold ?? 0;
   const attackSpeedMult = weapon?.attackSpeedMult ?? 1.0;
 
   return {
@@ -716,6 +891,10 @@ export function computePlayerStats(
     comboReachSteps: weapon?.comboReachSteps,
     healBonus,
     yellowDamageMult,
+    damageTakenMult,
+    moveSpeedMult,
+    lowHpAttackMult,
+    lowHpThreshold,
     dashDistanceMult,
     postureParryMult,
     postureChargeMult,

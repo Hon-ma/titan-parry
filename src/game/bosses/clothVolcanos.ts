@@ -1763,7 +1763,7 @@ export const ClothVolcanosBoss: BossEntity & {
     ctx.save();
     ctx.translate(bx + delayShake + flinchShake, 0);
     ctx.scale(-this.facing, 1);
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.7)';
+    const drawClothVolcanosBody = (ctx: CanvasRenderingContext2D) => {
 
     // Cheap wooden hula-hoop halo tied behind torso + cardboard tablets on strings!
     const haloLoc = this.upperToLocal(0, gy - 156);
@@ -1972,6 +1972,12 @@ export const ClothVolcanosBoss: BossEntity & {
       drawSwordArmAndBlade();
     }
     drawSwordPauldron();
+    };
+    if (this.hitFlash > 0) {
+      BossUtil.drawFlashed(ctx, '#ffffff', 0.44, drawClothVolcanosBody);
+    } else {
+      drawClothVolcanosBody(ctx);
+    }
     ctx.restore();
 
     // Defeated cardboard "K.O." sign sticking out

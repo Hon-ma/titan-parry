@@ -839,36 +839,40 @@ export const TrainingAutomaton: BossEntity & {
     ctx.save();
     ctx.translate(bx, by);
     ctx.scale(this.facing, 1);
+    const drawAutomaton = (c: CanvasRenderingContext2D) => {
+      // Back spinning brass gear halo
+      c.save();
+      c.translate(-4, -44 + crouch + breath * 0.6);
+      c.rotate(this.gearAngle);
+      c.drawImage(sp.gearHalo, -sp.gearHalo.width / 2, -sp.gearHalo.height / 2);
+      c.restore();
+
+      // Greaves / Legs
+      c.drawImage(sp.greaves, -17, -26 + crouch * 0.4);
+      c.drawImage(sp.greaves, -3, -26 + crouch * 0.4);
+
+      // Torso
+      c.drawImage(sp.torso, -sp.torso.width / 2, -62 + crouch + breath);
+
+      // Head + wire crystal
+      c.drawImage(sp.head, -sp.head.width / 2 + 2, -88 + crouch + breath * 1.1);
+
+      // Sword Arm + Pauldron
+      c.save();
+      c.translate(10, -48 + crouch + breath);
+      c.rotate(this.swingAngle);
+      c.drawImage(sp.armSword, -8, -11);
+      c.restore();
+      c.drawImage(sp.pauldron, -4, -60 + crouch + breath);
+    };
+
     if (this.flash > 0) {
-      ctx.filter = 'brightness(1.65)';
+      BossUtil.drawFlashed(ctx, '#ffffff', 0.42, drawAutomaton);
     } else if (this.state === 'REPAIRING') {
-      ctx.filter = 'brightness(1.25) hue-rotate(45deg)';
+      BossUtil.drawFlashed(ctx, '#ffe066', 0.28, drawAutomaton);
+    } else {
+      drawAutomaton(ctx);
     }
-
-    // Back spinning brass gear halo
-    ctx.save();
-    ctx.translate(-4, -44 + crouch + breath * 0.6);
-    ctx.rotate(this.gearAngle);
-    ctx.drawImage(sp.gearHalo, -sp.gearHalo.width / 2, -sp.gearHalo.height / 2);
-    ctx.restore();
-
-    // Greaves / Legs
-    ctx.drawImage(sp.greaves, -17, -26 + crouch * 0.4);
-    ctx.drawImage(sp.greaves, -3, -26 + crouch * 0.4);
-
-    // Torso
-    ctx.drawImage(sp.torso, -sp.torso.width / 2, -62 + crouch + breath);
-
-    // Head + wire crystal
-    ctx.drawImage(sp.head, -sp.head.width / 2 + 2, -88 + crouch + breath * 1.1);
-
-    // Sword Arm + Pauldron
-    ctx.save();
-    ctx.translate(10, -48 + crouch + breath);
-    ctx.rotate(this.swingAngle);
-    ctx.drawImage(sp.armSword, -8, -11);
-    ctx.restore();
-    ctx.drawImage(sp.pauldron, -4, -60 + crouch + breath);
 
     ctx.restore();
 

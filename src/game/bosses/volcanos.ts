@@ -2153,7 +2153,7 @@ export const VolcanosBoss: BossEntity & {
     ctx.save();
     ctx.translate(bx + delayShake + flinchShake, 0);
     ctx.scale(-this.facing, 1);
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.85)';
+    const drawVolcanosBody = (ctx: CanvasRenderingContext2D) => {
 
     // 背後の神域光輪・第2形態の翼
     const haloLoc = this.upperToLocal(0, gy - 156);
@@ -2375,6 +2375,12 @@ export const VolcanosBoss: BossEntity & {
       drawSwordArmAndBlade();
     }
     drawSwordPauldron();
+    };
+    if (this.hitFlash > 0) {
+      BossUtil.drawFlashed(ctx, '#ffffff', 0.48, drawVolcanosBody);
+    } else {
+      drawVolcanosBody(ctx);
+    }
     ctx.restore();
 
     if (this.state === 'WINDUP' && this.currentPattern !== 'METEOR_DROP') {

@@ -21,10 +21,15 @@ function drawCrispOutline(canvas: HTMLCanvasElement, color = '#090a12') {
     if (x < 0 || y < 0 || x >= w || y >= h) return false;
     return d[(y * w + x) * 4 + 3] > 180;
   };
+  const isSeed = (x: number, y: number) => {
+    if (!has(x, y)) return false;
+    const i = (y * w + x) * 4;
+    return !(d[i] <= 18 && d[i + 1] <= 18 && d[i + 2] <= 24);
+  };
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       if (has(x, y)) continue;
-      if (has(x - 1, y) || has(x + 1, y) || has(x, y - 1) || has(x, y + 1)) {
+      if (isSeed(x - 1, y) || isSeed(x + 1, y) || isSeed(x, y - 1) || isSeed(x, y + 1)) {
         out.push([x, y]);
       }
     }
@@ -481,6 +486,154 @@ function renderIconToCanvas(id: string | null): HTMLCanvasElement {
       g.globalAlpha = 1;
       px(g, 13, 2, 1, 1, '#f2ffff');
       px(g, 12, 2, 1, 1, '#d8fffb');
+      break;
+    }
+
+    case 'sand_head': {
+      // Exact reference horned helm (#0b0c10/#442723/#6d4235/#a3714f/#c4ac88/#f4e7c5 + #fe6521/#feb532)
+      // Curved upward bone-ivory horns
+      px(g, 2, 2, 2, 2, '#f4e7c5');
+      px(g, 2, 4, 2, 1, '#c4ac88');
+      px(g, 3, 4, 1, 1, '#f4e7c5');
+      px(g, 12, 2, 2, 2, '#f4e7c5');
+      px(g, 12, 4, 2, 1, '#c4ac88');
+      px(g, 12, 4, 1, 1, '#f4e7c5');
+      // Rich mahogany helm dome
+      px(g, 4, 4, 8, 7, '#6d4235');
+      px(g, 4, 4, 2, 7, '#442723');
+      px(g, 9, 4, 3, 2, '#a3714f');
+      px(g, 6, 4, 3, 2, '#6d4235');
+      px(g, 10, 8, 2, 2, '#a3714f');
+      // Vertical black center visor slit
+      px(g, 8, 8, 1, 4, '#0b0c10');
+      // BOTH glowing orange-amber eyes
+      px(g, 5, 7, 2, 1, '#fe6521');
+      px(g, 6, 7, 1, 1, '#feb532');
+      px(g, 9, 7, 2, 1, '#fe6521');
+      // Lower chin shadow
+      px(g, 4, 11, 8, 1, '#0b0c10');
+      px(g, 5, 10, 2, 1, '#442723');
+      px(g, 10, 10, 1, 1, '#a3714f');
+      break;
+    }
+
+    case 'sand_body': {
+      // Exact reference cuirass: rounded pauldrons w/ bone glint + bold cross (+) orange-amber chest core
+      // Near (left) wide rounded pauldron w/ bright bone highlight
+      px(g, 1, 4, 4, 3, '#6d4235');
+      px(g, 2, 4, 2, 1, '#f4e7c5');
+      px(g, 4, 4, 1, 1, '#a3714f');
+      px(g, 2, 5, 3, 1, '#a3714f');
+      px(g, 1, 6, 4, 1, '#442723');
+      px(g, 1, 7, 4, 1, '#0b0c10');
+      // Far (right) rounded pauldron
+      px(g, 11, 4, 4, 3, '#442723');
+      px(g, 12, 5, 2, 2, '#6d4235');
+      px(g, 11, 7, 4, 1, '#0b0c10');
+      // Neck collar bar
+      px(g, 5, 3, 6, 1, '#0b0c10');
+      // Main rounded mahogany chestplate
+      px(g, 5, 4, 6, 8, '#442723');
+      px(g, 5, 4, 6, 2, '#6d4235');
+      px(g, 6, 5, 4, 2, '#a3714f');
+      // Bold cross (+) glowing orange-amber core
+      px(g, 7, 5, 2, 5, '#fe6521');
+      px(g, 5, 6, 6, 2, '#fe6521');
+      px(g, 7, 6, 2, 2, '#feb532');
+      // Sculpted lower waist
+      px(g, 6, 10, 4, 1, '#6d4235');
+      px(g, 7, 10, 2, 1, '#a3714f');
+      px(g, 6, 11, 4, 1, '#442723');
+      break;
+    }
+
+    case 'sand_legs': {
+      // Exact reference chunky greaves: bright bone knee caps, mahogany shins, warm bronze toes
+      // Left leg
+      px(g, 3, 2, 4, 2, '#442723');
+      px(g, 4, 4, 2, 2, '#f4e7c5');
+      px(g, 3, 4, 1, 2, '#a3714f');
+      px(g, 3, 6, 4, 5, '#6d4235');
+      px(g, 5, 6, 2, 3, '#a3714f');
+      px(g, 2, 10, 5, 2, '#6d4235');
+      px(g, 5, 11, 2, 1, '#a3714f');
+      // Crisp black center gap
+      px(g, 7, 2, 2, 10, '#0b0c10');
+      // Right leg
+      px(g, 9, 2, 4, 2, '#442723');
+      px(g, 10, 4, 2, 2, '#f4e7c5');
+      px(g, 9, 4, 1, 2, '#a3714f');
+      px(g, 9, 6, 4, 5, '#6d4235');
+      px(g, 11, 6, 2, 3, '#a3714f');
+      px(g, 9, 10, 5, 2, '#6d4235');
+      px(g, 12, 11, 2, 1, '#a3714f');
+      break;
+    }
+
+    case 'sand_tail': {
+      // Exact reference forked tail icon plotted directly from the extracted pixels
+      const iconTail = [
+        'kkkk.........',
+        'kwwwk........',
+        '.kwbhk..kkmdd',
+        '..kbmdkkhmddb',
+        '...kmmhmmdbb.',
+        '..kbmdddbbbk.',
+        '.kwbdkkkkkk..',
+        'kkkkk........',
+      ];
+      const pal: Record<string, string> = {
+        k: '#0b0c10',
+        d: '#442723',
+        m: '#6d4235',
+        h: '#a3714f',
+        b: '#c4ac88',
+        w: '#f4e7c5',
+      };
+      for (let r = 0; r < iconTail.length; r++) {
+        for (let c = 0; c < iconTail[r].length; c++) {
+          const ch = iconTail[r][c];
+          if (ch === '.') continue;
+          px(g, 1 + c, 4 + r, 1, 1, pal[ch]);
+        }
+      }
+      break;
+    }
+
+    case 'sand_sword': {
+      // Exact reference broad cleaver icon (#0b0c10/#442723/#6d4235/#a3714f/#c4ac88/#f4e7c5 + #feb532)
+      const iconSword = [
+        '.........k.',
+        '........kwk',
+        '.......khwk',
+        '......khmwk',
+        '.....khmhwk',
+        '....khmhwk.',
+        '...khmhwk..',
+        '..khmhwk...',
+        '.khmhwk....',
+        'dmdhwk.....',
+        'kydbk......',
+        'kdmk.......',
+        'mkkmk......',
+        '.k.k.......',
+      ];
+      const pal: Record<string, string> = {
+        k: '#0b0c10',
+        d: '#442723',
+        m: '#6d4235',
+        h: '#a3714f',
+        b: '#c4ac88',
+        w: '#f4e7c5',
+        y: '#feb532',
+      };
+      for (let r = 0; r < iconSword.length; r++) {
+        for (let c = 0; c < iconSword[r].length; c++) {
+          const ch = iconSword[r][c];
+          if (ch === '.') continue;
+          px(g, 3 + c, 1 + r, 1, 1, pal[ch]);
+        }
+      }
       break;
     }
 

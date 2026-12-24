@@ -4470,8 +4470,11 @@ triggerPetalResetPulse(player: PlayerInterface) {
         ctx.save();
         ctx.translate(Math.round(s.x), Math.round(s.y));
         ctx.rotate(segAng);
-        if (hitFlash > 0) ctx.filter = 'brightness(2.0)';
-        ctx.drawImage(spr.vineNode, -Math.round(w / 2), -Math.round(h / 2), w, h);
+        const nodeSpr =
+          hitFlash > 0
+            ? BossUtil.getTintedSprite(spr.vineNode, 'flash', '#ffffff', 0.55)
+            : spr.vineNode;
+        ctx.drawImage(nodeSpr, -Math.round(w / 2), -Math.round(h / 2), w, h);
         ctx.restore();
       }
       const prev = limb.segs[n - 2];
@@ -4480,8 +4483,11 @@ triggerPetalResetPulse(player: PlayerInterface) {
       ctx.save();
       ctx.translate(Math.round(tip.x), Math.round(tip.y));
       ctx.rotate(ang);
-      if (hitFlash > 0) ctx.filter = 'brightness(2.0)';
-      ctx.drawImage(spr.vineSpear, -Math.round(spr.vineSpear.width / 2), -Math.round(spr.vineSpear.height / 2));
+      const spearSpr =
+        hitFlash > 0
+          ? BossUtil.getTintedSprite(spr.vineSpear, 'flash', '#ffffff', 0.55)
+          : spr.vineSpear;
+      ctx.drawImage(spearSpr, -Math.round(spearSpr.width / 2), -Math.round(spearSpr.height / 2));
       ctx.restore();
 
       if (limb.telegraph !== 'NONE') {
@@ -4508,55 +4514,59 @@ triggerPetalResetPulse(player: PlayerInterface) {
     const sx = Math.round(cx);
     const sy = Math.round(cy);
 
-    ctx.save();
-    if (hitFlash > 0) ctx.filter = 'brightness(2.2)';
-
-    // 背面の内花冠（6枚の大型蒼翡翠花弁）
-    const innerSpread = 0.25 + open * 0.72;
-    const innerAngles = [
-      -innerSpread,
-      innerSpread,
-      -innerSpread * 0.45,
-      innerSpread * 0.45,
-      Math.PI - innerSpread * 0.78,
-      Math.PI + innerSpread * 0.78,
-    ];
-    for (const a of innerAngles) {
-      ctx.save();
-      ctx.translate(sx, sy);
-      ctx.rotate(a);
-      ctx.drawImage(spr.petalInner, -Math.round(spr.petalInner.width / 2), -spr.petalInner.height + 4);
-      ctx.restore();
-    }
-
-    // 中央の魔導結晶コア
-    if (!hideCore) {
-      const gem = isP2Astral ? spr.coreGemP2 : spr.coreGemP1;
-      const pulse = 1 + Math.sin(this.hoverPhase * 2.5) * 0.06;
-      const gw = Math.round(gem.width * pulse);
-      const gh = Math.round(gem.height * pulse);
-      ctx.drawImage(gem, sx - Math.round(gw / 2), sy - Math.round(gh / 2), gw, gh);
-    }
-
-    // 外側の守護花冠（4枚の大型緑樹皮花弁、部位破壊で欠け＆開きやすくなる）
-    if (!isP2Astral) {
-      const outerSpread = (armorBroken ? 0.54 : 0.22) + open * 0.88;
-      const pSpr = armorBroken ? spr.petalOuterBroken : spr.petalOuter;
-      for (const side of [-1, 1]) {
-        ctx.save();
-        ctx.translate(sx + side * (6 + open * 12), sy + 6);
-        ctx.rotate(side * outerSpread);
-        ctx.drawImage(pSpr, -Math.round(pSpr.width / 2), -pSpr.height + 10);
-        ctx.restore();
-
-        ctx.save();
-        ctx.translate(sx + side * (3 + open * 6), sy - 8);
-        ctx.rotate(side * outerSpread * 0.55);
-        ctx.drawImage(pSpr, -Math.round(pSpr.width / 2), -pSpr.height + 10);
-        ctx.restore();
+    const drawBlossom = (c: CanvasRenderingContext2D) => {
+      // 背面の内花冠（6枚の大型蒼翡翠花弁）
+      const innerSpread = 0.25 + open * 0.72;
+      const innerAngles = [
+        -innerSpread,
+        innerSpread,
+        -innerSpread * 0.45,
+        innerSpread * 0.45,
+        Math.PI - innerSpread * 0.78,
+        Math.PI + innerSpread * 0.78,
+      ];
+      for (const a of innerAngles) {
+        c.save();
+        c.translate(sx, sy);
+        c.rotate(a);
+        c.drawImage(spr.petalInner, -Math.round(spr.petalInner.width / 2), -spr.petalInner.height + 4);
+        c.restore();
       }
+
+      // 中央の魔導結晶コア
+      if (!hideCore) {
+        const gem = isP2Astral ? spr.coreGemP2 : spr.coreGemP1;
+        const pulse = 1 + Math.sin(this.hoverPhase * 2.5) * 0.06;
+        const gw = Math.round(gem.width * pulse);
+        const gh = Math.round(gem.height * pulse);
+        c.drawImage(gem, sx - Math.round(gw / 2), sy - Math.round(gh / 2), gw, gh);
+      }
+
+      // 外側の守護花冠（4枚の大型緑樹皮花弁、部位破壊で欠け＆開きやすくなる）
+      if (!isP2Astral) {
+        const outerSpread = (armorBroken ? 0.54 : 0.22) + open * 0.88;
+        const pSpr = armorBroken ? spr.petalOuterBroken : spr.petalOuter;
+        for (const side of [-1, 1]) {
+          c.save();
+          c.translate(sx + side * (6 + open * 12), sy + 6);
+          c.rotate(side * outerSpread);
+          c.drawImage(pSpr, -Math.round(pSpr.width / 2), -pSpr.height + 10);
+          c.restore();
+
+          c.save();
+          c.translate(sx + side * (3 + open * 6), sy - 8);
+          c.rotate(side * outerSpread * 0.55);
+          c.drawImage(pSpr, -Math.round(pSpr.width / 2), -pSpr.height + 10);
+          c.restore();
+        }
+      }
+    };
+
+    if (hitFlash > 0) {
+      BossUtil.drawFlashed(ctx, '#ffffff', 0.55, drawBlossom);
+    } else {
+      drawBlossom(ctx);
     }
-    ctx.restore();
   },
 
   drawEffectsAndProjectiles(ctx: CanvasRenderingContext2D) {
@@ -5265,29 +5275,34 @@ triggerPetalResetPulse(player: PlayerInterface) {
       ctx.save();
       ctx.translate(Math.round(this.flora.x), Math.round(this.flora.y));
       ctx.rotate(this.flora.tilt);
-      if (this.flora.hitFlash > 0) ctx.filter = 'brightness(2.2)';
+      const drawFlora = (c: CanvasRenderingContext2D) => {
+        // 背面の外殻樹皮花弁ウイング（第1形態と統一感のある鎧花弁）
+        const fOpen = this.flora.open;
+        for (const side of [-1, 1]) {
+          c.save();
+          c.translate(side * (10 + fOpen * 6), 4);
+          c.rotate(side * (0.55 + fOpen * 0.35));
+          c.drawImage(spr.petalOuterBroken, -Math.round(spr.petalOuterBroken.width / 2), -spr.petalOuterBroken.height + 12);
+          c.restore();
 
-      // 背面の外殻樹皮花弁ウイング（第1形態と統一感のある鎧花弁）
-      const fOpen = this.flora.open;
-      for (const side of [-1, 1]) {
-        ctx.save();
-        ctx.translate(side * (10 + fOpen * 6), 4);
-        ctx.rotate(side * (0.55 + fOpen * 0.35));
-        ctx.drawImage(spr.petalOuterBroken, -Math.round(spr.petalOuterBroken.width / 2), -spr.petalOuterBroken.height + 12);
-        ctx.restore();
+          c.save();
+          c.translate(side * (6 + fOpen * 4), -4);
+          c.rotate(side * (1.02 + fOpen * 0.38));
+          c.drawImage(spr.petalOuter, -Math.round(spr.petalOuter.width / 2), -spr.petalOuter.height + 14);
+          c.restore();
+        }
 
-        ctx.save();
-        ctx.translate(side * (6 + fOpen * 4), -4);
-        ctx.rotate(side * (1.02 + fOpen * 0.38));
-        ctx.drawImage(spr.petalOuter, -Math.round(spr.petalOuter.width / 2), -spr.petalOuter.height + 14);
-        ctx.restore();
+        c.drawImage(
+          spr.floraCrest,
+          -Math.round(spr.floraCrest.width / 2),
+          -Math.round(spr.floraCrest.height / 2)
+        );
+      };
+      if (this.flora.hitFlash > 0) {
+        BossUtil.drawFlashed(ctx, '#ffffff', 0.55, drawFlora);
+      } else {
+        drawFlora(ctx);
       }
-
-      ctx.drawImage(
-        spr.floraCrest,
-        -Math.round(spr.floraCrest.width / 2),
-        -Math.round(spr.floraCrest.height / 2)
-      );
       ctx.restore();
 
       // エルダ物理6技の差別化テレグラフ描画

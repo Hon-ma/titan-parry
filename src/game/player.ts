@@ -6,6 +6,9 @@ import { Input } from './input';
 import {
   drawChibiSlime,
   drawFloatingRuneTablet,
+  drawScarfRibbon,
+  drawTyrantTail,
+  getBodyVisualAnchors,
   getPlayerSpriteSet,
   PlayerSpriteSet,
   visualSelectionFromEquipped,
@@ -115,6 +118,8 @@ export const Player: PlayerInterface & {
   startCharge(bonusTime?: number): void;
   startAttack(type: string, boss: BossEntity | null): void;
   update(dt: number, now: number, boss: BossEntity | null, options?: { allowAttack?: boolean }): void;
+  isLowHpBonusActive(): boolean;
+  getActiveAttackMult(): number;
   checkAttackHit(boss: BossEntity | null): void;
   draw(ctx: CanvasRenderingContext2D): void;
 } = {
@@ -1013,8 +1018,9 @@ export const Player: PlayerInterface & {
     const slowMult = this.slowTimer > 0 ? 0.52 : 1.0;
 
     if (this.state === 'IDLE' || this.state === 'RUN' || this.state === 'JUMP') {
-      const accel = (this.grounded ? 0.65 : 0.42) * slowMult;
-      const maxSpd = 3.05 * slowMult;
+      const moveMult = this.equipStats.moveSpeedMult ?? 1.0;
+      const accel = (this.grounded ? 0.65 : 0.42) * slowMult * moveMult;
+      const maxSpd = 3.05 * slowMult * moveMult;
       if (moveDir !== 0) {
         this.facing = moveDir;
         this.vx = Math.max(-maxSpd, Math.min(maxSpd, this.vx + moveDir * accel * dt));
@@ -1129,7 +1135,7 @@ export const Player: PlayerInterface & {
           Effects.addSlash(fp.x, fp.y, this.facing > 0 ? 0 : Math.PI, 36, 1.2, '#66eeff', true);
           Effects.triggerHitStop(7, 4.5);
           if (boss && !boss.isDead()) {
-            const f1 = Math.round(120 * this.equipStats.attackMult);
+            const f1 = Math.round(120 * this.getActiveAttackMult());
             this.registerHit(f1, true);
             boss.onHit(f1, fp.x, fp.y, true, `${f1}!`);
           }
@@ -1144,10 +1150,10 @@ export const Player: PlayerInterface & {
           Effects.addSlash(fp.x, fp.y, this.facing > 0 ? -0.3 : Math.PI + 0.3, 64, 2.8, this.equipStats.weaponPalette.charge3, true);
           Effects.spawnHeavyImpact(fp.x, fp.y, this.facing, '#ffaa33');
           if (boss && !boss.isDead()) {
-            const f2 = Math.round(260 * this.equipStats.attackMult);
+            const f2 = Math.round(260 * this.getActiveAttackMult());
             this.registerHit(f2, true);
             boss.onHit(f2, fp.x, fp.y - 8, true, `致命 ${f2}!!`);
-            BossUtil.onFatalStrike(boss, Math.round(380 * this.equipStats.attackMult));
+            BossUtil.onFatalStrike(boss, Math.round(380 * this.getActiveAttackMult()));
             this._onTrainingEvent?.({ type: 'ATTACK_HIT', attackType: 'FATAL', isCrit: true });
           }
         }
@@ -1175,7 +1181,7 @@ export const Player: PlayerInterface & {
             for (const t of targets) {
               if (Math.hypot(this.x - t.x, GY - 8 - t.y) <= 44 + t.r) {
                 this.attackHitIds.add('HIT');
-                const waveDmg = Math.round((45 + Math.min(40, dropDist * 0.35)) * t.mult * this.equipStats.attackMult);
+                const waveDmg = Math.round((45 + Math.min(40, dropDist * 0.35)) * t.mult * this.getActiveAttackMult());
                 this.registerHit(waveDmg, t.crit);
                 boss.onHit(waveDmg, t.x, t.y, t.crit, `衝撃波 ${waveDmg}`, t.targetRef);
                 BossUtil.applyPosture(boss, 14, this);
@@ -1327,11 +1333,12 @@ export const Player: PlayerInterface & {
       if (this.afterimages[i].alpha <= 0) this.afterimages.splice(i, 1);
     }
 
-    const isHighCollarCloak =
-      this.equipStats.accessoryVisualStyle === 'cloak' &&
-      this.equipStats.equippedBodyId === 'volc_body';
-    let prevX = this.x - this.facing * (isHighCollarCloak ? 4 : 2);
-    let prevY = this.y - (isHighCollarCloak ? 15 : 13);
+    const [scarfRootX, scarfRootY] =
+      this.equipStats.accessoryVisualStyle === 'cloak'
+        ? getBodyVisualAnchors(this.equipStats.equippedBodyId).scarfTailRoot
+        : [-2, -13];
+    let prevX = this.x + this.facing * scarfRootX;
+    let prevY = this.y + scarfRootY;
     for (let i = 0; i < this.scarf.length; i++) {
       const s = this.scarf[i];
       s.x += -this.facing * 0.85 - this.vx * 0.15;
@@ -1339,9 +1346,10 @@ export const Player: PlayerInterface & {
       const dx = s.x - prevX;
       const dy = s.y - prevY;
       const d = Math.hypot(dx, dy) || 1;
-      if (d > 2.6) {
-        s.x = prevX + (dx / d) * 2.6;
-        s.y = prevY + (dy / d) * 2.6;
+      const maxDist = this.equipStats.accessoryVisualStyle === 'cloak' ? 2.2 : 2.6;
+      if (d > maxDist) {
+        s.x = prevX + (dx / d) * maxDist;
+        s.y = prevY + (dy / d) * maxDist;
       }
       prevX = s.x;
       prevY = s.y;
@@ -1355,6 +1363,22 @@ export const Player: PlayerInterface & {
     this.petY = GY;
     if (Math.abs(dxPet) > 3) this.petFacing = dxPet >= 0 ? 1 : -1;
     else this.petFacing = this.facing;
+  },
+
+  isLowHpBonusActive() {
+    const threshold = this.equipStats.lowHpThreshold ?? 0;
+    const bonusMult = this.equipStats.lowHpAttackMult ?? 1;
+    return (
+      this.state !== 'DEAD' &&
+      threshold > 0 &&
+      bonusMult > 1 &&
+      this.hp / Math.max(1, this.maxHp) <= threshold
+    );
+  },
+
+  getActiveAttackMult() {
+    const base = this.equipStats.attackMult ?? 1;
+    return this.isLowHpBonusActive() ? base * (this.equipStats.lowHpAttackMult ?? 1) : base;
   },
 
   checkAttackHit(boss) {
@@ -1447,7 +1471,7 @@ export const Player: PlayerInterface & {
     if (bestT) {
       const t = bestT;
       this.attackHitIds.add('HIT');
-      const dmg = Math.round(baseDmg * t.mult * this.equipStats.attackMult);
+      const dmg = Math.round(baseDmg * t.mult * this.getActiveAttackMult());
       this.registerHit(dmg, t.crit);
       if (this.attackType === 'CHARGE_SLASH' && this.equipStats.chargeHitGaugeBonus > 0) {
         this.addGauge(0, this.equipStats.chargeHitGaugeBonus);
@@ -1639,9 +1663,14 @@ export const Player: PlayerInterface & {
 
     const yellowReduced =
       canParry && !options?.purpleGuardBreak && this.equipStats.yellowDamageMult < 1 && rawDmg > 0;
-    const effDmg = yellowReduced
+    const baseEffDmg = yellowReduced
       ? Math.max(1, Math.round(rawDmg * this.equipStats.yellowDamageMult))
       : rawDmg;
+    const takenMult = this.equipStats.damageTakenMult ?? 1;
+    const effDmg =
+      takenMult !== 1 && rawDmg > 0
+        ? Math.max(1, Math.round(baseEffDmg * takenMult))
+        : baseEffDmg;
 
     if (canParry && this.state === 'PARRY') {
       this.guardedThisParry = true;
@@ -1748,7 +1777,7 @@ export const Player: PlayerInterface & {
       ctx.restore();
     }
     if (this.equipStats.accessoryVisualStyle === 'cloak') {
-      ctx.fillStyle =
+      const statusOverride =
         this.counterWindow > 0
           ? '#ffe055'
           : this.quickChargeTimer > 0
@@ -1759,11 +1788,10 @@ export const Player: PlayerInterface & {
                 ? '#ff44cc'
                 : this.slowTimer > 0
                   ? '#44ffaa'
-                  : this.equipStats.accessoryPrimaryColor;
-      for (let i = 0; i < this.scarf.length; i++) {
-        const sz = i < 3 ? 2 : 1;
-        ctx.fillRect(Math.round(this.scarf[i].x), Math.round(this.scarf[i].y), sz, sz);
-      }
+                  : null;
+      const scarfPrimary = statusOverride ?? this.equipStats.accessoryPrimaryColor;
+      const scarfAccent = statusOverride ? undefined : this.equipStats.accessoryAccentColor;
+      drawScarfRibbon(ctx, this.scarf, scarfPrimary, scarfAccent);
     } else if (this.equipStats.accessoryVisualStyle === 'abyss_cloak') {
       // Crisp integer pixel-art deep navy-indigo mantle with gold bottom hem (1:1 match to reference!)
       const primary =
@@ -1824,6 +1852,47 @@ export const Player: PlayerInterface & {
         this.equipStats.accessoryPrimaryColor,
         this.equipStats.accessoryAccentColor
       );
+    } else if (this.equipStats.accessoryVisualStyle === 'tail' && this.state !== 'DEAD') {
+      drawTyrantTail(
+        ctx,
+        this.x,
+        this.y,
+        this.facing,
+        performance.now(),
+        this.state === 'RUN' || Math.abs(this.vx) > 0.35,
+        this.equipStats.accessoryPrimaryColor,
+        this.equipStats.accessoryAccentColor,
+        this.equipStats.equippedBodyId
+      );
+    }
+
+    // Lightweight pure-pixel amber aura when Sandworm low-HP set bonus is active (no ctx.filter)
+    if (this.isLowHpBonusActive()) {
+      const nowMs = performance.now();
+      const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.012);
+      const ax = Math.round(this.x);
+      const ay = Math.round(this.y);
+      ctx.save();
+      ctx.globalAlpha = 0.16 + pulse * 0.12;
+      ctx.fillStyle = '#ff8822';
+      ctx.fillRect(ax - 9, ay - 20, 18, 20);
+      ctx.globalAlpha = 0.24 + pulse * 0.14;
+      ctx.fillStyle = '#ffbb33';
+      ctx.fillRect(ax - 7, ay - 18, 14, 17);
+      // Ground heat ring
+      ctx.globalAlpha = 0.35 + pulse * 0.2;
+      ctx.fillStyle = '#ffaa44';
+      ctx.fillRect(ax - 10, ay - 2, 20, 2);
+      // Rising amber ember wisps
+      for (let i = 0; i < 5; i++) {
+        const life = ((nowMs * 0.0022 + i * 0.23) % 1);
+        const ex = Math.round(ax + Math.sin(i * 2.1 + nowMs * 0.004) * 8);
+        const ey = Math.round(ay - 2 - life * 24);
+        ctx.globalAlpha = (1 - life) * 0.85;
+        ctx.fillStyle = i % 2 === 0 ? '#ffbb33' : '#ff6611';
+        ctx.fillRect(ex, ey, i % 3 === 0 ? 2 : 1, 2);
+      }
+      ctx.restore();
     }
 
     if (this.state === 'CHARGE') {

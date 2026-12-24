@@ -4176,8 +4176,9 @@ export const SeraphionBoss: BossEntity & {
       ctx.fill();
       ctx.restore();
 
-      if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
-      ctx.drawImage(bladeSpr, Math.round(-bladeSpr.width / 2), -34);
+      const drawBladeSpr =
+        this.hitFlash > 0 ? BossUtil.getTintedSprite(bladeSpr, 'flash', '#ffffff', 0.48) : bladeSpr;
+      ctx.drawImage(drawBladeSpr, Math.round(-drawBladeSpr.width / 2), -34);
 
       // Tapered luminous inner spine & edge
       ctx.save();
@@ -4740,8 +4741,9 @@ export const SeraphionBoss: BossEntity & {
       ctx.save();
       ctx.translate(Math.round(shoulder.x + shakeX), Math.round(shoulder.y));
       ctx.rotate(armAng);
-      if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
-      ctx.drawImage(sp.armSeg, Math.round(-sp.armSeg.width / 2), -4);
+      const drawArmSeg =
+        this.hitFlash > 0 ? BossUtil.getTintedSprite(sp.armSeg, 'flash', '#ffffff', 0.48) : sp.armSeg;
+      ctx.drawImage(drawArmSeg, Math.round(-drawArmSeg.width / 2), -4);
       ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = auraHex(aura);
       ctx.beginPath();
@@ -4769,8 +4771,9 @@ export const SeraphionBoss: BossEntity & {
       ctx.translate(Math.round(shoulder.x + shakeX), Math.round(shoulder.y));
       ctx.rotate(pauldronRot);
       ctx.scale(isLeftOnScreen ? 1 : -1, 1);
-      if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
-      ctx.drawImage(sp.pauldron, Math.round(-sp.pauldron.width / 2), -12);
+      const drawPauldron =
+        this.hitFlash > 0 ? BossUtil.getTintedSprite(sp.pauldron, 'flash', '#ffffff', 0.48) : sp.pauldron;
+      ctx.drawImage(drawPauldron, Math.round(-drawPauldron.width / 2), -12);
       ctx.restore();
     };
 
@@ -4856,8 +4859,11 @@ export const SeraphionBoss: BossEntity & {
       if (this.currentPattern === 'SWORD_WALL_DROP' && this.state === 'WINDUP') {
         drawBladeWithAura(sp.lowerChassis, 'RED', 102);
       } else {
-        if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
-        ctx.drawImage(sp.lowerChassis, Math.round(-sp.lowerChassis.width / 2), -34);
+        const drawLower =
+          this.hitFlash > 0
+            ? BossUtil.getTintedSprite(sp.lowerChassis, 'flash', '#ffffff', 0.48)
+            : sp.lowerChassis;
+        ctx.drawImage(drawLower, Math.round(-drawLower.width / 2), -34);
       }
       if (isCrimsonLegs) {
         ctx.globalCompositeOperation = 'lighter';
@@ -4885,8 +4891,9 @@ export const SeraphionBoss: BossEntity & {
     ctx.translate(Math.round(this.x + shakeX), Math.round(coreY));
     ctx.rotate(tiltRad);
     ctx.scale(dir < 0 ? 1 : -1, 1);
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
-    ctx.drawImage(sp.torso, Math.round(-sp.torso.width / 2), -36);
+    const drawTorso =
+      this.hitFlash > 0 ? BossUtil.getTintedSprite(sp.torso, 'flash', '#ffffff', 0.48) : sp.torso;
+    ctx.drawImage(drawTorso, Math.round(-drawTorso.width / 2), -36);
 
     const pulse = 0.28 + Math.sin(this.hoverPhase * 2.0) * 0.14;
     ctx.save();
@@ -4906,10 +4913,11 @@ export const SeraphionBoss: BossEntity & {
     ctx.translate(Math.round(neckWorldX), Math.round(neckWorldY));
     ctx.scale(dir < 0 ? 1 : -1, 1);
     ctx.rotate(headPitch);
-    if (this.hitFlash > 0) ctx.filter = 'brightness(1.75)';
     const crownBroken = this.partBreaker?.isBroken('CROWN') ?? false;
     const headSpr = crownBroken ? sp.headBroken : sp.head;
-    ctx.drawImage(headSpr, Math.round(-headSpr.width / 2), -82);
+    const drawHeadSpr =
+      this.hitFlash > 0 ? BossUtil.getTintedSprite(headSpr, 'flash', '#ffffff', 0.48) : headSpr;
+    ctx.drawImage(drawHeadSpr, Math.round(-drawHeadSpr.width / 2), -82);
     ctx.globalCompositeOperation = 'lighter';
     const eyeDim = this.state === 'DEAD' && st >= 118;
     if (!eyeDim) {
@@ -5229,12 +5237,13 @@ export const SeraphionBoss: BossEntity & {
               ? aimAng
               : side * 0.16 + Math.sin(f.ang) * 0.12
         );
-        if (f.downTimer > 0) {
-          ctx.filter = 'brightness(0.45) grayscale(0.75)';
-        } else if (f.flash > 0) {
-          ctx.filter = 'brightness(2.0)';
-        }
-        ctx.drawImage(sp.crystalShard, -Math.floor(sp.crystalShard.width / 2), -Math.floor(sp.crystalShard.height / 2));
+        const drawShard =
+          f.downTimer > 0
+            ? BossUtil.getTintedSprite(sp.crystalShard, 'down', '#101420', 0.55, 0.85)
+            : f.flash > 0
+              ? BossUtil.getTintedSprite(sp.crystalShard, 'flash', '#ffffff', 0.55)
+              : sp.crystalShard;
+        ctx.drawImage(drawShard, -Math.floor(drawShard.width / 2), -Math.floor(drawShard.height / 2));
         ctx.restore();
 
         // Intro sequential 4-eye cross-flare ignition

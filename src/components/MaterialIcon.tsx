@@ -85,7 +85,12 @@ export function MaterialIcon({ materialId, size = 20 }: MaterialIconProps) {
   }
 
   if (kind === 'core') {
-    const coreRing = materialId === 'slime_abyss_core' ? '#480d28' : '#13253a';
+    const coreRing =
+      materialId === 'slime_abyss_core'
+        ? '#480d28'
+        : materialId === 'sand_scorched_core'
+          ? '#4a1d0b'
+          : '#13253a';
     return (
       <svg
         width={size}
@@ -123,7 +128,19 @@ export function MaterialIcon({ materialId, size = 20 }: MaterialIconProps) {
       <rect x="3" y="8" width="6" height="3" fill="#090a12" />
       <rect x="5" y="2" width="3" height="2" fill={accent} />
       <rect x="3" y="4" width="6" height="4" fill={color} />
-      <rect x="4" y="8" width="4" height="2" fill="#2a3347" />
+      <rect
+        x="4"
+        y="8"
+        width="4"
+        height="2"
+        fill={
+          materialId === 'sand_carapace_shard'
+            ? '#442723'
+            : materialId === 'sand_fang_shard'
+              ? '#8f7d62'
+              : '#2a3347'
+        }
+      />
       <rect x="4" y="4" width="2" height="2" fill={accent} />
     </svg>
   );

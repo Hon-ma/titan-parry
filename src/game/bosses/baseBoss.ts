@@ -266,4 +266,107 @@ export const BossUtil = {
       if (boss.a && boss.a.state === 'STAGGER') boss.a.timer = Math.max(boss.a.timer, 78);
     }
   },
+
+  /**
+   * Returns a cached offscreen tinted/flashed copy of a sprite canvas using source-atop
+   * compositing so hit flashes & status tints avoid costly per-frame ctx.filter passes.
+   */
+  getTintedSprite(
+    src: HTMLCanvasElement,
+    key: string,
+    overlayColor: string,
+    overlayAlpha: number,
+    baseAlpha = 1.0
+  ): HTMLCanvasElement {
+    let bucket = tintedSpriteCache.get(src);
+    if (!bucket) {
+      bucket = new Map<string, HTMLCanvasElement>();
+      tintedSpriteCache.set(src, bucket);
+    }
+    const existing = bucket.get(key);
+    if (existing) return existing;
+
+    const c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    const g = c.getContext('2d');
+    if (g) {
+      g.imageSmoothingEnabled = false;
+      g.globalAlpha = baseAlpha;
+      g.drawImage(src, 0, 0);
+      if (overlayAlpha > 0) {
+        g.globalCompositeOperation = 'source-atop';
+        g.globalAlpha = overlayAlpha;
+        g.fillStyle = overlayColor;
+        g.fillRect(0, 0, c.width, c.height);
+        g.globalCompositeOperation = 'source-over';
+      }
+      g.globalAlpha = 1;
+    }
+    bucket.set(key, c);
+    return c;
+  },
+
+  /**
+   * Renders a multi-part draw callback into a reusable offscreen layer matching the
+   * active canvas transform/dimensions, tints non-transparent pixels with source-atop,
+   * and blits the result back (preserving any active clip path on ctx).
+   */
+  drawFlashed(
+    ctx: CanvasRenderingContext2D,
+    overlayColor: string,
+    overlayAlpha: number,
+    drawFn: (c: CanvasRenderingContext2D) => void
+  ) {
+    const w = ctx.canvas.width;
+    const h = ctx.canvas.height;
+    if (w <= 0 || h <= 0) return;
+
+    if (!flashCanvas) {
+      flashCanvas = document.createElement('canvas');
+    }
+    if (flashCanvas.width !== w || flashCanvas.height !== h) {
+      flashCanvas.width = w;
+      flashCanvas.height = h;
+      flashCtx = flashCanvas.getContext('2d');
+    }
+    const g = flashCtx ?? (flashCtx = flashCanvas.getContext('2d'));
+    if (!g) {
+      drawFn(ctx);
+      return;
+    }
+
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    g.globalAlpha = 1;
+    g.clearRect(0, 0, w, h);
+
+    g.save();
+    g.setTransform(ctx.getTransform());
+    g.imageSmoothingEnabled = ctx.imageSmoothingEnabled;
+    g.globalAlpha = ctx.globalAlpha;
+    drawFn(g);
+    g.restore();
+
+    if (overlayAlpha > 0) {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalCompositeOperation = 'source-atop';
+      g.globalAlpha = overlayAlpha;
+      g.fillStyle = overlayColor;
+      g.fillRect(0, 0, w, h);
+      g.globalCompositeOperation = 'source-over';
+      g.globalAlpha = 1;
+    }
+
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(flashCanvas, 0, 0);
+    ctx.restore();
+  },
 };
+
+const tintedSpriteCache = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
+let flashCanvas: HTMLCanvasElement | null = null;
+let flashCtx: CanvasRenderingContext2D | null = null;
+

@@ -12,6 +12,8 @@ import {
   drawAbyssCloakPreview,
   drawChibiSlime,
   drawFloatingRuneTablet,
+  drawStaticScarfTail,
+  drawTyrantTail,
   getPlayerSpriteSet,
   visualSelectionFromEquipped,
 } from '../game/playerSprites';
@@ -95,16 +97,17 @@ function CharacterStageCanvas({
       ctx.fillRect(footX - 8, footY - 1, 16, 1);
 
       if (stats.accessoryVisualStyle === 'cloak') {
-        const isHighCollar = stats.equippedBodyId === 'volc_body';
-        const baseX = isHighCollar ? footX - 5 : footX - 4;
-        const baseY = isHighCollar ? footY - 15 : footY - 13;
-        ctx.fillStyle = stats.accessoryPrimaryColor;
-        for (let i = 0; i < 6; i++) {
-          const sx = baseX - i * 2;
-          const sy = baseY + Math.round(Math.sin(now * 0.008 + i * 0.7) * 1.4 + i * 0.35);
-          const sz = i < 3 ? 2 : 1;
-          ctx.fillRect(sx, sy, sz, sz);
-        }
+        drawStaticScarfTail(
+          ctx,
+          footX,
+          footY,
+          1,
+          now,
+          stats.equippedBodyId,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor,
+          pose === 'RUN'
+        );
       } else if (stats.accessoryVisualStyle === 'abyss_cloak') {
         drawAbyssCloakPreview(
           ctx,
@@ -134,6 +137,18 @@ function CharacterStageCanvas({
           pose === 'RUN',
           stats.accessoryPrimaryColor,
           stats.accessoryAccentColor
+        );
+      } else if (stats.accessoryVisualStyle === 'tail') {
+        drawTyrantTail(
+          ctx,
+          footX,
+          footY,
+          1,
+          now,
+          pose === 'RUN',
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor,
+          stats.equippedBodyId
         );
       }
 
@@ -191,6 +206,10 @@ function getEffectLines(slot: EquipmentSlot, itemId: string | null): string[] {
   if (def.dashDistanceMult && Math.abs(def.dashDistanceMult - 1) > 0.001) {
     lines.push(`回避距離 ×${def.dashDistanceMult.toFixed(2)}`);
   }
+  if (def.moveSpeedMult && Math.abs(def.moveSpeedMult - 1) > 0.001) {
+    const pct = Math.round((def.moveSpeedMult - 1) * 100);
+    lines.push(`移動速度 ${pct >= 0 ? '+' : ''}${pct}%`);
+  }
   if (def.yellowDamageMult !== undefined && def.yellowDamageMult < 0.999) {
     lines.push(`黄色攻撃被ダメ -${Math.round((1 - def.yellowDamageMult) * 100)}%`);
   }
@@ -205,6 +224,10 @@ function getEffectLines(slot: EquipmentSlot, itemId: string | null): string[] {
   if (def.slot === 'weapon') {
     lines.push(`攻撃力 ×${(def.attackMult ?? 1).toFixed(2)}（${def.powerLabel ?? 'ふつう'}）`);
     lines.push(`${def.comboLabel ?? '三段切り'} · 間隔 ${def.intervalLabel ?? 'ふつう'}`);
+    if (def.damageTakenMult && Math.abs(def.damageTakenMult - 1) > 0.001) {
+      const pct = Math.round((def.damageTakenMult - 1) * 100);
+      lines.push(`被ダメージ ${pct >= 0 ? '+' : ''}${pct}%`);
+    }
   }
   return lines.length > 0 ? lines : ['なし'];
 }
@@ -339,16 +362,20 @@ export function EquipmentScreen({
   const hpChanged = previewStats.maxHp !== currentStats.maxHp;
   const gaugeChanged = Math.abs(previewStats.gaugeGainMult - currentStats.gaugeGainMult) > 0.001;
   const dashChanged = Math.abs(previewStats.dashDistanceMult - currentStats.dashDistanceMult) > 0.001;
+  const moveSpeedChanged = Math.abs(previewStats.moveSpeedMult - currentStats.moveSpeedMult) > 0.001;
   const atkChanged = Math.abs(previewStats.attackMult - currentStats.attackMult) > 0.001;
   const postureChanged = Math.abs(previewStats.postureParryMult - currentStats.postureParryMult) > 0.001;
   const yellowDefChanged =
     Math.abs(previewStats.yellowDamageMult - currentStats.yellowDamageMult) > 0.001;
+  const takenDefChanged =
+    Math.abs(previewStats.damageTakenMult - currentStats.damageTakenMult) > 0.001;
   const healChanged = previewStats.healBonus !== currentStats.healBonus;
   const setChanged = previewStats.activeSetId !== currentStats.activeSetId;
 
   const previewEquipHpBonus = previewStats.maxHp - previewStats.baseHp;
   const isVolcanos = activeDef?.id.startsWith('volc_');
   const isSlime = activeDef?.id.startsWith('slime_');
+  const isSand = activeDef?.id.startsWith('sand_');
   const effectLines = getEffectLines(activeSlot, activeItemId);
   const seriesLabel = activeDef?.setId
     ? `${EQUIPMENT_SET_MAP[activeDef.setId]?.name.replace(/一式$/, '') ?? ''}シリーズ`
@@ -458,6 +485,7 @@ export function EquipmentScreen({
                 const isHovered = idx === hoveredIndex;
                 const itemIsVolc = Boolean(itemId?.startsWith('volc_'));
                 const itemIsSlime = Boolean(itemId?.startsWith('slime_'));
+                const itemIsSand = Boolean(itemId?.startsWith('sand_'));
 
                 return (
                   <button
@@ -497,11 +525,15 @@ export function EquipmentScreen({
                         </span>
                       )}
 
-                      {!isUnequip && (itemIsVolc || itemIsSlime) && (
+                      {!isUnequip && (itemIsVolc || itemIsSlime || itemIsSand) && (
                         <span
                           aria-hidden="true"
                           className={`absolute bottom-1.5 left-1.5 w-1.5 h-1.5 ${
-                            itemIsSlime ? 'bg-[#30baa8]' : 'bg-[#5db8f0]'
+                            itemIsSlime
+                              ? 'bg-[#30baa8]'
+                              : itemIsSand
+                                ? 'bg-[#e8a84b]'
+                                : 'bg-[#5db8f0]'
                           }`}
                         />
                       )}
@@ -529,7 +561,9 @@ export function EquipmentScreen({
                       ? 'border-[#5db8f0]/60'
                       : isSlime
                         ? 'border-[#30baa8]/60'
-                        : 'border-[#dbb054]/45'
+                        : isSand
+                          ? 'border-[#e8a84b]/65'
+                          : 'border-[#dbb054]/45'
                   }`}
                 >
                   <EquipmentIcon
@@ -545,7 +579,9 @@ export function EquipmentScreen({
                         ? 'text-[#c9ecff]'
                         : isSlime
                           ? 'text-[#b5fff4]'
-                          : 'text-[#f2ede0]'
+                          : isSand
+                            ? 'text-[#ffdca0]'
+                            : 'text-[#f2ede0]'
                     }`}
                   >
                     {activeDef ? activeDef.name : '外す'}
@@ -559,7 +595,9 @@ export function EquipmentScreen({
                             ? 'text-[#7cc8f5]'
                             : isSlime
                               ? 'text-[#6ce8d6]'
-                              : 'text-[#f5d88a]'
+                              : isSand
+                                ? 'text-[#f2b85e]'
+                                : 'text-[#f5d88a]'
                         }`}
                       >
                         {seriesLabel}
@@ -577,25 +615,34 @@ export function EquipmentScreen({
             {/* Right: Clean, bold Effect Box (NO set name, NO bottom diff line) */}
             <div className="h-full border border-[#2f3f60] bg-[#0e1526] px-5 py-3.5 flex flex-col justify-between overflow-hidden">
               <span className="block text-xs tracking-[0.16em] text-[#8b97ae] shrink-0">効果</span>
-              <div className="flex-1 flex flex-col justify-center gap-1.5 overflow-hidden">
-                {effectLines.map((line, i) => (
-                  <div
-                    key={i}
-                    className={`font-bold leading-tight tabular-nums ${
-                      effectLines.length === 1
-                        ? 'text-[23px] tracking-wide'
-                        : 'text-[17px]'
-                    } ${
-                      isVolcanos
-                        ? 'text-[#e0f4ff]'
-                        : isSlime
-                          ? 'text-[#8af8e8]'
-                          : 'text-[#f5d88a]'
-                    }`}
-                  >
-                    {line}
-                  </div>
-                ))}
+              <div className="flex-1 flex flex-col justify-center gap-1 overflow-hidden">
+                {effectLines.map((line, i) => {
+                  const isDrawback = line.startsWith('被ダメージ +');
+                  return (
+                    <div
+                      key={i}
+                      className={`font-bold leading-tight tabular-nums ${
+                        effectLines.length === 1
+                          ? 'text-[23px] tracking-wide'
+                          : effectLines.length >= 3
+                            ? 'text-[15px]'
+                            : 'text-[17px]'
+                      } ${
+                        isDrawback
+                          ? 'text-[#ff8b8b]'
+                          : isVolcanos
+                            ? 'text-[#e0f4ff]'
+                            : isSlime
+                              ? 'text-[#8af8e8]'
+                              : isSand
+                                ? 'text-[#ffcf7a]'
+                                : 'text-[#f5d88a]'
+                      }`}
+                    >
+                      {line}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -752,37 +799,37 @@ export function EquipmentScreen({
                 </dd>
               </div>
 
-              {/* Evade Dash Step Distance */}
+              {/* Evade Dash Step Distance & Move Speed */}
               <div className="h-[25px] flex items-center justify-between gap-3">
-                <dt className="text-xs text-[#9aa6bc] shrink-0">回避距離</dt>
-                <dd className="text-right font-mono-tech tabular-nums whitespace-nowrap">
-                  {dashChanged ? (
-                    <span className="flex items-baseline justify-end gap-1.5">
-                      <span className="text-[#7c889f]">
-                        ×{currentStats.dashDistanceMult.toFixed(2)}
-                      </span>
-                      <span className="text-[#7c889f]">→</span>
-                      <span
-                        className={
-                          previewStats.dashDistanceMult > currentStats.dashDistanceMult
-                            ? 'text-[#7fdca0] font-semibold'
-                            : 'text-[#ee8a92] font-semibold'
-                        }
-                      >
-                        ×{previewStats.dashDistanceMult.toFixed(2)}
-                      </span>
-                    </span>
-                  ) : (
-                    <span
-                      className={`font-semibold ${
-                        previewStats.dashDistanceMult > 1.001
-                          ? 'text-[#7cc8f5]'
-                          : 'text-[#f2ede0]'
-                      }`}
-                    >
-                      ×{previewStats.dashDistanceMult.toFixed(2)}
-                    </span>
-                  )}
+                <dt className="text-xs text-[#9aa6bc] shrink-0">移動 / 回避</dt>
+                <dd className="text-right text-xs font-mono-tech tabular-nums whitespace-nowrap flex items-center gap-2">
+                  <span
+                    className={
+                      moveSpeedChanged
+                        ? previewStats.moveSpeedMult > currentStats.moveSpeedMult
+                          ? 'text-[#7fdca0] font-semibold'
+                          : 'text-[#ee8a92] font-semibold'
+                        : previewStats.moveSpeedMult > 1.001
+                          ? 'text-[#ffcf7a] font-semibold'
+                          : 'text-[#e6dfc8]'
+                    }
+                  >
+                    速度 ×{previewStats.moveSpeedMult.toFixed(2)}
+                  </span>
+                  <span className="text-[#3a4866]">·</span>
+                  <span
+                    className={
+                      dashChanged
+                        ? previewStats.dashDistanceMult > currentStats.dashDistanceMult
+                          ? 'text-[#7fdca0] font-semibold'
+                          : 'text-[#ee8a92] font-semibold'
+                        : previewStats.dashDistanceMult > 1.001
+                          ? 'text-[#7cc8f5] font-semibold'
+                          : 'text-[#e6dfc8]'
+                    }
+                  >
+                    回避 ×{previewStats.dashDistanceMult.toFixed(2)}
+                  </span>
                 </dd>
               </div>
 
@@ -809,10 +856,24 @@ export function EquipmentScreen({
                 </dd>
               </div>
 
-              {/* Yellow Attack Mitigation & Flask Heal Amount */}
+              {/* Damage Taken, Yellow Attack Mitigation & Flask Heal Amount */}
               <div className="h-[26px] flex items-center justify-between gap-3">
                 <dt className="text-xs text-[#9aa6bc] shrink-0">防御 / 回復</dt>
-                <dd className="text-right text-xs font-mono-tech tabular-nums whitespace-nowrap flex items-center gap-2">
+                <dd className="text-right text-xs font-mono-tech tabular-nums whitespace-nowrap flex items-center gap-1.5">
+                  <span
+                    className={
+                      takenDefChanged
+                        ? previewStats.damageTakenMult < currentStats.damageTakenMult
+                          ? 'text-[#7fdca0] font-semibold'
+                          : 'text-[#ee8a92] font-semibold'
+                        : previewStats.damageTakenMult > 1.001
+                          ? 'text-[#ff8b8b] font-semibold'
+                          : 'text-[#9aa6bc]'
+                    }
+                  >
+                    被ダメ ×{previewStats.damageTakenMult.toFixed(2)}
+                  </span>
+                  <span className="text-[#3a4866]">·</span>
                   <span
                     className={
                       yellowDefChanged
@@ -824,7 +885,7 @@ export function EquipmentScreen({
                           : 'text-[#9aa6bc]'
                     }
                   >
-                    黄色 {previewStats.yellowDamageMult < 0.999
+                    黄{previewStats.yellowDamageMult < 0.999
                       ? `-${Math.round((1 - previewStats.yellowDamageMult) * 100)}%`
                       : '0%'}
                   </span>
@@ -840,7 +901,7 @@ export function EquipmentScreen({
                           : 'text-[#e6dfc8]'
                     }
                   >
-                    回復 {50 + previewStats.healBonus}
+                    回{50 + previewStats.healBonus}
                   </span>
                 </dd>
               </div>
@@ -862,7 +923,9 @@ export function EquipmentScreen({
                         ? 'text-[#7cc8f5]'
                         : previewStats.activeSetId === 'slime'
                           ? 'text-[#6ce8d6]'
-                          : 'text-[#f5d88a]'
+                          : previewStats.activeSetId === 'sandworm'
+                            ? 'text-[#f2b85e]'
+                            : 'text-[#f5d88a]'
                   }`}
                 >
                   {previewStats.activeSetName}
@@ -880,7 +943,9 @@ export function EquipmentScreen({
                         ? 'text-[#d8f1ff]'
                         : previewStats.activeSetId === 'slime'
                           ? 'text-[#d8fff8]'
-                          : 'text-[#f2ede0]'
+                          : previewStats.activeSetId === 'sandworm'
+                            ? 'text-[#ffe4b5]'
+                            : 'text-[#f2ede0]'
                   }`}
                 >
                   {previewStats.activeSetBonusLabel}

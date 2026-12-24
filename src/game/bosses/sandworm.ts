@@ -3323,11 +3323,11 @@ export const SandwormBoss: BossEntity & {
         ctx.beginPath();
         ctx.rect(0, 0, WW(), gy + 1);
         ctx.clip();
-        if (this.hitFlash > 0) ctx.filter = 'brightness(1.85)';
         ctx.translate(bx, gy - 1 + bob);
         if (this.facing < 0) ctx.scale(-1, 1);
         ctx.scale(1.12, 1.12);
-        ctx.drawImage(sp.dorsalFin, -20, -28);
+        const finSpr = this.hitFlash > 0 ? BossUtil.getTintedSprite(sp.dorsalFin, 'flash', '#ffffff', 0.48) : sp.dorsalFin;
+        ctx.drawImage(finSpr, -20, -28);
         ctx.restore();
 
         const pulse = Math.round(Math.sin(performance.now() * 0.02) * 2);
@@ -3397,7 +3397,11 @@ export const SandwormBoss: BossEntity & {
       ctx.beginPath();
       ctx.rect(0, 0, WW(), gy + 3);
       ctx.clip();
-      if (this.hitFlash > 0) ctx.filter = 'brightness(1.85)';
+      const isFlash = this.hitFlash > 0;
+      const tailSpr = isFlash ? BossUtil.getTintedSprite(sp.tail, 'flash', '#ffffff', 0.48) : sp.tail;
+      const thoraxSpr = isFlash ? BossUtil.getTintedSprite(sp.thoraxSeg, 'flash', '#ffffff', 0.48) : sp.thoraxSeg;
+      const abdomenSpr = isFlash ? BossUtil.getTintedSprite(sp.abdomenSeg, 'flash', '#ffffff', 0.48) : sp.abdomenSeg;
+      const dorsalSpr = isFlash ? BossUtil.getTintedSprite(sp.dorsalFin, 'flash', '#ffffff', 0.48) : sp.dorsalFin;
 
       const lockHalfTurnFlip =
         this.state === 'ATTACK' &&
@@ -3418,10 +3422,10 @@ export const SandwormBoss: BossEntity & {
         ctx.scale(sc, sc * flipY);
 
         if (isTail) {
-          ctx.drawImage(sp.tail, -56, -30);
+          ctx.drawImage(tailSpr, -56, -30);
         } else {
           // 胸胴 (1..4) と 腹胴 (5..13) でメリハリを描き分け
-          const segSpr = i <= 4 ? sp.thoraxSeg : sp.abdomenSeg;
+          const segSpr = i <= 4 ? thoraxSpr : abdomenSpr;
           ctx.drawImage(segSpr, -segSpr.width / 2, -segSpr.height / 2);
 
           // 背ビレを胴の背面（-Y側）へ装着
@@ -3430,7 +3434,7 @@ export const SandwormBoss: BossEntity & {
             ctx.save();
             ctx.translate(-2, -23);
             ctx.scale(finSc, finSc);
-            ctx.drawImage(sp.dorsalFin, -20, -26);
+            ctx.drawImage(dorsalSpr, -20, -26);
             ctx.restore();
           }
         }
@@ -3443,6 +3447,9 @@ export const SandwormBoss: BossEntity & {
         const baseFlipY = Math.abs(Math.cos(h.ang)) > 0.08 ? (Math.cos(h.ang) < 0 ? -1 : 1) : this.facing < 0 ? -1 : 1;
         const flipY = this.state === 'STAGGER' ? -baseFlipY : lockHalfTurnFlip ? (this.spinDir < 0 ? -1 : 1) : baseFlipY;
         const jawSpread = this.jawOpen;
+        const upperJawSpr = isFlash ? BossUtil.getTintedSprite(sp.upperJaw, 'flash', '#ffffff', 0.48) : sp.upperJaw;
+        const lowerJawSpr = isFlash ? BossUtil.getTintedSprite(sp.lowerJaw, 'flash', '#ffffff', 0.48) : sp.lowerJaw;
+        const craniumSpr = isFlash ? BossUtil.getTintedSprite(sp.cranium, 'flash', '#ffffff', 0.48) : sp.cranium;
 
         ctx.save();
         ctx.translate(Math.round(h.x), Math.round(h.y));
@@ -3462,18 +3469,18 @@ export const SandwormBoss: BossEntity & {
         ctx.save();
         ctx.translate(10, -4);
         ctx.rotate(-jawSpread * 0.6);
-        ctx.drawImage(sp.upperJaw, -6, -22);
+        ctx.drawImage(upperJawSpr, -6, -22);
         ctx.restore();
 
         // 下顎（ヒンジ回転 +jawSpread * 0.56）
         ctx.save();
         ctx.translate(10, 4);
         ctx.rotate(jawSpread * 0.56);
-        ctx.drawImage(sp.lowerJaw, -6, -7);
+        ctx.drawImage(lowerJawSpr, -6, -7);
         ctx.restore();
 
         // 頭蓋ベース（顎の付け根を覆う）
-        ctx.drawImage(sp.cranium, -37, -33);
+        ctx.drawImage(craniumSpr, -37, -33);
 
         ctx.restore();
       }

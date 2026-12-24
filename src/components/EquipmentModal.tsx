@@ -210,11 +210,13 @@ export function EquipmentModal({
                 <div className="text-[10px] text-slate-400 text-right tabular-nums">
                   {stats.yellowDamageMult < 0.999
                     ? `黄色攻撃被ダメ -${Math.round((1 - stats.yellowDamageMult) * 100)}%`
-                    : stats.dashDistanceMult > 1.001
-                      ? `回避ステップ距離 ×${stats.dashDistanceMult.toFixed(2)}`
-                      : stats.gaugeGainMult <= BARE_GAUGE_GAIN_MULT + 0.001
-                        ? `素体基準 (${bareRefPct}%) · 0→100に約137秒`
-                        : `裸の約${stats.gaugeGainMult.toFixed(1)}倍 · 0→100に約77秒`}
+                    : stats.moveSpeedMult > 1.001
+                      ? `移動速度 +${Math.round((stats.moveSpeedMult - 1) * 100)}%`
+                      : stats.dashDistanceMult > 1.001
+                        ? `回避ステップ距離 ×${stats.dashDistanceMult.toFixed(2)}`
+                        : stats.gaugeGainMult <= BARE_GAUGE_GAIN_MULT + 0.001
+                          ? `素体基準 (${bareRefPct}%) · 0→100に約137秒`
+                          : `裸の約${stats.gaugeGainMult.toFixed(1)}倍 · 0→100に約77秒`}
                 </div>
               </div>
 
@@ -227,8 +229,13 @@ export function EquipmentModal({
                   <span>攻撃力: {stats.weaponPowerLabel} ({stats.attackMult.toFixed(2)}×)</span>
                   <span>{stats.weaponComboLabel}</span>
                 </div>
-                <div className="text-[10px] text-slate-400">
-                  攻撃間隔: {stats.weaponIntervalLabel}
+                <div className="text-[10px] text-slate-400 flex items-center justify-between">
+                  <span>攻撃間隔: {stats.weaponIntervalLabel}</span>
+                  {stats.damageTakenMult > 1.001 && (
+                    <span className="text-rose-300 font-bold">
+                      被ダメ +{Math.round((stats.damageTakenMult - 1) * 100)}%
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -297,17 +304,29 @@ export function EquipmentModal({
                   </div>
                   <div className="mt-1 text-[10px] text-slate-400 truncate">
                     {def
-                      ? def.hpBonus
-                        ? `HP +${def.hpBonus}`
-                        : def.slot === 'weapon'
-                          ? `${def.powerLabel} / ${def.intervalLabel} / ${def.comboLabel}`
-                          : def.yellowDamageMult !== undefined && def.yellowDamageMult < 0.999
-                            ? `黄色攻撃被ダメ -${Math.round((1 - def.yellowDamageMult) * 100)}%`
-                            : def.dashDistanceMult !== undefined
-                              ? `回避距離 ×${def.dashDistanceMult.toFixed(2)}`
-                              : def.gaugeGainBonus !== undefined
-                                ? `ゲージ +${def.gaugeGainBonus.toFixed(2)}×${def.parryGaugeBonus ? ` · パリィ+${def.parryGaugeBonus}` : ''}`
-                                : def.description
+                      ? [
+                          def.hpBonus ? `HP +${def.hpBonus}` : '',
+                          def.slot === 'weapon'
+                            ? `${def.powerLabel} / ${def.intervalLabel} / ${def.comboLabel}`
+                            : '',
+                          def.damageTakenMult && def.damageTakenMult > 1.001
+                            ? `被ダメ +${Math.round((def.damageTakenMult - 1) * 100)}%`
+                            : '',
+                          def.moveSpeedMult && def.moveSpeedMult > 1.001
+                            ? `移動 +${Math.round((def.moveSpeedMult - 1) * 100)}%`
+                            : '',
+                          def.yellowDamageMult !== undefined && def.yellowDamageMult < 0.999
+                            ? `黄被ダメ -${Math.round((1 - def.yellowDamageMult) * 100)}%`
+                            : '',
+                          def.dashDistanceMult !== undefined && def.dashDistanceMult > 1.001
+                            ? `回避 ×${def.dashDistanceMult.toFixed(2)}`
+                            : '',
+                          def.gaugeGainBonus !== undefined
+                            ? `ゲージ +${def.gaugeGainBonus.toFixed(2)}×${def.parryGaugeBonus ? ` · パリィ+${def.parryGaugeBonus}` : ''}`
+                            : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || def.description
                       : slot === 'weapon'
                         ? '錆びた短剣（0.90× / 三段切り）'
                         : slot === 'accessory'
@@ -363,7 +382,9 @@ export function EquipmentModal({
                                   ? '旅人シリーズ'
                                   : def.setId === 'slime'
                                     ? 'スライムシリーズ'
-                                    : '黒鉄シリーズ'}
+                                    : def.setId === 'sandworm'
+                                      ? '砂王シリーズ'
+                                      : '黒鉄シリーズ'}
                               </span>
                             )}
                           </div>
@@ -383,17 +404,29 @@ export function EquipmentModal({
                         <p className="mt-1.5 text-[11px] leading-snug text-slate-300">
                           {def.description}
                         </p>
-                        <div className="mt-1.5 text-[10px] font-mono-tech text-[#9ed8ff] tabular-nums">
-                          {def.hpBonus ? `最大HP +${def.hpBonus}` : ''}
-                          {def.dashDistanceMult && def.dashDistanceMult > 1.001
-                            ? `回避距離 ×${def.dashDistanceMult.toFixed(2)}`
-                            : ''}
-                          {def.yellowDamageMult !== undefined && def.yellowDamageMult < 0.999
-                            ? `黄色攻撃被ダメ -${Math.round((1 - def.yellowDamageMult) * 100)}%`
-                            : ''}
-                          {def.slot === 'weapon'
-                            ? `攻撃力:${def.powerLabel}(${def.attackMult?.toFixed(2)}×) / 間隔:${def.intervalLabel} / ${def.comboLabel}`
-                            : ''}
+                        <div className="mt-1.5 text-[10px] font-mono-tech text-[#9ed8ff] tabular-nums flex flex-wrap gap-x-2 gap-y-0.5">
+                          {def.hpBonus ? <span>最大HP +{def.hpBonus}</span> : null}
+                          {def.moveSpeedMult && def.moveSpeedMult > 1.001 ? (
+                            <span className="text-[#ffcf7a]">
+                              移動速度 +{Math.round((def.moveSpeedMult - 1) * 100)}%
+                            </span>
+                          ) : null}
+                          {def.dashDistanceMult && def.dashDistanceMult > 1.001 ? (
+                            <span>回避距離 ×{def.dashDistanceMult.toFixed(2)}</span>
+                          ) : null}
+                          {def.yellowDamageMult !== undefined && def.yellowDamageMult < 0.999 ? (
+                            <span>黄色攻撃被ダメ -{Math.round((1 - def.yellowDamageMult) * 100)}%</span>
+                          ) : null}
+                          {def.slot === 'weapon' ? (
+                            <span>
+                              攻撃力:{def.powerLabel}({def.attackMult?.toFixed(2)}×) / 間隔:{def.intervalLabel} / {def.comboLabel}
+                            </span>
+                          ) : null}
+                          {def.damageTakenMult && def.damageTakenMult > 1.001 ? (
+                            <span className="text-rose-300">
+                              被ダメ +{Math.round((def.damageTakenMult - 1) * 100)}%
+                            </span>
+                          ) : null}
                         </div>
                       </div>
                     );

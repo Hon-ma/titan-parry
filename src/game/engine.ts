@@ -1800,58 +1800,43 @@ export class GameEngine {
       else if (isOutpost) this.drawOutpostTorch(ctx, bx, C.GROUND_Y);
       else this.drawBrazier(ctx, bx, C.GROUND_Y);
     }
+    ctx.save();
+    const isP2 = Boolean(this.boss && this.boss.phase === 2);
     for (const e of E.embers) {
+      const ex = Math.round(e.x);
+      const ey = Math.round(e.y);
+      const fx = Math.floor(e.x);
       if (isUrban) {
-        ctx.fillStyle =
-          Math.floor(e.x) % 2 === 0 ? `rgba(120, 230, 100, ${e.alpha})` : `rgba(255, 255, 255, ${e.alpha})`;
-        ctx.fillRect(Math.round(e.x), Math.round(e.y), 2, 1);
+        ctx.globalAlpha = e.alpha;
+        ctx.fillStyle = fx % 2 === 0 ? '#78e664' : '#ffffff';
+        ctx.fillRect(ex, ey, 2, 1);
       } else if (isDesert) {
-        const isDust = Math.floor(e.x) % 3 !== 0;
-        ctx.fillStyle =
-          this.boss && this.boss.phase === 2
-            ? isDust
-              ? `rgba(255, 165, 65, ${e.alpha * 0.85})`
-              : `rgba(255, 85, 30, ${e.alpha})`
-            : isDust
-              ? `rgba(235, 185, 95, ${e.alpha * 0.75})`
-              : `rgba(255, 225, 120, ${e.alpha * 0.9})`;
-        ctx.fillRect(Math.round(e.x), Math.round(e.y), isDust ? 2 : 1, 1);
+        const isDust = fx % 3 !== 0;
+        ctx.globalAlpha = isP2 ? (isDust ? e.alpha * 0.85 : e.alpha) : isDust ? e.alpha * 0.75 : e.alpha * 0.9;
+        ctx.fillStyle = isP2 ? (isDust ? '#ffa541' : '#ff551e') : isDust ? '#ebb95f' : '#ffe178';
+        ctx.fillRect(ex, ey, isDust ? 2 : 1, 1);
       } else if (isGrove) {
-        const isAzure = Math.floor(e.x) % 2 === 0;
-        ctx.fillStyle =
-          this.boss && this.boss.phase === 2
-            ? isAzure
-              ? `rgba(90, 220, 255, ${e.alpha * 0.9})`
-              : `rgba(115, 255, 175, ${e.alpha * 0.85})`
-            : isAzure
-              ? `rgba(120, 255, 200, ${e.alpha * 0.85})`
-              : `rgba(195, 255, 145, ${e.alpha * 0.75})`;
-        ctx.fillRect(Math.round(e.x), Math.round(e.y), isAzure ? 2 : 1, 1);
+        const isAzure = fx % 2 === 0;
+        ctx.globalAlpha = isP2 ? (isAzure ? e.alpha * 0.9 : e.alpha * 0.85) : isAzure ? e.alpha * 0.85 : e.alpha * 0.75;
+        ctx.fillStyle = isP2 ? (isAzure ? '#5adcff' : '#73ffaf') : isAzure ? '#78ffc8' : '#c3ff91';
+        ctx.fillRect(ex, ey, isAzure ? 2 : 1, 1);
       } else if (isAshura) {
-        const isCrimson = Math.floor(e.x) % 3 === 0;
-        ctx.fillStyle =
-          this.boss && this.boss.phase === 2
-            ? isCrimson
-              ? `rgba(255, 55, 140, ${e.alpha})`
-              : `rgba(250, 210, 110, ${e.alpha * 0.85})`
-            : isCrimson
-              ? `rgba(220, 80, 255, ${e.alpha * 0.9})`
-              : `rgba(175, 110, 255, ${e.alpha * 0.75})`;
-        ctx.fillRect(Math.round(e.x), Math.round(e.y), isCrimson ? 2 : 1, 1);
+        const isCrimson = fx % 3 === 0;
+        ctx.globalAlpha = isP2 ? (isCrimson ? e.alpha : e.alpha * 0.85) : isCrimson ? e.alpha * 0.9 : e.alpha * 0.75;
+        ctx.fillStyle = isP2 ? (isCrimson ? '#ff378c' : '#fad26e') : isCrimson ? '#dc50ff' : '#af6eff';
+        ctx.fillRect(ex, ey, isCrimson ? 2 : 1, 1);
       } else if (isOutpost) {
-        const isGold = Math.floor(e.x) % 2 === 0;
-        ctx.fillStyle = isGold
-          ? `rgba(255, 206, 102, ${e.alpha * 0.85})`
-          : `rgba(132, 205, 255, ${e.alpha * 0.6})`;
-        ctx.fillRect(Math.round(e.x), Math.round(e.y), isGold ? 2 : 1, 1);
+        const isGold = fx % 2 === 0;
+        ctx.globalAlpha = isGold ? e.alpha * 0.85 : e.alpha * 0.6;
+        ctx.fillStyle = isGold ? '#ffce66' : '#84cdff';
+        ctx.fillRect(ex, ey, isGold ? 2 : 1, 1);
       } else {
-        ctx.fillStyle =
-          this.boss && this.boss.phase === 2
-            ? `rgba(255, 110, 50, ${e.alpha})`
-            : `rgba(90, 190, 255, ${e.alpha})`;
-        ctx.fillRect(Math.round(e.x), Math.round(e.y), 1, 1);
+        ctx.globalAlpha = e.alpha;
+        ctx.fillStyle = isP2 ? '#ff6e32' : '#5abeff';
+        ctx.fillRect(ex, ey, 1, 1);
       }
     }
+    ctx.restore();
 
     if (
       this.state === 'BATTLE' ||

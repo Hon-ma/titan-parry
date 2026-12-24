@@ -3,6 +3,8 @@ import {
   drawAbyssCloakPreview,
   drawChibiSlime,
   drawFloatingRuneTablet,
+  drawStaticScarfTail,
+  drawTyrantTail,
   getPlayerSpriteSet,
   visualSelectionFromEquipped,
 } from '../game/playerSprites';
@@ -60,16 +62,17 @@ export function PlayerPreviewCanvas({ equipped, stats, pose }: PlayerPreviewCanv
 
       // Animated accessory behind player
       if (stats.accessoryVisualStyle === 'cloak') {
-        const isHighCollar = stats.equippedBodyId === 'volc_body';
-        const baseX = isHighCollar ? footX - 5 : footX - 4;
-        const baseY = isHighCollar ? footY - 15 : footY - 13;
-        ctx.fillStyle = stats.accessoryPrimaryColor;
-        for (let i = 0; i < 6; i++) {
-          const sx = baseX - i * 2;
-          const sy = baseY + Math.round(Math.sin(now * 0.008 + i * 0.7) * 1.4 + i * 0.35);
-          const sz = i < 3 ? 2 : 1;
-          ctx.fillRect(sx, sy, sz, sz);
-        }
+        drawStaticScarfTail(
+          ctx,
+          footX,
+          footY,
+          1,
+          now,
+          stats.equippedBodyId,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor,
+          pose === 'RUN'
+        );
       } else if (stats.accessoryVisualStyle === 'abyss_cloak') {
         drawAbyssCloakPreview(
           ctx,
@@ -99,6 +102,18 @@ export function PlayerPreviewCanvas({ equipped, stats, pose }: PlayerPreviewCanv
           pose === 'RUN',
           stats.accessoryPrimaryColor,
           stats.accessoryAccentColor
+        );
+      } else if (stats.accessoryVisualStyle === 'tail') {
+        drawTyrantTail(
+          ctx,
+          footX,
+          footY,
+          1,
+          now,
+          pose === 'RUN',
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor,
+          stats.equippedBodyId
         );
       }
 

@@ -72,7 +72,7 @@ export type BossRank = 'S' | 'A' | 'B' | 'C';
 
 export type EquipmentSlot = 'head' | 'body' | 'legs' | 'accessory' | 'weapon';
 
-export type AccessoryVisualStyle = 'cloak' | 'abyss_cloak' | 'emblem' | 'slime_pet' | 'aura' | 'none';
+export type AccessoryVisualStyle = 'cloak' | 'abyss_cloak' | 'emblem' | 'slime_pet' | 'tail' | 'aura' | 'none';
 
 export type MaterialRarity = 'COMMON' | 'RARE';
 
@@ -152,6 +152,10 @@ export interface PlayerComputedStats {
   comboReachSteps?: [number, number, number];
   healBonus: number;
   yellowDamageMult: number;
+  damageTakenMult: number;
+  moveSpeedMult: number;
+  lowHpAttackMult: number;
+  lowHpThreshold: number;
   dashDistanceMult: number;
   postureParryMult: number;
   postureChargeMult: number;

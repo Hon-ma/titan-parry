@@ -2331,10 +2331,11 @@ export const SlimeBoss: BossEntity & {
       const pn = this.pincer;
       const drawHalf = (hx: number, hy: number) => {
         ctx.save();
-        if (this.hitFlash > 0) ctx.filter = 'brightness(1.6)';
         const hw = Math.round(pn.halfW * this.squashX);
         const hh = Math.round(pn.halfH * this.squashY);
-        ctx.drawImage(domeSpr, Math.round(hx - hw / 2), Math.round(hy - hh), hw, hh);
+        const halfSpr =
+          this.hitFlash > 0 ? BossUtil.getTintedSprite(domeSpr, 'flash', '#ffffff', 0.42) : domeSpr;
+        ctx.drawImage(halfSpr, Math.round(hx - hw / 2), Math.round(hy - hh), hw, hh);
         ctx.restore();
       };
       drawHalf(pn.ax, gy);
@@ -2386,21 +2387,29 @@ export const SlimeBoss: BossEntity & {
             ? lerp(gy - 6, this.corePos!.y, this.introMovie.coreRiseT)
             : this.corePos!.y;
         ctx.save();
-        if (this.state === 'STAGGER') ctx.filter = 'brightness(1.4)';
+        const drawCore =
+          this.state === 'STAGGER'
+            ? BossUtil.getTintedSprite(coreSpr!, 'stagger', '#ffffff', 0.34)
+            : coreSpr!;
         if (gameState === 'MOVIE') ctx.globalAlpha = clamp((movieTimer - 115) / 28, 0, 1);
-        ctx.drawImage(coreSpr!, Math.round(this.corePos!.x - 23), Math.round(coreY - 23));
+        ctx.drawImage(drawCore, Math.round(this.corePos!.x - 23), Math.round(coreY - 23));
         ctx.restore();
       }
 
       // 元のディザ質感ドーム
       ctx.save();
-      if (this.hitFlash > 0 || this.engulfFlash > 0) ctx.filter = 'brightness(1.75)';
-      if (this.currentPattern === 'PRESSURE_BURST' && this.state === 'WINDUP' && Math.floor(performance.now() / 70) % 2 === 0) {
-        ctx.filter = 'brightness(1.35) hue-rotate(-35deg)';
-      }
+      const isBurstBlink =
+        this.currentPattern === 'PRESSURE_BURST' &&
+        this.state === 'WINDUP' &&
+        Math.floor(performance.now() / 70) % 2 === 0;
+      const drawDome = isBurstBlink
+        ? BossUtil.getTintedSprite(domeSpr, 'burst', '#ffdd55', 0.42)
+        : this.hitFlash > 0 || this.engulfFlash > 0
+          ? BossUtil.getTintedSprite(domeSpr, 'flash', '#ffffff', 0.48)
+          : domeSpr;
 
       if (this.state === 'STAGGER') {
-        const hw = Math.floor(domeSpr.width / 2);
+        const hw = Math.floor(drawDome.width / 2);
         const splitGap = p2 ? 32 : 26;
         // 裂け目を繋ぐドット絵の粘液糸
         ctx.fillStyle = p2 ? 'rgba(65, 225, 130, 0.72)' : 'rgba(55, 215, 195, 0.72)';
@@ -2410,29 +2419,29 @@ export const SlimeBoss: BossEntity & {
         }
         ctx.globalAlpha = 0.76;
         ctx.drawImage(
-          domeSpr,
+          drawDome,
           0,
           0,
           hw,
-          domeSpr.height,
+          drawDome.height,
           Math.round(this.x - drawW / 2 - splitGap),
           Math.round(by - drawH),
           Math.floor(drawW / 2),
           drawH
         );
         ctx.drawImage(
-          domeSpr,
+          drawDome,
           hw,
           0,
           hw,
-          domeSpr.height,
+          drawDome.height,
           Math.round(this.x + splitGap),
           Math.round(by - drawH),
           Math.floor(drawW / 2),
           drawH
         );
       } else {
-        ctx.drawImage(domeSpr, Math.round(this.x - drawW / 2), Math.round(by - drawH), drawW, drawH);
+        ctx.drawImage(drawDome, Math.round(this.x - drawW / 2), Math.round(by - drawH), drawW, drawH);
 
         // 半透明ボディ内のドット気泡
         for (const b of this.bubbles) {

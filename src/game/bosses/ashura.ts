@@ -7767,7 +7767,7 @@ export const AshuraBoss: BossEntity & {
         if (gameState === 'MOVIE') ctx.globalAlpha = this.movieAlpha;
         ctx.translate(bx, 0);
         ctx.scale(-this.facing, 1);
-        if (this.hitFlash > 0) ctx.filter = 'brightness(1.85)';
+        const drawAshuraBody = (ctx: CanvasRenderingContext2D) => {
 
         // 1. 威圧感抜群の修羅大光背（156x156：最奥背景レイヤー・咆哮と同時に回転出現）
         const hAlpha = gameState === 'MOVIE' ? this.haloAlpha : 1;
@@ -8055,7 +8055,12 @@ export const AshuraBoss: BossEntity & {
         ctx.scale(this.bodyScaleX, this.bodyScaleY);
         ctx.drawImage(sp.pauldron, -27, -24);
         ctx.restore();
-
+        };
+        if (this.hitFlash > 0) {
+          BossUtil.drawFlashed(ctx, '#ffffff', 0.48, drawAshuraBody);
+        } else {
+          drawAshuraBody(ctx);
+        }
         ctx.restore();
 
         // 檻崩壊演出：内側から突き抜ける光芒スリット＆直前収束リング

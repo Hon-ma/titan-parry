@@ -144,6 +144,9 @@ export const Effects = {
       life: 0,
       maxLife: 8 + Math.random() * 5,
     });
+    if (this.sparkLines.length > 80) {
+      this.sparkLines.splice(0, this.sparkLines.length - 80);
+    }
   },
 
   spawnHeavyImpact(x: number, y: number, dir = 1, color = '#ffe066') {
@@ -158,10 +161,16 @@ export const Effects = {
 
   spawnFloatingText(wx: number, wy: number, text: string, color = '#fff', size = 22) {
     this.floatingTexts.push({ wx, wy, text, color, size, life: 0, maxLife: 44, vy: -0.65 });
+    if (this.floatingTexts.length > 30) {
+      this.floatingTexts.splice(0, this.floatingTexts.length - 30);
+    }
   },
 
   addShockwave(x: number, y: number, color: string, maxRadius = 60, lineWidth = 2) {
     this.shockwaves.push({ x, y, r: 4, maxR: maxRadius, color, lineWidth, alpha: 1 });
+    if (this.shockwaves.length > 24) {
+      this.shockwaves.splice(0, this.shockwaves.length - 24);
+    }
   },
 
   addSlash(
@@ -188,6 +197,9 @@ export const Effects = {
       style,
       thickness,
     });
+    if (this.slashes.length > 24) {
+      this.slashes.splice(0, this.slashes.length - 24);
+    }
   },
 
   drawCrescentArc(
@@ -345,31 +357,34 @@ export const Effects = {
       }
       ctx.restore();
     }
-    for (const sl of this.sparkLines) {
-      const p = sl.life / sl.maxLife;
+    if (this.sparkLines.length > 0) {
       ctx.save();
-      ctx.globalAlpha = 1 - p;
-      ctx.strokeStyle = sl.color;
-      ctx.lineWidth = p < 0.35 ? 2 : 1;
-      const dist = p * sl.len * 0.6;
-      const curLen = sl.len * (1 - p * 0.7);
-      ctx.beginPath();
-      ctx.moveTo(Math.round(sl.x + Math.cos(sl.angle) * dist), Math.round(sl.y + Math.sin(sl.angle) * dist));
-      ctx.lineTo(
-        Math.round(sl.x + Math.cos(sl.angle) * (dist + curLen)),
-        Math.round(sl.y + Math.sin(sl.angle) * (dist + curLen))
-      );
-      ctx.stroke();
+      for (const sl of this.sparkLines) {
+        const p = sl.life / sl.maxLife;
+        ctx.globalAlpha = 1 - p;
+        ctx.strokeStyle = sl.color;
+        ctx.lineWidth = p < 0.35 ? 2 : 1;
+        const dist = p * sl.len * 0.6;
+        const curLen = sl.len * (1 - p * 0.7);
+        const ca = Math.cos(sl.angle);
+        const sa = Math.sin(sl.angle);
+        ctx.beginPath();
+        ctx.moveTo(Math.round(sl.x + ca * dist), Math.round(sl.y + sa * dist));
+        ctx.lineTo(Math.round(sl.x + ca * (dist + curLen)), Math.round(sl.y + sa * (dist + curLen)));
+        ctx.stroke();
+      }
       ctx.restore();
     }
-    for (const sw of this.shockwaves) {
+    if (this.shockwaves.length > 0) {
       ctx.save();
-      ctx.globalAlpha = sw.alpha;
-      ctx.strokeStyle = sw.color;
-      ctx.lineWidth = sw.lineWidth;
-      ctx.beginPath();
-      ctx.arc(Math.round(sw.x), Math.round(sw.y), Math.round(sw.r), 0, Math.PI * 2);
-      ctx.stroke();
+      for (const sw of this.shockwaves) {
+        ctx.globalAlpha = sw.alpha;
+        ctx.strokeStyle = sw.color;
+        ctx.lineWidth = sw.lineWidth;
+        ctx.beginPath();
+        ctx.arc(Math.round(sw.x), Math.round(sw.y), Math.round(sw.r), 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.restore();
     }
     if (this.particles.length > 0) {
@@ -384,20 +399,25 @@ export const Effects = {
   },
 
   drawFloatingTextsHD(dCtx: CanvasRenderingContext2D, scaleX: number, scaleY: number) {
+    if (this.floatingTexts.length === 0) return;
     const cx = Math.round(this.camX);
+    let lastSize = -1;
+    dCtx.save();
+    dCtx.textAlign = 'center';
     for (const ft of this.floatingTexts) {
       const a = 1 - Math.pow(ft.life / ft.maxLife, 2);
       const sx = (ft.wx - cx) * scaleX;
       const sy = ft.wy * scaleY;
-      dCtx.save();
       dCtx.globalAlpha = a;
-      dCtx.font = `bold ${ft.size}px sans-serif`;
-      dCtx.textAlign = 'center';
+      if (ft.size !== lastSize) {
+        lastSize = ft.size;
+        dCtx.font = `bold ${ft.size}px sans-serif`;
+      }
       dCtx.fillStyle = '#000';
       dCtx.fillText(ft.text, sx + 2, sy + 2);
       dCtx.fillStyle = ft.color;
       dCtx.fillText(ft.text, sx, sy);
-      dCtx.restore();
     }
+    dCtx.restore();
   },
 };
