@@ -208,15 +208,19 @@ export function EquipmentModal({
                   </span>
                 </div>
                 <div className="text-[10px] text-slate-400 text-right tabular-nums">
-                  {stats.yellowDamageMult < 0.999
-                    ? `黄色攻撃被ダメ -${Math.round((1 - stats.yellowDamageMult) * 100)}%`
-                    : stats.moveSpeedMult > 1.001
-                      ? `移動速度 +${Math.round((stats.moveSpeedMult - 1) * 100)}%`
-                      : stats.dashDistanceMult > 1.001
-                        ? `回避ステップ距離 ×${stats.dashDistanceMult.toFixed(2)}`
-                        : stats.gaugeGainMult <= BARE_GAUGE_GAIN_MULT + 0.001
-                          ? `素体基準 (${bareRefPct}%) · 0→100に約137秒`
-                          : `裸の約${stats.gaugeGainMult.toFixed(1)}倍 · 0→100に約77秒`}
+                  {stats.flaskBonus > 0
+                    ? `持てる聖杯瓶 +${stats.flaskBonus}（合計${3 + stats.flaskBonus}本）`
+                    : stats.freeWireStamina
+                      ? 'ワイヤー移動のスタミナ消費 0'
+                      : stats.yellowDamageMult < 0.999
+                      ? `黄色攻撃被ダメ -${Math.round((1 - stats.yellowDamageMult) * 100)}%`
+                      : stats.moveSpeedMult > 1.001
+                        ? `移動速度 +${Math.round((stats.moveSpeedMult - 1) * 100)}%`
+                        : stats.dashDistanceMult > 1.001
+                          ? `回避ステップ距離 ×${stats.dashDistanceMult.toFixed(2)}`
+                          : stats.gaugeGainMult <= BARE_GAUGE_GAIN_MULT + 0.001
+                            ? `素体基準 (${bareRefPct}%) · 0→100に約137秒`
+                            : `裸の約${stats.gaugeGainMult.toFixed(1)}倍 · 0→100に約77秒`}
                 </div>
               </div>
 
@@ -312,6 +316,9 @@ export function EquipmentModal({
                           def.damageTakenMult && def.damageTakenMult > 1.001
                             ? `被ダメ +${Math.round((def.damageTakenMult - 1) * 100)}%`
                             : '',
+                          def.flaskBonus ? `聖杯瓶 +${def.flaskBonus}` : '',
+                          def.freeWireStamina ? 'ワイヤー消費0' : '',
+                          def.rangedChargeMagic ? '溜め魔法弾（消費大・体幹削り低）' : '',
                           def.moveSpeedMult && def.moveSpeedMult > 1.001
                             ? `移動 +${Math.round((def.moveSpeedMult - 1) * 100)}%`
                             : '',
@@ -384,7 +391,11 @@ export function EquipmentModal({
                                     ? 'スライムシリーズ'
                                     : def.setId === 'sandworm'
                                       ? '砂王シリーズ'
-                                      : '黒鉄シリーズ'}
+                                      : def.setId === 'elder'
+                                        ? '霊花シリーズ'
+                                        : def.setId === 'ashura'
+                                          ? '修羅シリーズ'
+                                          : '黒鉄シリーズ'}
                               </span>
                             )}
                           </div>
@@ -406,6 +417,15 @@ export function EquipmentModal({
                         </p>
                         <div className="mt-1.5 text-[10px] font-mono-tech text-[#9ed8ff] tabular-nums flex flex-wrap gap-x-2 gap-y-0.5">
                           {def.hpBonus ? <span>最大HP +{def.hpBonus}</span> : null}
+                          {def.flaskBonus ? (
+                            <span className="text-[#50ffc4]">持てる聖杯瓶 +{def.flaskBonus}</span>
+                          ) : null}
+                          {def.freeWireStamina ? (
+                            <span className="text-[#e3a8ff]">ワイヤー移動のスタミナ消費 0</span>
+                          ) : null}
+                          {def.rangedChargeMagic ? (
+                            <span className="text-[#fff08c]">溜め魔法弾（スタミナ消費大・体幹削り低）</span>
+                          ) : null}
                           {def.moveSpeedMult && def.moveSpeedMult > 1.001 ? (
                             <span className="text-[#ffcf7a]">
                               移動速度 +{Math.round((def.moveSpeedMult - 1) * 100)}%

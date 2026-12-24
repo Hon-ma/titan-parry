@@ -2386,12 +2386,13 @@ export class GameEngine {
     dCtx.fillStyle = '#1a1400';
     dCtx.fillText(`STAMINA ${Math.round(P.stamina)}`, 38, 63);
 
+    const totalSlots = Math.max(3, P.maxFlasks);
+    const flaskBoxW = 118 + totalSlots * 22 - 28 + 10;
     dCtx.fillStyle = 'rgba(0, 0, 0, 0.72)';
-    dCtx.fillRect(28, 92, 162, 28);
+    dCtx.fillRect(28, 92, flaskBoxW, 28);
     dCtx.font = 'bold 13px sans-serif';
     dCtx.fillStyle = P.flasks > 0 ? '#55ff99' : '#667777';
     dCtx.fillText('[E] 聖杯瓶', 36, 111);
-    const totalSlots = Math.max(3, P.maxFlasks);
     for (let i = 0; i < totalSlots; i++) {
       const fx = 118 + i * 22;
       const fy = 98;

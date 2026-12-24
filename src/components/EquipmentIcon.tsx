@@ -637,6 +637,349 @@ function renderIconToCanvas(id: string | null): HTMLCanvasElement {
       break;
     }
 
+    case 'elder_head': {
+      // Hooded emerald mage cowl with gold diadem, pitch-black face void, and single glowing white eye (10x8)
+      const iconHead = [
+        '...kkkk...',
+        '..k2332k..',
+        '.k23G33Gk.',
+        '.k23GYYGk.',
+        'k23GvvvvGk',
+        'k2GvSvvvgk',
+        'k2gvvvvvgk',
+        'k1gvvvvvgk',
+      ];
+      const pal: Record<string, string> = {
+        k: '#090a12',
+        v: '#040407',
+        '1': '#0b221c',
+        '2': '#184637',
+        '3': '#286e54',
+        g: '#8c6c1e',
+        G: '#d6b03c',
+        Y: '#ffef8a',
+        S: '#ffffff',
+      };
+      for (let r = 0; r < iconHead.length; r++) {
+        for (let c = 0; c < iconHead[r].length; c++) {
+          const ch = iconHead[r][c];
+          if (ch === '.') continue;
+          px(g, 3 + c, 4 + r, 1, 1, pal[ch]);
+        }
+      }
+      break;
+    }
+
+    case 'elder_body': {
+      // Upturned wing pauldrons + emerald prism chestplate + gold belt (14x9)
+      const iconBody = [
+        'Yk3k1gkkkgk3kY',
+        'G332g1111g233G',
+        'kYGg1g33g1gGGk',
+        '.k112GWEG211k.',
+        'k12k2GWEG2k21k',
+        'k22k2GEeG2k22k',
+        'k2Gk1g33g1kG2k',
+        'kG2kgG22Ggk2Gk',
+        'k23k12GG21k32k',
+      ];
+      const pal: Record<string, string> = {
+        k: '#090a12',
+        '1': '#0b221c',
+        '2': '#184637',
+        '3': '#286e54',
+        g: '#8c6c1e',
+        G: '#d6b03c',
+        Y: '#ffef8a',
+        e: '#1bd49e',
+        E: '#6affd0',
+        W: '#edfff8',
+      };
+      for (let r = 0; r < iconBody.length; r++) {
+        for (let c = 0; c < iconBody[r].length; c++) {
+          const ch = iconBody[r][c];
+          if (ch === '.') continue;
+          px(g, 1 + c, 4 + r, 1, 1, pal[ch]);
+        }
+      }
+      break;
+    }
+
+    case 'elder_legs': {
+      // Long gold-trimmed emerald mage robe over golden boots (12x6)
+      const iconLegs = [
+        '.k22g22g22k.',
+        '.k23G33G32k.',
+        '.k23G33G32k.',
+        'kgGGkYYkGGgk',
+        '..k11kk11k..',
+        '..kGYkkYGk..',
+      ];
+      const pal: Record<string, string> = {
+        k: '#090a12',
+        '1': '#0b221c',
+        '2': '#184637',
+        '3': '#286e54',
+        g: '#8c6c1e',
+        G: '#d6b03c',
+        Y: '#ffef8a',
+      };
+      for (let r = 0; r < iconLegs.length; r++) {
+        for (let c = 0; c < iconLegs[r].length; c++) {
+          const ch = iconLegs[r][c];
+          if (ch === '.') continue;
+          px(g, 2 + c, 5 + r, 1, 1, pal[ch]);
+        }
+      }
+      break;
+    }
+
+    case 'elder_core_acc': {
+      // Sharp tall azure diamond crystal encircled by a delicate 1px tilted golden halo ring (13x11)
+      const iconCore = [
+        '......k......',
+        '.....kWk.....',
+        '...ggkBkgg...',
+        '.GY.kAWak.YG.',
+        'G..kABWBak..G',
+        'Y..kAWABak..Y',
+        '.GGkABABakGG.',
+        '...gGBAAGg...',
+        '....kAaak....',
+        '.....kak.....',
+        '......k......',
+      ];
+      const pal: Record<string, string> = {
+        k: '#090a12',
+        g: '#8c6c1e',
+        G: '#d6b03c',
+        Y: '#ffef8a',
+        a: '#0d3b66',
+        A: '#40d6ff',
+        B: '#c8f6ff',
+        W: '#ffffff',
+      };
+      for (let r = 0; r < iconCore.length; r++) {
+        for (let c = 0; c < iconCore[r].length; c++) {
+          const ch = iconCore[r][c];
+          if (ch === '.') continue;
+          px(g, 2 + c, 2 + r, 1, 1, pal[ch]);
+        }
+      }
+      break;
+    }
+
+    case 'elder_staff': {
+      // Ornate golden crescent-lotus archmage staff with suspended emerald diamond crystal (13x13)
+      const iconStaff = [
+        '.........Y...',
+        '.......kYWEk.',
+        '......kG.Eek.',
+        '......kgkGgk.',
+        '.......YGGk..',
+        '......k32k...',
+        '.....kGg.....',
+        '....k32k.....',
+        '...kGg.......',
+        '..k32k.......',
+        '.kGg.........',
+        '.k1k.........',
+        '..k..........',
+      ];
+      const pal: Record<string, string> = {
+        k: '#090a12',
+        '1': '#0b221c',
+        '2': '#184637',
+        '3': '#286e54',
+        g: '#8c6c1e',
+        G: '#d6b03c',
+        Y: '#ffef8a',
+        e: '#1bd49e',
+        E: '#6affd0',
+        W: '#edfff8',
+      };
+      for (let r = 0; r < iconStaff.length; r++) {
+        for (let c = 0; c < iconStaff[r].length; c++) {
+          const ch = iconStaff[r][c];
+          if (ch === '.') continue;
+          px(g, 2 + c, 1 + r, 1, 1, pal[ch]);
+        }
+      }
+      break;
+    }
+
+    case 'ashura_head': {
+      // Symmetrical obsidian samurai kabuto with sweeping violet oni horns, gold crescent maedate & twin crimson eyes
+      const iconHead = [
+        '.k........k.',
+        'kLk..kk..kLk',
+        '.kVkkGGkkVk.',
+        '..k2GYYG2k..',
+        '..k232232k..',
+        '..k1vRvRvk..',
+        '..k21vv12k..',
+        '...kk11kk...',
+      ];
+      const pal: Record<string, string> = {
+        k: '#090a12',
+        v: '#05040a',
+        '1': '#1d1b2c',
+        '2': '#312c4d',
+        '3': '#4c4573',
+        G: '#d4b157',
+        Y: '#f6df8c',
+        V: '#c45cff',
+        L: '#ebbdff',
+        R: '#ff3388',
+      };
+      for (let r = 0; r < iconHead.length; r++) {
+        for (let c = 0; c < iconHead[r].length; c++) {
+          const ch = iconHead[r][c];
+          if (ch === '.') continue;
+          px(g, 2 + c, 4 + r, 1, 1, pal[ch]);
+        }
+      }
+      break;
+    }
+
+    case 'ashura_body': {
+      // Symmetrical layered obsidian war-god armor with violet-trimmed pauldrons & glowing crimson chest sigil
+      const iconBody = [
+        'Vk3k12kk21k3kV',
+        'p322k1221k223p',
+        'kVs1k3sR3k1sVk',
+        '.k11k2RWRk11k.',
+        'k12k12rRr21k2k',
+        'k22k122g221k2k',
+        'k2rk1gG2Gg1krk',
+        'k32k1221221k2k',
+        '.kkk12pp21kkkk',
+      ];
+      const pal: Record<string, string> = {
+        k: '#090a12',
+        '1': '#1d1b2c',
+        '2': '#312c4d',
+        '3': '#4c4573',
+        s: '#9ba3c7',
+        g: '#8a6f2e',
+        G: '#d4b157',
+        p: '#7a25c4',
+        V: '#c45cff',
+        r: '#c2185b',
+        R: '#ff3388',
+        W: '#ffd6e8',
+      };
+      for (let r = 0; r < iconBody.length; r++) {
+        for (let c = 0; c < iconBody[r].length; c++) {
+          const ch = iconBody[r][c];
+          if (ch === '.') continue;
+          px(g, 1 + c, 4 + r, 1, 1, pal[ch]);
+        }
+      }
+      break;
+    }
+
+    case 'ashura_legs': {
+      // Obsidian samurai greaves with violet knee plates, crimson lacing & steel sabatons
+      const iconLegs = [
+        '.k12kk21k.',
+        '.k2VkkV2k.',
+        '.k23kk32k.',
+        '.k13kk31k.',
+        '.k1rkk1rk.',
+        'k23skks32k',
+        'kkkkkkkkkk',
+      ];
+      const pal: Record<string, string> = {
+        k: '#090a12',
+        '1': '#1d1b2c',
+        '2': '#312c4d',
+        '3': '#4c4573',
+        s: '#9ba3c7',
+        V: '#c45cff',
+        r: '#c2185b',
+      };
+      for (let r = 0; r < iconLegs.length; r++) {
+        for (let c = 0; c < iconLegs[r].length; c++) {
+          const ch = iconLegs[r][c];
+          if (ch === '.') continue;
+          px(g, 3 + c, 5 + r, 1, 1, pal[ch]);
+        }
+      }
+      break;
+    }
+
+    case 'ashura_ring_acc': {
+      // Delicate 6-node shura halo ring dotted with violet & crimson runes + inner lotus diamond
+      const pal: Record<string, string> = {
+        k: '#090a12',
+        G: '#d4b157',
+        m: '#61568a',
+        P: '#c45cff',
+        V: '#c45cff',
+        R: '#ff3388',
+        W: '#ffd6e8',
+      };
+      const symRing = [
+        '...mVGGGVm...',
+        '.mm.......mm.',
+        '.R.........R.',
+        'm....kPk....m',
+        'G...kRWRk...G',
+        'G...kP.Pk...G',
+        'm....kPk....m',
+        '.V.........V.',
+        '.mm.......mm.',
+        '...mRGGGRm...',
+      ];
+      for (let r = 0; r < symRing.length; r++) {
+        for (let c = 0; c < symRing[r].length; c++) {
+          const ch = symRing[r][c];
+          if (ch === '.') continue;
+          px(g, 2 + c, 3 + r, 1, 1, pal[ch]);
+        }
+      }
+      break;
+    }
+
+    case 'ashura_blade': {
+      // Sleek diagonal obsidian odachi with unbroken luminous violet edge & crimson hilt
+      const iconBlade = [
+        '...........kW',
+        '..........kLW',
+        '.........kVs2',
+        '........kVs2k',
+        '.......kVs2k.',
+        '......kVs2k..',
+        '.....kVs2k...',
+        '....kVs2k....',
+        '...kGgGk.....',
+        '..kRgk.......',
+        '.krk.........',
+        'kGk..........',
+      ];
+      const pal: Record<string, string> = {
+        k: '#090a12',
+        '2': '#312c4d',
+        s: '#9ba3c7',
+        g: '#8a6f2e',
+        G: '#d4b157',
+        V: '#c45cff',
+        L: '#ebbdff',
+        W: '#ffffff',
+        r: '#c2185b',
+        R: '#ff3388',
+      };
+      for (let r = 0; r < iconBlade.length; r++) {
+        for (let c = 0; c < iconBlade[r].length; c++) {
+          const ch = iconBlade[r][c];
+          if (ch === '.') continue;
+          px(g, 2 + c, 2 + r, 1, 1, pal[ch]);
+        }
+      }
+      break;
+    }
+
     default: {
       // Quiet fallback diamond
       px(g, 7, 4, 2, 8, '#8b97ae');

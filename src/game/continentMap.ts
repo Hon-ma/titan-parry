@@ -4,6 +4,8 @@ import { PixelArt } from './pixelArt';
 import {
   drawAbyssCloakPreview,
   drawChibiSlime,
+  drawFloatingAshuraRing,
+  drawFloatingElderCore,
   drawFloatingRuneTablet,
   drawStaticScarfTail,
   drawTyrantTail,
@@ -2085,6 +2087,26 @@ export function drawContinentMap(
           stats.accessoryPrimaryColor,
           stats.accessoryAccentColor,
           stats.equippedBodyId
+        );
+      } else if (stats.accessoryVisualStyle === 'elder_core') {
+        drawFloatingElderCore(
+          ctx,
+          0,
+          0,
+          1,
+          now,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor
+        );
+      } else if (stats.accessoryVisualStyle === 'ashura_ring') {
+        drawFloatingAshuraRing(
+          ctx,
+          0,
+          0,
+          1,
+          now,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor
         );
       }
 

@@ -166,6 +166,138 @@ const SAND_PAL: Record<string, string> = {
   y: '#feb532', // bright golden amber glow
 };
 
+// Elder Core P1 palette: calm deep emerald mass + regal antique gold trim + luminous mint core + void face
+const ELDER_PAL: Record<string, string> = {
+  k: '#090a12', // crisp outline & divider
+  v: '#040407', // pitch-black hooded face void
+  '1': '#0b221c', // deepest emerald shadow
+  '2': '#184637', // calm dark emerald armor/robe body
+  '3': '#286e54', // subtle lit emerald bevel
+  '4': '#4aa87c', // soft leaf edge highlight
+  g: '#8c6c1e', // antique gold shadow
+  G: '#d6b03c', // regal gold trim
+  Y: '#ffef8a', // bright gold tip highlight
+  e: '#1bd49e', // emerald crystal mid
+  E: '#6affd0', // bright luminous emerald focal point
+  W: '#edfff8', // pure mint-white glint
+  S: '#ffffff', // pure white glowing eye glint inside hood void
+};
+
+// 1:1 transcription from attached reference image: emerald hood, gold diadem brow, void face & white eye (10x8)
+const ELDER_HEAD_MAP = [
+  '...kkkk...', // 0  hood apex outline
+  '..k2332k..', // 1  curved emerald hood crown
+  '.k23G33Gk.', // 2  arched emerald crown + twin gold horn trims
+  '.k23GYYGk.', // 3  bright golden forehead diadem bar
+  'k23GvvvvGk', // 4  pitch-black face void opening
+  'k2GvSvvvgk', // 5  single glowing white eye pixel inside deep shadow
+  'k2gvvvvvgk', // 6  shadowed lower hood interior
+  'k1gvvvvvgk', // 7  flush tuck behind upturned collar
+];
+
+// 1:1 transcription from attached reference image: upturned wing pauldrons, emerald prism core & gold belt (14x9, idle)
+const ELDER_BODY_MAP = [
+  'Yk3k1gkkkgk3kY', // 0  sharp upturned gold-tipped emerald shoulder crests
+  'G332g1111g233G', // 1  sweeping winged pauldrons + dark armored collar
+  'kYGg1g33g1gGGk', // 2  gold pauldron rims + upper emerald chest frame
+  '.k112GWEG211k.', // 3  sleeves + radiant emerald crystal apex
+  'k12k2GWEG2k21k', // 4  gold-framed glowing emerald crystal heart
+  'k22k2GEeG2k22k', // 5  tapered crystal base in gold bezel
+  'k2Gk1g33g1kG2k', // 6  gold sleeve wrist cuffs + lower cuirass
+  'kG2kgG22Ggk2Gk', // 7  sculpted golden waist belt
+  'k23k12GG21k32k', // 8  sleeves end + robe waist flares cleanly below belt
+];
+
+// Dynamic pose torso without custom arms (arms drawn via drawArm)
+const ELDER_BODY_NO_ARMS_MAP = [
+  '...k1gkkkg1k..', // 0  collar rim
+  '..k2g1111g2k..', // 1  upper chest + gorget
+  '..k11g33g11k..', // 2  emerald chest frame
+  '...k2GWEG2k...', // 3  crystal apex
+  '...k2GWEG2k...', // 4  crystal heart
+  '...k2GEeG2k...', // 5  crystal base
+  '...k1g33g1k...', // 6  lower cuirass
+  '..kgG22Ggk..', // 7  golden waist belt
+  '..k12GG21k..', // 8  upper robe waist
+];
+
+// 1:1 transcription from attached reference image: long gold-trimmed emerald robe over golden boots (12x6, idle)
+const ELDER_LEGS_MAP = [
+  '.k22g22g22k.', // 0  upper robe flare directly beneath belt
+  '.k23G33G32k.', // 1  sweeping emerald robe with twin vertical gold bands
+  '.k23G33G32k.', // 2  lower robe body
+  'kgGGkYYkGGgk', // 3  wide gold-trimmed robe hem
+  '..k11kk11k..', // 4  dark emerald cuff shadow underneath hem
+  '..kGYkkYGk..', // 5  golden boot tips resting flush on floor
+];
+
+// Dark Asura palette: crisp charcoal-obsidian war-god steel + violet lightning + crimson lotus + antique gold trim
+const ASHURA_PAL: Record<string, string> = {
+  k: '#090a12', // crisp outline & divider
+  v: '#05040a', // deep shadowed helm interior
+  '1': '#1d1b2c', // deep obsidian armor shadow
+  '2': '#312c4d', // main dark indigo-obsidian plate (pops cleanly against dark bg)
+  '3': '#4c4573', // lit obsidian bevel
+  s: '#9ba3c7', // cool steel edge highlight
+  g: '#8a6f2e', // muted antique gold shadow
+  G: '#d4b157', // muted antique gold crest/guard
+  Y: '#f6df8c', // bright gold tip glint
+  p: '#7a25c4', // deep violet shade
+  V: '#c45cff', // vivid violet lightning
+  L: '#ebbdff', // bright electric lavender glint
+  r: '#c2185b', // deep crimson lotus
+  R: '#ff3388', // glowing crimson core / eyes
+  W: '#ffd6e8', // hot pale rose pinpoint glint
+};
+
+// Symmetrical obsidian samurai kabuto with sweeping violet-tipped oni horns, gold crescent maedate & twin crimson eyes (12x8)
+const ASHURA_HEAD_MAP = [
+  '.k........k.', // 0  horn tips outline
+  'kLk..kk..kLk', // 1  electric violet horn tips + crown apex
+  '.kVkkGGkkVk.', // 2  violet horn shafts + centered gold maedate base
+  '..k2GYYG2k..', // 3  sharp golden crescent crest across brow
+  '..k232232k..', // 4  flared obsidian brow plate
+  '..k1vRvRvk..', // 5  deep void visor with twin glowing crimson eyes
+  '..k21vv12k..', // 6  iron menpo cheek guards
+  '...kk11kk...', // 7  crisp chin divider meeting torso collar
+];
+
+// Symmetrical layered war-god pauldrons rimmed in violet lightning, crimson chest sigil & armored kusazuri waist (14x9, idle)
+const ASHURA_BODY_MAP = [
+  'Vk3k12kk21k3kV', // 0  upturned violet-tipped sode shoulder crests
+  'p322k1221k223p', // 1  heavy armored pauldrons + dark collar seam
+  'kVs1k3sR3k1sVk', // 2  violet rims + glowing crimson chest sigil top
+  '.k11k2RWRk11k.', // 3  obsidian upper torso + radiant crimson core
+  'k12k12rRr21k2k', // 4  gauntlet arms + tapered crimson war-sigil
+  'k22k122g221k2k', // 5  iron waist plates + antique gold clasp
+  'k2rk1gG2Gg1krk', // 6  crimson wrist wraps + armored belt
+  'k32k1221221k2k', // 7  layered kusazuri waist trim
+  '.kkk12pp21kkkk', // 8  fists + symmetrical violet waist hem locked flush above legs
+];
+
+// Dynamic pose torso without custom arms (arms drawn via drawArm)
+const ASHURA_BODY_NO_ARMS_MAP = [
+  '...k12kk21k...', // 0  collar rim
+  '..k12s22s21k..', // 1  upper chest armor
+  '...k3sRR3k....', // 2  crimson sigil apex
+  '...k2RWR2k....', // 3  radiant crimson core
+  '...k2rRr2k....', // 4  sigil base
+  '...k12g22k....', // 5  waist plate
+  '..k1gG2Gg1k...', // 6  gold clasp belt
+  '..k1221221k...', // 7  kusazuri trim
+  '..k12pp21k....', // 8  hem joining legs
+];
+
+// Separated obsidian greaves with violet knee highlights, crimson ankle lacing & steel sabatons (10x6, idle)
+const ASHURA_LEGS_MAP = [
+  '.k12kk21k.', // 0  upper thigh plates directly beneath kusazuri
+  '.k2VkkV2k.', // 1  vivid violet knee-guard crests
+  '.k23kk32k.', // 2  shin bevels with crisp leg gap
+  '.k1rkk1rk.', // 3  crimson ankle lacing
+  'k23skks32k', // 4  flared steel-trimmed sabatons
+  'kkkkkkkkkk', // 5  crisp flat floor contact outline
+];
+
 function plotMap(
   g: CanvasRenderingContext2D,
   ox: number,
@@ -323,6 +455,28 @@ const BODY_VISUAL_ANCHORS: Record<string, BodyVisualAnchors> = {
     usesHighCollar: true,
     outlineHex: SAND_OUTLINE_HEX,
   },
+  elder_body: {
+    collarStyle: 'thin',
+    neckCollar: [-2, -5, 5, 1],
+    scarfTailRoot: [-5, -15],
+    weaponHandIdle: [4, 1],
+    backTailOffsetX: 0,
+    hasCustomIdleArms: true,
+    collarTopRelY: -5,
+    usesHighCollar: true,
+    outlineHex: OUTLINE_HEX,
+  },
+  ashura_body: {
+    collarStyle: 'thin',
+    neckCollar: [-2, -5, 5, 1],
+    scarfTailRoot: [-5, -15],
+    weaponHandIdle: [4, 1],
+    backTailOffsetX: 0,
+    hasCustomIdleArms: true,
+    collarTopRelY: -5,
+    usesHighCollar: true,
+    outlineHex: OUTLINE_HEX,
+  },
 };
 
 export function getBodyVisualAnchors(bodyId: string | null | undefined): BodyVisualAnchors {
@@ -335,7 +489,7 @@ function getHeadAttachOffsetY(headId: string | null, bodyId: string | null): num
   // Keep every helm resting flush on the torso's collar seam (no floating gap on light torsos)
   if (!anchors.usesHighCollar) {
     if (headId === 'sand_head') return 2; // SAND_HEAD chin divider sits at headY; shift down to meet collar at torsoY-3 (y=10)
-    if (headId === 'volc_head') return 1; // VOLC_HEAD chin divider sits at headY+1; shift down to meet collar at torsoY-3 (y=10)
+    if (headId === 'volc_head' || headId === 'elder_head' || headId === 'ashura_head') return 1; // chin divider sits at headY+1; shift down to meet collar at torsoY-3 (y=10)
   }
   return 0;
 }
@@ -476,6 +630,12 @@ function drawHead(
   } else if (headId === 'sand_head') {
     // 1:1 reference extraction: curved bone horns, mahogany dome, both glowing orange-amber eyes, vertical black slit
     plotMap(g, rig.headX - 6, rig.headY + headYOff - 7, SAND_HEAD_MAP, SAND_PAL);
+  } else if (headId === 'elder_head') {
+    // 1:1 emerald hood with gold diadem, pitch-black face void, and single glowing white eye pixel
+    plotMap(g, rig.headX - 5, rig.headY + headYOff - 7, ELDER_HEAD_MAP, ELDER_PAL);
+  } else if (headId === 'ashura_head') {
+    // Obsidian kabuto with jagged violet-tipped oni horns, gold crest & twin glowing crimson eyes
+    plotMap(g, rig.headX - 6, rig.headY + headYOff - 7, ASHURA_HEAD_MAP, ASHURA_PAL);
   } else if (headId === 'slime_head') {
     // 1. Opaque bare head (hair, warm skin, dark eye) shows cleanly through translucent full-coverage slime dome
     px(g, hx, hy, 6, 5, SKIN_MID);
@@ -531,7 +691,7 @@ function drawLegs(
 ) {
   if (legsId === 'volc_legs' && pose === 'idle') {
     // Fill crisp dark hip band when paired with lighter torsos so there is never a 1px waist gap
-    if (bodyId !== 'volc_body' && bodyId !== 'sand_body') {
+    if (bodyId !== 'volc_body' && bodyId !== 'sand_body' && bodyId !== 'elder_body' && bodyId !== 'ashura_body') {
       px(g, rig.torsoX - 3, rig.torsoY + 3, 6, 1, '#21263c');
       px(g, rig.torsoX - 1, rig.torsoY + 3, 2, 1, '#090a12');
     }
@@ -542,6 +702,24 @@ function drawLegs(
   if (legsId === 'sand_legs' && pose === 'idle') {
     // 1:1 reference extraction: chunky greaves, ivory knee caps, crisp black gap & boots
     plotMap(g, rig.torsoX - 4, rig.torsoY + 3, SAND_LEGS_MAP, SAND_PAL);
+    return;
+  }
+  if (legsId === 'elder_legs' && pose === 'idle') {
+    // Seal hip band on lighter torsos so robe top locks flush against waist
+    if (bodyId !== 'volc_body' && bodyId !== 'sand_body' && bodyId !== 'elder_body' && bodyId !== 'ashura_body') {
+      px(g, rig.torsoX - 4, rig.torsoY + 3, 8, 1, '#184637');
+      px(g, rig.torsoX - 1, rig.torsoY + 3, 2, 1, '#090a12');
+    }
+    // 12px wide long gold-trimmed emerald robe centered dead-on beneath hood & chestplate
+    plotMap(g, rig.torsoX - 6, rig.torsoY + 4, ELDER_LEGS_MAP, ELDER_PAL);
+    return;
+  }
+  if (legsId === 'ashura_legs' && pose === 'idle') {
+    if (bodyId !== 'volc_body' && bodyId !== 'sand_body' && bodyId !== 'elder_body' && bodyId !== 'ashura_body') {
+      px(g, rig.torsoX - 4, rig.torsoY + 3, 8, 1, '#242138');
+      px(g, rig.torsoX - 1, rig.torsoY + 3, 2, 1, '#090a12');
+    }
+    plotMap(g, rig.torsoX - 5, rig.torsoY + 4, ASHURA_LEGS_MAP, ASHURA_PAL);
     return;
   }
 
@@ -577,6 +755,29 @@ function drawLegs(
       if (isFront) {
         px(g, x2 + 1, y2, 1, 1, '#a3714f');
       }
+    } else if (legsId === 'elder_legs') {
+      // Dynamic pose flowing emerald mage robe legs with gold hem & boots
+      drawLimb(g, x1, y1, x2, y2 - 1, 2, isFront ? '#286e54' : '#184637');
+      px(g, x1, y1, 2, 1, '#090a12');
+      if (isFront) {
+        drawLimb(g, x1 + 1, y1 + 1, x2 + 1, y2 - 2, 1, '#d6b03c');
+      }
+      px(g, x2 - 1, y2 - 1, 3, 1, isFront ? '#d6b03c' : '#8c6c1e');
+      px(g, x2, y2, 3, 1, isFront ? '#d6b03c' : '#8c6c1e');
+      px(g, x2 + 2, y2, 1, 1, '#ffef8a');
+    } else if (legsId === 'ashura_legs') {
+      // Dynamic pose obsidian samurai greaves with violet knee accents & crimson lacing
+      drawLimb(g, x1, y1, x2, y2 - 1, 2, isFront ? '#242138' : '#141320');
+      px(g, x1, y1, 2, 1, '#090a12');
+      if (isFront) {
+        drawLimb(g, x1 + 1, y1 + 2, x2 + 1, y2 - 1, 1, '#3b3656');
+      }
+      const kneeX = Math.round((x1 + x2) * 0.5);
+      const kneeY = Math.round((y1 + y2) * 0.5) - 1;
+      px(g, kneeX + (isFront ? 1 : 0), kneeY, 1, 1, isFront ? '#b84dff' : '#7a25c4');
+      px(g, x2, y2 - 1, 2, 1, isFront ? '#c2185b' : '#141320');
+      px(g, x2, y2, 3, 1, isFront ? '#3b3656' : '#242138');
+      px(g, x2 + 2, y2, 1, 1, '#7d85a6');
     } else if (legsId === 'slime_legs') {
       // 1. Opaque bare skin leg underneath
       drawLimb(g, x1, y1 + 1, x2, y2, 2, isFront ? SKIN_MID : SKIN_DARK);
@@ -689,6 +890,33 @@ function drawTorso(
       pose === 'idle' ? SAND_BODY_MAP : SAND_BODY_NO_ARMS_MAP,
       SAND_PAL
     );
+  } else if (bodyId === 'elder_body') {
+    // 1:1 emerald mage chestplate with upturned wing pauldrons & radiant emerald prism core
+    plotMap(
+      g,
+      rig.torsoX - 7,
+      rig.torsoY - 5,
+      pose === 'idle' ? ELDER_BODY_MAP : ELDER_BODY_NO_ARMS_MAP,
+      ELDER_PAL
+    );
+    if (pose !== 'idle') {
+      // Subtle flowing robe skirt rim connecting torso to moving legs
+      px(g, rig.torsoX - 3, rig.torsoY + 4, 6, 1, '#184637');
+      px(g, rig.torsoX - 1, rig.torsoY + 4, 2, 1, '#d6b03c');
+    }
+  } else if (bodyId === 'ashura_body') {
+    // Obsidian war-god armor with violet-rimmed sode pauldrons & glowing crimson core sigil
+    plotMap(
+      g,
+      rig.torsoX - 7,
+      rig.torsoY - 5,
+      pose === 'idle' ? ASHURA_BODY_MAP : ASHURA_BODY_NO_ARMS_MAP,
+      ASHURA_PAL
+    );
+    if (pose !== 'idle') {
+      px(g, rig.torsoX - 3, rig.torsoY + 4, 6, 1, '#242138');
+      px(g, rig.torsoX - 1, rig.torsoY + 4, 2, 1, '#b84dff');
+    }
   } else if (bodyId === 'slime_body') {
     // 1. Opaque bare torso underneath so skin subtly shines through the full-coverage translucent slime shell
     px(g, tx, ty, 6, 5, SKIN_MID);
@@ -780,11 +1008,21 @@ function drawArm(
   } else if (bodyId === 'sand_body') {
     col = isFront ? '#6d4235' : '#442723';
     handCol = isFront ? '#a3714f' : '#6d4235';
+  } else if (bodyId === 'elder_body') {
+    col = isFront ? '#286e54' : '#184637';
+    handCol = isFront ? '#d6b03c' : '#8c6c1e';
+  } else if (bodyId === 'ashura_body') {
+    col = isFront ? '#242138' : '#141320';
+    handCol = isFront ? '#c2185b' : '#3b3656';
   }
   drawLimb(g, x1, y1, x2, y2, 2, col);
   px(g, x2, y2, 2, 2, handCol);
   if (bodyId === 'sand_body' && isFront) {
     px(g, x1, y1, 2, 1, '#f4e7c5'); // bone shoulder highlight matching reference
+  } else if (bodyId === 'elder_body' && isFront) {
+    px(g, x1, y1, 2, 1, '#ffef8a'); // golden shoulder leaf rim
+  } else if (bodyId === 'ashura_body' && isFront) {
+    px(g, x1, y1, 2, 1, '#b84dff'); // violet lightning sode rim
   }
 }
 
@@ -966,6 +1204,181 @@ export function drawFloatingRuneTablet(
   ctx.fillStyle = pulse > 0.5 ? accentColor : primaryColor;
   ctx.fillRect(tx, moteY, 1, 1);
   ctx.restore();
+}
+
+/**
+ * Elder Core Phase-2 floating azure crystal core accessory:
+ * Tall razor-sharp faceted azure diamond crystal encircled by a delicate 1px tilted golden halo ring.
+ * Blocky cross aura removed for crisp high-resolution pixel readability.
+ */
+export function drawFloatingElderCore(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  footY: number,
+  facing: number,
+  nowMs: number,
+  primaryColor = '#40d6ff',
+  accentColor = '#ffef8a'
+) {
+  const f = facing >= 0 ? 1 : -1;
+  const bob = Math.sin(nowMs * 0.0042) * 1.4;
+  const cx = Math.round(centerX - f * 14);
+  const cy = Math.round(footY - 20 + bob);
+  const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.0075);
+
+  const deepAzure = '#0d3b66';
+  const brightAzure = pulse > 0.35 ? '#c8f6ff' : '#85e8ff';
+  const specWhite = pulse > 0.2 ? '#ffffff' : '#d8f9ff';
+  const goldDark = '#8c6c1e';
+  const goldMid = '#d6b03c';
+  const goldTip = accentColor;
+
+  // 1. Back arc of delicate 1px tilted golden halo ring (behind crystal)
+  const backRing: Array<[number, number, string]> = [
+    [-6, -1, goldMid],
+    [-5, -2, goldMid],
+    [-4, -2, goldTip],
+    [-3, -3, goldDark],
+    [-2, -3, goldDark],
+    [2, -3, goldDark],
+    [3, -3, goldDark],
+    [4, -2, goldTip],
+    [5, -2, goldMid],
+    [6, -1, goldMid],
+  ];
+  for (const [dx, dy, col] of backRing) {
+    px(ctx, cx + dx, cy + dy, 1, 1, col);
+  }
+
+  // 2. Razor-sharp tall faceted azure diamond crystal (5x11 with crisp #090a12 outline)
+  const cleanCrystal = [
+    '...k...',
+    '..kWk..',
+    '..kBk..',
+    '.kAWak.',
+    'kABWBak',
+    'kAWABak',
+    'kABABak',
+    '.kABAak',
+    '.kAaak.',
+    '..kak..',
+    '...k...',
+  ];
+  const pal: Record<string, string> = {
+    k: '#090a12',
+    a: deepAzure,
+    A: primaryColor,
+    B: brightAzure,
+    W: specWhite,
+  };
+  const ox = cx - 3;
+  const oy = cy - 5;
+  for (let r = 0; r < cleanCrystal.length; r++) {
+    const row = cleanCrystal[r];
+    for (let c = 0; c < row.length; c++) {
+      const ch = row[c];
+      if (ch === '.') continue;
+      px(ctx, ox + c, oy + r, 1, 1, pal[ch]);
+    }
+  }
+
+  // 3. Front arc of delicate 1px tilted golden halo ring (crossing gently across crystal lower waist)
+  const frontRing: Array<[number, number, string]> = [
+    [-6, 0, goldTip],
+    [-5, 1, goldMid],
+    [-4, 1, goldMid],
+    [-3, 2, goldDark],
+    [-2, 2, goldMid],
+    [-1, 2, goldTip],
+    [0, 2, goldTip],
+    [1, 2, goldMid],
+    [2, 2, goldMid],
+    [3, 2, goldDark],
+    [4, 1, goldMid],
+    [5, 1, goldMid],
+    [6, 0, goldTip],
+  ];
+  for (const [dx, dy, col] of frontRing) {
+    px(ctx, cx + dx, cy + dy, 1, 1, col);
+  }
+
+  // 4. Clean separated star glints kept clear of both halo ring and knight crown
+  ctx.save();
+  ctx.globalAlpha = 0.45 + pulse * 0.45;
+  ctx.fillStyle = pulse > 0.5 ? '#edfff8' : goldTip;
+  ctx.fillRect(cx - 6, cy - 5, 1, 1);
+  ctx.globalAlpha = 0.4 + (1 - pulse) * 0.45;
+  ctx.fillStyle = pulse > 0.5 ? primaryColor : '#c8f6ff';
+  ctx.fillRect(cx + 5, cy - 5, 1, 1);
+  ctx.restore();
+}
+
+/**
+ * Dark Asura floating 6-node shura halo ring accessory:
+ * Delicate 1px obsidian-gold circular ring echoing Asura's six arms,
+ * dotted with 6 softly pulsing violet (#cc55ff) and crimson (#ff3388) rune nodes.
+ */
+export function drawFloatingAshuraRing(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  footY: number,
+  facing: number,
+  nowMs: number,
+  primaryColor = '#cc55ff',
+  accentColor = '#ff3388'
+) {
+  const f = facing >= 0 ? 1 : -1;
+  const bob = Math.sin(nowMs * 0.0046) * 1.1;
+  // Offset slightly farther back so the halo has crisp breathing room from the helm & sode pauldrons
+  const cx = Math.round(centerX - f * 15);
+  const cy = Math.round(footY - 21 + bob);
+  const rot = nowMs * 0.0018 * f;
+  const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.0085);
+
+  const ringDark = '#2b2640';
+  const ringGold = '#b08e3c';
+  const ringMid = '#61568a';
+
+  // Delicate 1px hollow circular halo ring (radius 5px, crisp single-pixel points)
+  const ringPts: Array<[number, number, string]> = [
+    [-2, -5, ringMid], [-1, -5, ringGold], [0, -5, ringGold], [1, -5, ringGold], [2, -5, ringMid],
+    [-4, -4, ringDark], [-3, -4, ringMid], [3, -4, ringMid], [4, -4, ringDark],
+    [-4, -3, ringMid], [4, -3, ringMid],
+    [-5, -2, ringDark], [-5, -1, ringMid], [-5, 0, ringGold], [-5, 1, ringMid], [-5, 2, ringDark],
+    [5, -2, ringDark], [5, -1, ringMid], [5, 0, ringGold], [5, 1, ringMid], [5, 2, ringDark],
+    [-4, 3, ringMid], [4, 3, ringMid],
+    [-4, 4, ringDark], [-3, 4, ringMid], [3, 4, ringMid], [4, 4, ringDark],
+    [-2, 5, ringMid], [-1, 5, ringGold], [0, 5, ringGold], [1, 5, ringGold], [2, 5, ringMid],
+  ];
+  for (const [dx, dy, col] of ringPts) {
+    px(ctx, cx + dx, cy + dy, 1, 1, col);
+  }
+
+  // 6 slowly orbiting violet/crimson rune nodes pinned directly along the halo with crisp inner ticks
+  for (let i = 0; i < 6; i++) {
+    const ang = rot + (i * Math.PI) / 3;
+    const nx = Math.round(cx + Math.cos(ang) * 5.2);
+    const ny = Math.round(cy + Math.sin(ang) * 5.2);
+    const tx = Math.round(cx + Math.cos(ang) * 3.8);
+    const ty = Math.round(cy + Math.sin(ang) * 3.8);
+    const isCrimson = i % 2 === 1;
+    px(ctx, tx, ty, 1, 1, ringDark);
+    px(ctx, nx, ny, 1, 1, isCrimson ? accentColor : primaryColor);
+    if ((i + (pulse > 0.5 ? 0 : 1)) % 3 === 0) {
+      px(ctx, nx, ny, 1, 1, isCrimson ? '#ffd6e8' : '#f1d6ff');
+    }
+  }
+
+  // Crisp 3x3 central war-god lotus diamond crest (no blocky cross aura)
+  px(ctx, cx, cy - 2, 1, 1, '#090a12');
+  px(ctx, cx, cy + 2, 1, 1, '#090a12');
+  px(ctx, cx - 2, cy, 1, 1, '#090a12');
+  px(ctx, cx + 2, cy, 1, 1, '#090a12');
+  px(ctx, cx, cy - 1, 1, 1, primaryColor);
+  px(ctx, cx, cy + 1, 1, 1, primaryColor);
+  px(ctx, cx - 1, cy, 1, 1, accentColor);
+  px(ctx, cx + 1, cy, 1, 1, accentColor);
+  px(ctx, cx, cy, 1, 1, pulse > 0.45 ? '#ffd6e8' : '#f1d6ff');
 }
 
 export function drawChibiSlime(
@@ -1468,6 +1881,239 @@ function drawWeapon(
           plotSand(x + 1, by, '#f4e7c5');
         }
       }
+    }
+    return;
+  }
+
+  if (weaponId === 'elder_staff') {
+    // Ornate Celestial Archmage Staff: dark emerald shaft with gold collars + wide golden crescent-lotus cradle holding a suspended diamond crystal
+    const plotStaff = (bx: number, by: number, color: string) => px(g, bx, by, 1, 1, color);
+    const drawDiamondGem = (gx: number, gy: number) => {
+      plotStaff(gx, gy - 2, '#edfff8');
+      plotStaff(gx - 1, gy - 1, '#6affd0');
+      plotStaff(gx, gy - 1, '#edfff8');
+      plotStaff(gx + 1, gy - 1, '#1bd49e');
+      plotStaff(gx - 1, gy, '#1bd49e');
+      plotStaff(gx, gy, '#6affd0');
+      plotStaff(gx + 1, gy, '#0b221c');
+      plotStaff(gx, gy + 1, '#1bd49e');
+    };
+    if (dir === 'REST_SIDE') {
+      // Gold finial + clean 1-2px weighted emerald shaft with gold collars
+      plotStaff(hx, hy + 2, '#ffef8a');
+      plotStaff(hx + 1, hy + 1, '#d6b03c');
+      for (let i = 0; i <= 6; i++) {
+        const bx = hx + 1 + Math.floor(i * 0.9);
+        const by = hy - i;
+        const isRing = i === 1 || i === 4 || i === 6;
+        plotStaff(bx, by, isRing ? '#d6b03c' : '#184637');
+        plotStaff(bx + 1, by, isRing ? '#8c6c1e' : '#286e54');
+      }
+      // Wide golden crescent-lotus cradle flanking suspended emerald diamond crystal
+      const tx = hx + 8;
+      const ty = hy - 8;
+      plotStaff(tx - 1, ty + 2, '#d6b03c');
+      plotStaff(tx, ty + 2, '#ffef8a');
+      plotStaff(tx + 1, ty + 2, '#8c6c1e');
+      plotStaff(tx - 2, ty + 1, '#d6b03c');
+      plotStaff(tx - 3, ty, '#d6b03c');
+      plotStaff(tx - 3, ty - 1, '#ffef8a');
+      plotStaff(tx + 2, ty + 1, '#8c6c1e');
+      plotStaff(tx + 3, ty, '#d6b03c');
+      plotStaff(tx + 3, ty - 1, '#ffef8a');
+      drawDiamondGem(tx, ty - 1);
+    } else if (dir === 'RUN') {
+      for (let i = 0; i < 8; i++) {
+        const bx = x - 1 - i;
+        const by = y - Math.floor(i * 0.45);
+        const isRing = i === 0 || i === 3 || i === 7;
+        plotStaff(bx, by, isRing ? '#d6b03c' : '#286e54');
+        plotStaff(bx, by + 1, isRing ? '#8c6c1e' : '#184637');
+      }
+      // Swept-back golden crescent-lotus cradle
+      const tx = x - 10;
+      const ty = y - 4;
+      plotStaff(tx + 2, ty + 1, '#d6b03c');
+      plotStaff(tx + 1, ty - 1, '#d6b03c');
+      plotStaff(tx + 1, ty + 2, '#8c6c1e');
+      plotStaff(tx, ty - 2, '#ffef8a');
+      plotStaff(tx, ty + 2, '#d6b03c');
+      plotStaff(tx - 1, ty + 2, '#ffef8a');
+      drawDiamondGem(tx - 1, ty);
+    } else if (dir === 'REST_BACK') {
+      for (let i = 0; i < 8; i++) {
+        const bx = x - 1 - i;
+        const by = y - Math.floor(i * 0.55);
+        const isRing = i === 0 || i === 4 || i === 7;
+        plotStaff(bx, by, isRing ? '#d6b03c' : '#286e54');
+        plotStaff(bx, by + 1, isRing ? '#8c6c1e' : '#184637');
+      }
+      const tx = x - 10;
+      const ty = y - 5;
+      plotStaff(tx + 2, ty + 1, '#d6b03c');
+      plotStaff(tx + 1, ty - 2, '#ffef8a');
+      plotStaff(tx + 1, ty + 2, '#d6b03c');
+      plotStaff(tx - 1, ty - 2, '#ffef8a');
+      drawDiamondGem(tx, ty);
+    } else if (dir === 'JUMP') {
+      for (let i = -1; i < 8; i++) {
+        const bx = x + 1 + i;
+        const by = y - Math.floor(i * 0.55);
+        const isRing = i === 0 || i === 3 || i === 7;
+        plotStaff(bx, by, isRing ? '#d6b03c' : '#286e54');
+        plotStaff(bx, by + 1, isRing ? '#8c6c1e' : '#184637');
+      }
+      const tx = x + 10;
+      const ty = y - 5;
+      plotStaff(tx - 2, ty + 1, '#d6b03c');
+      plotStaff(tx - 2, ty - 1, '#ffef8a');
+      plotStaff(tx - 1, ty + 2, '#d6b03c');
+      plotStaff(tx + 1, ty + 2, '#8c6c1e');
+      plotStaff(tx + 2, ty + 1, '#d6b03c');
+      plotStaff(tx + 2, ty - 1, '#ffef8a');
+      drawDiamondGem(tx, ty - 1);
+    } else if (dir === 'SLASH') {
+      for (let i = -2; i < 8; i++) {
+        const bx = x + i;
+        const isRing = i === -1 || i === 3 || i === 7;
+        plotStaff(bx, y, isRing ? '#d6b03c' : '#286e54');
+        plotStaff(bx, y + 1, isRing ? '#8c6c1e' : '#184637');
+      }
+      const tx = x + 10;
+      plotStaff(tx - 2, y - 2, '#d6b03c');
+      plotStaff(tx - 2, y + 2, '#8c6c1e');
+      plotStaff(tx - 1, y - 3, '#ffef8a');
+      plotStaff(tx - 1, y + 3, '#ffef8a');
+      plotStaff(tx - 1, y - 1, '#d6b03c');
+      plotStaff(tx - 1, y + 1, '#8c6c1e');
+      plotStaff(tx, y - 3, '#d6b03c');
+      plotStaff(tx, y + 3, '#8c6c1e');
+      plotStaff(tx + 1, y - 2, '#ffef8a');
+      plotStaff(tx + 1, y + 2, '#ffef8a');
+      drawDiamondGem(tx + 1, y + 1);
+    } else if (dir === 'PARRY') {
+      for (let i = -2; i < 8; i++) {
+        const by = y - i;
+        const isRing = i === -1 || i === 3 || i === 7;
+        plotStaff(x, by, isRing ? '#d6b03c' : '#286e54');
+        plotStaff(x + 1, by, isRing ? '#8c6c1e' : '#184637');
+      }
+      const ty = y - 9;
+      plotStaff(x - 1, ty + 2, '#d6b03c');
+      plotStaff(x, ty + 2, '#ffef8a');
+      plotStaff(x + 1, ty + 2, '#8c6c1e');
+      plotStaff(x + 2, ty + 2, '#d6b03c');
+      plotStaff(x - 2, ty + 1, '#d6b03c');
+      plotStaff(x - 2, ty, '#ffef8a');
+      plotStaff(x + 3, ty + 1, '#8c6c1e');
+      plotStaff(x + 3, ty, '#ffef8a');
+      drawDiamondGem(x, ty - 1);
+    } else if (dir === 'PLUNGE') {
+      // Raised 2px and tightened so the bottom diamond crystal keeps a clean 1px outline margin inside the 38x26 canvas
+      for (let i = -4; i < 3; i++) {
+        const by = y + i;
+        const isRing = i === -3 || i === 0 || i === 2;
+        plotStaff(x, by, isRing ? '#d6b03c' : '#286e54');
+        plotStaff(x + 1, by, isRing ? '#8c6c1e' : '#184637');
+      }
+      const ty = y + 4;
+      plotStaff(x - 1, ty - 1, '#d6b03c');
+      plotStaff(x + 2, ty - 1, '#8c6c1e');
+      plotStaff(x - 2, ty, '#ffef8a');
+      plotStaff(x + 3, ty, '#ffef8a');
+      plotStaff(x, ty + 1, '#6affd0');
+      plotStaff(x + 1, ty + 1, '#1bd49e');
+      plotStaff(x, ty, '#edfff8');
+      plotStaff(x + 1, ty, '#6affd0');
+      plotStaff(x, ty + 2, '#1bd49e');
+      plotStaff(x + 1, ty + 2, '#0b221c');
+    }
+    return;
+  }
+
+  if (weaponId === 'ashura_blade') {
+    // Slightly longer sleek obsidian odachi crackling with violet lightning edge & crimson hilt wrap
+    const p = (bx: number, by: number, color: string) => px(g, bx, by, 1, 1, color);
+    if (dir === 'REST_SIDE') {
+      // Pommel + crimson grip anchored cleanly to right hand (hx, hy) + gold tsuba guard
+      p(hx - 1, hy + 2, '#d4b157');
+      p(hx, hy + 1, '#c2185b');
+      p(hx + 1, hy, '#ff3388');
+      p(hx + 1, hy - 1, '#d4b157');
+      p(hx + 2, hy, '#8a6f2e');
+      p(hx + 2, hy - 1, '#d4b157');
+      // Gently curved sleek katana blade with unbroken luminous violet cutting edge over steel/obsidian spine
+      for (let i = 0; i < 10; i++) {
+        const bx = hx + 2 + i;
+        const by = hy - 2 - i + (i >= 6 ? 1 : 0);
+        p(bx, by, i >= 8 ? '#ffffff' : i >= 6 ? '#ebbdff' : '#c45cff');
+        if (i < 9) {
+          p(bx, by + 1, i >= 7 ? '#c45cff' : '#9ba3c7');
+        }
+        if (i < 8) {
+          p(bx + 1, by + 1, '#312c4d');
+        }
+      }
+      // Subtle violet lightning fleck near upper blade tip
+      p(hx + 11, hy - 10, '#e3a8ff');
+    } else if (dir === 'RUN') {
+      p(x + 1, y, '#c2185b');
+      p(x, y, '#ff3388');
+      p(x - 1, y - 1, '#d4b157');
+      p(x - 1, y + 1, '#8a6f2e');
+      for (let i = 0; i < 10; i++) {
+        const bx = x - 2 - i;
+        const by = y - Math.floor(i * 0.45);
+        p(bx, by, i >= 8 ? '#f1d6ff' : i % 2 === 0 ? '#cc55ff' : '#7d85a6');
+        p(bx, by + 1, '#242138');
+      }
+    } else if (dir === 'REST_BACK') {
+      p(x, y - 1, '#c2185b');
+      p(x - 1, y, '#d4b157');
+      for (let i = 0; i < 10; i++) {
+        const bx = x - 2 - i;
+        const by = y - 1 - Math.floor(i * 0.6);
+        p(bx, by, i >= 8 ? '#f1d6ff' : i % 2 === 0 ? '#cc55ff' : '#7d85a6');
+        p(bx, by + 1, '#242138');
+      }
+    } else if (dir === 'JUMP') {
+      p(x, y + 1, '#c2185b');
+      p(x + 1, y, '#d4b157');
+      for (let i = 0; i < 10; i++) {
+        const bx = x + 2 + i;
+        const by = y - 1 - Math.floor(i * 0.6);
+        p(bx, by, i >= 8 ? '#f1d6ff' : i % 2 === 0 ? '#cc55ff' : '#7d85a6');
+        p(bx, by + 1, '#242138');
+      }
+    } else if (dir === 'SLASH') {
+      // Sweeping long horizontal crimson/violet odachi slash
+      p(x - 1, y, '#c2185b');
+      p(x, y, '#ff3388');
+      px(g, x + 1, y - 2, 1, 5, '#d4b157');
+      for (let i = 0; i < 12; i++) {
+        const bx = x + 2 + i;
+        p(bx, y - 1, i >= 9 ? '#f1d6ff' : i % 2 === 0 ? '#cc55ff' : '#e3a8ff');
+        p(bx, y, i >= 10 ? '#ff99c2' : '#7d85a6');
+        if (i < 10) p(bx, y + 1, '#242138');
+      }
+    } else if (dir === 'PARRY') {
+      p(x, y + 1, '#c2185b');
+      p(x, y + 2, '#ff3388');
+      px(g, x - 2, y, 5, 1, '#d4b157');
+      for (let i = 0; i < 10; i++) {
+        p(x, y - 1 - i, '#242138');
+        p(x + 1, y - 1 - i, i >= 8 ? '#f1d6ff' : i % 2 === 0 ? '#cc55ff' : '#7d85a6');
+      }
+    } else if (dir === 'PLUNGE') {
+      // Raised tightly so blade tip & outline remain inside 38x26 canvas
+      p(x, y - 4, '#c2185b');
+      px(g, x - 1, y - 3, 4, 1, '#d4b157');
+      for (let i = 0; i < 9; i++) {
+        const by = y - 2 + i;
+        p(x, by, '#242138');
+        p(x + 1, by, i >= 7 ? '#f1d6ff' : i % 2 === 0 ? '#cc55ff' : '#7d85a6');
+      }
+      p(x + 1, y + 6, '#e3a8ff');
     }
     return;
   }

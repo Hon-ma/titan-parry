@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react';
 import {
   drawAbyssCloakPreview,
   drawChibiSlime,
+  drawFloatingAshuraRing,
+  drawFloatingElderCore,
   drawFloatingRuneTablet,
   drawStaticScarfTail,
   drawTyrantTail,
@@ -114,6 +116,26 @@ export function PlayerPreviewCanvas({ equipped, stats, pose }: PlayerPreviewCanv
           stats.accessoryPrimaryColor,
           stats.accessoryAccentColor,
           stats.equippedBodyId
+        );
+      } else if (stats.accessoryVisualStyle === 'elder_core') {
+        drawFloatingElderCore(
+          ctx,
+          footX,
+          footY,
+          1,
+          now,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor
+        );
+      } else if (stats.accessoryVisualStyle === 'ashura_ring') {
+        drawFloatingAshuraRing(
+          ctx,
+          footX,
+          footY,
+          1,
+          now,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor
         );
       }
 

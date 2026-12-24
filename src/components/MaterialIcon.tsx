@@ -90,7 +90,11 @@ export function MaterialIcon({ materialId, size = 20 }: MaterialIconProps) {
         ? '#480d28'
         : materialId === 'sand_scorched_core'
           ? '#4a1d0b'
-          : '#13253a';
+          : materialId === 'elder_azure_core'
+            ? '#1a4a78'
+            : materialId === 'ashura_crimson_soul'
+              ? '#4d0a2a'
+              : '#13253a';
     return (
       <svg
         width={size}
@@ -138,7 +142,11 @@ export function MaterialIcon({ materialId, size = 20 }: MaterialIconProps) {
             ? '#442723'
             : materialId === 'sand_fang_shard'
               ? '#8f7d62'
-              : '#2a3347'
+              : materialId === 'elder_petal_shard'
+                ? '#0a201a'
+                : materialId === 'ashura_obsidian_shard'
+                  ? '#141320'
+                  : '#2a3347'
         }
       />
       <rect x="4" y="4" width="2" height="2" fill={accent} />

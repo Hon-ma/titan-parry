@@ -11,6 +11,8 @@ import {
 import {
   drawAbyssCloakPreview,
   drawChibiSlime,
+  drawFloatingAshuraRing,
+  drawFloatingElderCore,
   drawFloatingRuneTablet,
   drawStaticScarfTail,
   drawTyrantTail,
@@ -150,6 +152,26 @@ function CharacterStageCanvas({
           stats.accessoryAccentColor,
           stats.equippedBodyId
         );
+      } else if (stats.accessoryVisualStyle === 'elder_core') {
+        drawFloatingElderCore(
+          ctx,
+          footX,
+          footY,
+          1,
+          now,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor
+        );
+      } else if (stats.accessoryVisualStyle === 'ashura_ring') {
+        drawFloatingAshuraRing(
+          ctx,
+          footX,
+          footY,
+          1,
+          now,
+          stats.accessoryPrimaryColor,
+          stats.accessoryAccentColor
+        );
       }
 
       let spr = sprites.idle;
@@ -213,6 +235,12 @@ function getEffectLines(slot: EquipmentSlot, itemId: string | null): string[] {
   if (def.yellowDamageMult !== undefined && def.yellowDamageMult < 0.999) {
     lines.push(`黄色攻撃被ダメ -${Math.round((1 - def.yellowDamageMult) * 100)}%`);
   }
+  if (def.flaskBonus) {
+    lines.push(`持てる聖杯瓶 +${def.flaskBonus}`);
+  }
+  if (def.freeWireStamina) {
+    lines.push('ワイヤー移動のスタミナ消費 0');
+  }
   if (def.gaugeGainBonus) {
     lines.push(`奥義ゲージ +${def.gaugeGainBonus.toFixed(2)}`);
   }
@@ -224,6 +252,9 @@ function getEffectLines(slot: EquipmentSlot, itemId: string | null): string[] {
   if (def.slot === 'weapon') {
     lines.push(`攻撃力 ×${(def.attackMult ?? 1).toFixed(2)}（${def.powerLabel ?? 'ふつう'}）`);
     lines.push(`${def.comboLabel ?? '三段切り'} · 間隔 ${def.intervalLabel ?? 'ふつう'}`);
+    if (def.rangedChargeMagic) {
+      lines.push('溜め魔法弾（スタミナ消費大・体幹削り低）');
+    }
     if (def.damageTakenMult && Math.abs(def.damageTakenMult - 1) > 0.001) {
       const pct = Math.round((def.damageTakenMult - 1) * 100);
       lines.push(`被ダメージ ${pct >= 0 ? '+' : ''}${pct}%`);
@@ -370,12 +401,15 @@ export function EquipmentScreen({
   const takenDefChanged =
     Math.abs(previewStats.damageTakenMult - currentStats.damageTakenMult) > 0.001;
   const healChanged = previewStats.healBonus !== currentStats.healBonus;
+  const flaskChanged = previewStats.flaskBonus !== currentStats.flaskBonus;
   const setChanged = previewStats.activeSetId !== currentStats.activeSetId;
 
   const previewEquipHpBonus = previewStats.maxHp - previewStats.baseHp;
   const isVolcanos = activeDef?.id.startsWith('volc_');
   const isSlime = activeDef?.id.startsWith('slime_');
   const isSand = activeDef?.id.startsWith('sand_');
+  const isElder = activeDef?.id.startsWith('elder_');
+  const isAshura = activeDef?.id.startsWith('ashura_');
   const effectLines = getEffectLines(activeSlot, activeItemId);
   const seriesLabel = activeDef?.setId
     ? `${EQUIPMENT_SET_MAP[activeDef.setId]?.name.replace(/一式$/, '') ?? ''}シリーズ`
@@ -563,7 +597,11 @@ export function EquipmentScreen({
                         ? 'border-[#30baa8]/60'
                         : isSand
                           ? 'border-[#e8a84b]/65'
-                          : 'border-[#dbb054]/45'
+                          : isElder
+                            ? 'border-[#3cf2a6]/65'
+                            : isAshura
+                              ? 'border-[#cc55ff]/70'
+                              : 'border-[#dbb054]/45'
                   }`}
                 >
                   <EquipmentIcon
@@ -581,7 +619,11 @@ export function EquipmentScreen({
                           ? 'text-[#b5fff4]'
                           : isSand
                             ? 'text-[#ffdca0]'
-                            : 'text-[#f2ede0]'
+                            : isElder
+                              ? 'text-[#dcfff4]'
+                              : isAshura
+                                ? 'text-[#f0d8ff]'
+                                : 'text-[#f2ede0]'
                     }`}
                   >
                     {activeDef ? activeDef.name : '外す'}
@@ -597,7 +639,11 @@ export function EquipmentScreen({
                               ? 'text-[#6ce8d6]'
                               : isSand
                                 ? 'text-[#f2b85e]'
-                                : 'text-[#f5d88a]'
+                                : isElder
+                                  ? 'text-[#50ffc4]'
+                                  : isAshura
+                                    ? 'text-[#cc55ff]'
+                                    : 'text-[#f5d88a]'
                         }`}
                       >
                         {seriesLabel}
@@ -636,7 +682,11 @@ export function EquipmentScreen({
                               ? 'text-[#8af8e8]'
                               : isSand
                                 ? 'text-[#ffcf7a]'
-                                : 'text-[#f5d88a]'
+                                : isElder
+                                  ? 'text-[#6cf8c8]'
+                                  : isAshura
+                                    ? 'text-[#e3a8ff]'
+                                    : 'text-[#f5d88a]'
                       }`}
                     >
                       {line}
@@ -902,6 +952,20 @@ export function EquipmentScreen({
                     }
                   >
                     回{50 + previewStats.healBonus}
+                  </span>
+                  <span className="text-[#3a4866]">·</span>
+                  <span
+                    className={
+                      flaskChanged
+                        ? previewStats.flaskBonus > currentStats.flaskBonus
+                          ? 'text-[#7fdca0] font-semibold'
+                          : 'text-[#ee8a92] font-semibold'
+                        : previewStats.flaskBonus > 0
+                          ? 'text-[#50ffc4] font-semibold'
+                          : 'text-[#e6dfc8]'
+                    }
+                  >
+                    瓶{3 + previewStats.flaskBonus}
                   </span>
                 </dd>
               </div>

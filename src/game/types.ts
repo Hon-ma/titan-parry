@@ -72,7 +72,16 @@ export type BossRank = 'S' | 'A' | 'B' | 'C';
 
 export type EquipmentSlot = 'head' | 'body' | 'legs' | 'accessory' | 'weapon';
 
-export type AccessoryVisualStyle = 'cloak' | 'abyss_cloak' | 'emblem' | 'slime_pet' | 'tail' | 'aura' | 'none';
+export type AccessoryVisualStyle =
+  | 'cloak'
+  | 'abyss_cloak'
+  | 'emblem'
+  | 'slime_pet'
+  | 'tail'
+  | 'elder_core'
+  | 'ashura_ring'
+  | 'aura'
+  | 'none';
 
 export type MaterialRarity = 'COMMON' | 'RARE';
 
@@ -156,6 +165,11 @@ export interface PlayerComputedStats {
   moveSpeedMult: number;
   lowHpAttackMult: number;
   lowHpThreshold: number;
+  flaskBonus: number;
+  surviveLethalOnce: boolean;
+  fatalDamageMult: number;
+  freeWireStamina: boolean;
+  rangedChargeMagic: boolean;
   dashDistanceMult: number;
   postureParryMult: number;
   postureChargeMult: number;

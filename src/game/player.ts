@@ -5,6 +5,8 @@ import { BARE_GAUGE_INTERNAL_SCALE, computePlayerStats, STARTER_EQUIPPED } from 
 import { Input } from './input';
 import {
   drawChibiSlime,
+  drawFloatingAshuraRing,
+  drawFloatingElderCore,
   drawFloatingRuneTablet,
   drawScarfRibbon,
   drawTyrantTail,
@@ -34,6 +36,21 @@ interface Afterimage {
 interface ScarfNode {
   x: number;
   y: number;
+}
+
+interface MagicProjectile {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  dmg: number;
+  postureDmg: number;
+  chargeLv: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  coreColor: string;
 }
 
 export const Player: PlayerInterface & {
@@ -81,6 +98,8 @@ export const Player: PlayerInterface & {
   plungeStartY: number;
   wireTarget: WireTarget | null;
   afterimages: Afterimage[];
+  magicProjectiles: MagicProjectile[];
+  reviveAvailable: boolean;
   scarf: ScarfNode[];
   petX: number;
   petY: number;
@@ -99,6 +118,7 @@ export const Player: PlayerInterface & {
   spriteSet: PlayerSpriteSet | null;
   _isBattleActive: () => boolean;
   _onDied: () => void;
+  _handleDeath(boss?: BossEntity | null): boolean;
   _onTrainingEvent: ((ev: PlayerTrainingEvent) => void) | null;
   setCallbacks(cbs: { isBattleActive: () => boolean; onDied: () => void }): void;
   setTrainingCallback(cb: ((ev: PlayerTrainingEvent) => void) | null): void;
@@ -175,6 +195,8 @@ export const Player: PlayerInterface & {
   plungeStartY: 0,
   wireTarget: null,
   afterimages: [],
+  magicProjectiles: [],
+  reviveAvailable: false,
   scarf: [],
   petX: 226,
   petY: 238,
@@ -193,6 +215,35 @@ export const Player: PlayerInterface & {
   spriteSet: null,
   _isBattleActive: () => true,
   _onDied: () => {},
+  _handleDeath(boss) {
+    if (this.reviveAvailable) {
+      this.reviveAvailable = false;
+      this.hp = 1;
+      this.invulnTimer = 60;
+      this.parryWindow = 0;
+      if (this.state === 'ENGULFED') {
+        this.state = 'JUMP';
+        this.stateTimer = 0;
+        this.vy = -4.2;
+        this.vx = -this.facing * 3.4;
+        this.grounded = false;
+        this.jumpsLeft = 1;
+        boss?.onEngulfEscape?.(true, this);
+      }
+      Sound.parry();
+      Sound.magicCast();
+      Effects.triggerHitStop(10, 6);
+      Effects.triggerFlash(0.38, '#50ffc4');
+      Effects.addShockwave(this.x, this.y - 10, '#fff08c', 68, 3);
+      Effects.addShockwave(this.x, this.y - 10, '#50ffc4', 44, 2);
+      Effects.spawnParticles(this.x, this.y - 10, '#50ffc4', 22, 4.2, 2.2);
+      Effects.spawnParticles(this.x, this.y - 10, '#fff08c', 14, 3.4, 2);
+      Effects.spawnFloatingText(this.x, this.y - 28, '不屈の霊花！ HP1', '#fff08c', 24);
+      return false;
+    }
+    this._onDied();
+    return true;
+  },
   _onTrainingEvent: null,
 
   setCallbacks(cbs) {
@@ -244,8 +295,9 @@ export const Player: PlayerInterface & {
     this.stamina = this.maxStamina;
     this.staminaRegenDelay = 0;
     this.staminaExhausted = false;
-    this.maxFlasks = 3;
+    this.maxFlasks = 3 + (this.equipStats.flaskBonus ?? 0);
     this.flasks = this.maxFlasks;
+    this.reviveAvailable = Boolean(this.equipStats.surviveLethalOnce);
     this.healedThisUse = false;
     this.gauge = 25;
     this.grounded = true;
@@ -282,6 +334,7 @@ export const Player: PlayerInterface & {
     this.fatalTargetPos = null;
     this.attackHitIds.clear();
     this.afterimages = [];
+    this.magicProjectiles = [];
     this.scarf = Array.from({ length: 7 }, () => ({ x: this.x, y: GY - 13 }));
     this.petX = this.x - this.facing * 14;
     this.petY = GY;
@@ -372,7 +425,7 @@ export const Player: PlayerInterface & {
     Effects.addShockwave(this.x, this.y - 11, '#e888ff', 48, 2);
     Effects.spawnParticles(this.x, this.y - 11, '#d966ff', 16, 3.5, 2);
     Effects.spawnFloatingText(this.x, this.y - 26, label, '#f0aaff', 24);
-    if (this.hp <= 0) this._onDied();
+    if (this.hp <= 0) this._handleDeath(null);
   },
 
   canUseStamina() {
@@ -452,39 +505,64 @@ export const Player: PlayerInterface & {
 
     const wp = this.equipStats.weaponPalette;
     const reachSteps = this.equipStats.comboReachSteps;
+    const isSlimeBlade = this.equipStats.equippedWeaponId === 'slime_sword';
+    const isAshuraBlade = this.equipStats.equippedWeaponId === 'ashura_blade';
+    const romanSteps = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 
     if (type === 'NORMAL1') {
-      this.consumeStamina(10);
-      this.vx = this.facing * 1.8;
+      this.consumeStamina(isAshuraBlade ? 8 : 10);
+      this.vx = this.facing * (isAshuraBlade ? 2.2 : 1.8);
       Sound.slash(1);
       const r1 = reachSteps ? reachSteps[0] : 24;
-      Effects.addSlash(this.x + this.facing * (reachSteps ? 11 : 10), this.y - 10, this.facing > 0 ? -0.2 : Math.PI + 0.2, r1, 1.8, wp.slashLight);
-      if (reachSteps) {
+      const slashCol = isAshuraBlade && this.comboStep % 2 === 0 ? wp.slashHeavy : wp.slashLight;
+      Effects.addSlash(this.x + this.facing * (reachSteps ? 11 : 10), this.y - 10, this.facing > 0 ? -0.2 : Math.PI + 0.2, r1, 1.8, slashCol);
+      if (isSlimeBlade && reachSteps) {
         Effects.spawnParticles(this.x + this.facing * (r1 * 0.72), this.y - 11, '#8af8e8', 4, 2.2, 1.5);
+      } else if (isAshuraBlade) {
+        Effects.spawnParticles(this.x + this.facing * (r1 * 0.75), this.y - 11, slashCol, 4, 2.4, 1.4);
       }
-      this.lastSkillLabel = reachSteps ? '伸縮斬 I (長押しで溜めへ)' : '斬撃 I (長押しで溜めへ)';
+      this.lastSkillLabel = isAshuraBlade
+        ? `六連斬 ${romanSteps[Math.min(5, Math.max(0, this.comboStep - 1))]}`
+        : isSlimeBlade
+          ? '伸縮斬 I (長押しで溜めへ)'
+          : '斬撃 I (長押しで溜めへ)';
     } else if (type === 'NORMAL2') {
-      this.consumeStamina(12);
-      this.vx = this.facing * 2.4;
+      this.consumeStamina(isAshuraBlade ? 8 : 12);
+      this.vx = this.facing * (isAshuraBlade ? 2.5 : 2.4);
       Sound.slash(2);
       const r2 = reachSteps ? reachSteps[1] : 27;
-      Effects.addSlash(this.x + this.facing * (reachSteps ? 14 : 11), this.y - 11, this.facing > 0 ? 0.2 : Math.PI - 0.2, r2, 2.0, wp.slashLight);
-      if (reachSteps) {
+      const slashCol = isAshuraBlade && this.comboStep % 2 === 0 ? wp.slashHeavy : wp.slashLight;
+      Effects.addSlash(this.x + this.facing * (reachSteps ? 14 : 11), this.y - 11, this.facing > 0 ? 0.2 : Math.PI - 0.2, r2, 2.0, slashCol);
+      if (isSlimeBlade && reachSteps) {
         Effects.spawnParticles(this.x + this.facing * (r2 * 0.8), this.y - 11, '#30baa8', 7, 2.8, 1.8);
+      } else if (isAshuraBlade) {
+        Effects.spawnParticles(this.x + this.facing * (r2 * 0.8), this.y - 11, slashCol, 6, 2.8, 1.6);
       }
-      this.lastSkillLabel = reachSteps ? '伸縮斬 II（延伸）' : '斬撃 II';
+      this.lastSkillLabel = isAshuraBlade
+        ? `六連斬 ${romanSteps[Math.min(5, Math.max(0, this.comboStep - 1))]}`
+        : isSlimeBlade
+          ? '伸縮斬 II（延伸）'
+          : '斬撃 II';
     } else if (type === 'NORMAL3') {
-      this.consumeStamina(16);
+      this.consumeStamina(isAshuraBlade ? 12 : 16);
       this.vx = this.facing * 3.8;
       Sound.slash(3);
       const r3 = reachSteps ? reachSteps[2] : 34;
       Effects.addSlash(this.x + this.facing * (reachSteps ? 18 : 12), this.y - 11, this.facing > 0 ? 0 : Math.PI, r3, 2.4, wp.slashHeavy, true);
-      if (reachSteps) {
+      if (isSlimeBlade && reachSteps) {
         Effects.addSlash(this.x + this.facing * 22, this.y - 11, this.facing > 0 ? -0.08 : Math.PI + 0.08, r3 - 4, 1.6, '#e8ffff', true);
         Effects.spawnParticles(this.x + this.facing * (r3 * 0.85), this.y - 11, '#8af8e8', 11, 3.4, 2.0);
         Effects.spawnParticles(this.x + this.facing * (r3 * 0.7), this.y - 11, '#e8ffff', 5, 2.6, 1.5);
+      } else if (isAshuraBlade) {
+        Effects.addSlash(this.x + this.facing * 18, this.y - 12, this.facing > 0 ? -0.18 : Math.PI + 0.18, r3 + 2, 1.9, wp.slashLight, true);
+        Effects.spawnParticles(this.x + this.facing * (r3 * 0.85), this.y - 11, '#cc55ff', 10, 3.4, 1.9);
+        Effects.spawnParticles(this.x + this.facing * (r3 * 0.75), this.y - 11, '#ff3388', 7, 3.0, 1.7);
       }
-      this.lastSkillLabel = reachSteps ? '伸縮斬 III（最大延伸！）' : '重撃フィニッシュ';
+      this.lastSkillLabel = isAshuraBlade
+        ? '六連斬 VI（終閃！）'
+        : isSlimeBlade
+          ? '伸縮斬 III（最大延伸！）'
+          : '重撃フィニッシュ';
     } else if (type === 'AIR_SLASH') {
       this.consumeStamina(10);
       this.airSlashCount++;
@@ -496,21 +574,88 @@ export const Player: PlayerInterface & {
     } else if (type === 'CHARGE_SLASH') {
       this.quickChargeTimer = 0;
       const lv = this.releasedChargeLevel;
-      this.consumeStamina(lv === 3 ? 22 : 14);
-      this.vx = this.facing * (lv === 3 ? 5.2 : lv === 2 ? 3.8 : 2.6);
-      Sound.slash(lv + 1);
-      if (lv === 3) {
-        Sound.swordSwing();
-        Effects.addSlash(this.x + this.facing * 18, this.y - 12, this.facing > 0 ? -0.1 : Math.PI + 0.1, 56, 2.8, wp.charge3, true);
-        Effects.addShockwave(this.x + this.facing * 24, Const.GROUND_Y - 2, wp.charge2, 64, 3);
-        Effects.spawnHeavyImpact(this.x + this.facing * 26, this.y - 10, this.facing, wp.charge3);
-        this.lastSkillLabel = '★ 真・溜め斬り！！';
-      } else if (lv === 2) {
-        Effects.addSlash(this.x + this.facing * 15, this.y - 12, this.facing > 0 ? 0 : Math.PI, 44, 2.5, wp.charge2, true);
-        this.lastSkillLabel = '強・溜め斬り！';
+      if (this.equipStats.rangedChargeMagic) {
+        // Ranged Elder Core staff trades melee strength and stamina for safe ranged magic orbs
+        this.consumeStamina(lv === 3 ? 48 : lv === 2 ? 34 : 26);
+        this.vx = -this.facing * (lv === 3 ? 1.8 : 0.9);
+        const spd = lv === 3 ? 8.8 : lv === 2 ? 7.4 : 6.2;
+        const dmg = lv === 3 ? 175 : lv === 2 ? 95 : 48;
+        const postureDmg = lv === 3 ? 16 : lv === 2 ? 9 : 5;
+        const r = lv === 3 ? 12 : lv === 2 ? 9 : 6;
+        const maxLife = lv === 3 ? 90 : lv === 2 ? 75 : 60;
+        const color = lv === 3 ? '#fff08c' : lv === 2 ? '#40d6ff' : '#50ffc4';
+        const coreColor = lv === 3 ? '#50ffc4' : '#eeffff';
+
+        const spawnX = this.x + this.facing * 14;
+        const spawnY = this.y - 12;
+        let vx = this.facing * spd;
+        let vy = 0;
+        if (boss) {
+          const targets = boss.getHitTargets();
+          let bestT: { x: number; y: number } | null = null;
+          let bestDist = Infinity;
+          for (const t of targets) {
+            const dx = t.x - spawnX;
+            if (dx * this.facing < -12) continue;
+            const d = Math.hypot(dx, t.y - spawnY);
+            if (d < bestDist) {
+              bestDist = d;
+              bestT = t;
+            }
+          }
+          if (bestT) {
+            const dx = bestT.x - spawnX;
+            const dy = bestT.y - spawnY;
+            const dist = Math.hypot(dx, dy) || 1;
+            const clampedSin = Math.max(-0.55, Math.min(0.55, dy / dist));
+            const cos = Math.sqrt(Math.max(0.05, 1 - clampedSin * clampedSin));
+            vx = this.facing * spd * cos;
+            vy = spd * clampedSin;
+          }
+        }
+        this.magicProjectiles.push({
+          x: spawnX,
+          y: spawnY,
+          vx,
+          vy,
+          r,
+          dmg,
+          postureDmg,
+          chargeLv: lv,
+          life: maxLife,
+          maxLife,
+          color,
+          coreColor,
+        });
+        Sound.magicCast();
+        if (lv === 3) {
+          Effects.addShockwave(spawnX, spawnY, '#fff08c', 42, 2.5);
+          Effects.spawnParticles(spawnX, spawnY, '#50ffc4', 14, 3.2, 2);
+          this.lastSkillLabel = '★ 真・翠玉星弾！！';
+        } else if (lv === 2) {
+          Effects.addShockwave(spawnX, spawnY, '#40d6ff', 28, 2);
+          Effects.spawnParticles(spawnX, spawnY, '#40d6ff', 10, 2.6, 1.8);
+          this.lastSkillLabel = '強・蒼光魔弾！';
+        } else {
+          Effects.spawnParticles(spawnX, spawnY, '#50ffc4', 7, 2.2, 1.5);
+          this.lastSkillLabel = '翠玉魔弾';
+        }
       } else {
-        Effects.addSlash(this.x + this.facing * 13, this.y - 11, this.facing > 0 ? 0 : Math.PI, 34, 2.2, wp.charge1, true);
-        this.lastSkillLabel = '溜め斬り';
+        this.vx = this.facing * (lv === 3 ? 5.2 : lv === 2 ? 3.8 : 2.6);
+        Sound.slash(lv + 1);
+        if (lv === 3) {
+          Sound.swordSwing();
+          Effects.addSlash(this.x + this.facing * 18, this.y - 12, this.facing > 0 ? -0.1 : Math.PI + 0.1, 56, 2.8, wp.charge3, true);
+          Effects.addShockwave(this.x + this.facing * 24, Const.GROUND_Y - 2, wp.charge2, 64, 3);
+          Effects.spawnHeavyImpact(this.x + this.facing * 26, this.y - 10, this.facing, wp.charge3);
+          this.lastSkillLabel = '★ 真・溜め斬り！！';
+        } else if (lv === 2) {
+          Effects.addSlash(this.x + this.facing * 15, this.y - 12, this.facing > 0 ? 0 : Math.PI, 44, 2.5, wp.charge2, true);
+          this.lastSkillLabel = '強・溜め斬り！';
+        } else {
+          Effects.addSlash(this.x + this.facing * 13, this.y - 11, this.facing > 0 ? 0 : Math.PI, 34, 2.2, wp.charge1, true);
+          this.lastSkillLabel = '溜め斬り';
+        }
       }
     } else if (type === 'FATAL') {
       const fp = BossUtil.getFatalPos(boss, this);
@@ -526,9 +671,16 @@ export const Player: PlayerInterface & {
       Sound.ultimate(true);
       Effects.triggerSlowMo(18, 0.35);
       Effects.triggerZoom(1.16, 26);
-      Effects.addShockwave(fp.x, fp.y, '#ffaa33', 70, 3);
-      Effects.spawnFloatingText(this.x, this.y - 34, 'FATAL STRIKE!!', '#ffbb33', 28);
-      this.lastSkillLabel = '★ 致命の一撃！！';
+      const isFatalBoosted = (this.equipStats.fatalDamageMult || 1) > 1;
+      Effects.addShockwave(fp.x, fp.y, isFatalBoosted ? '#cc55ff' : '#ffaa33', 70, 3);
+      Effects.spawnFloatingText(
+        this.x,
+        this.y - 34,
+        isFatalBoosted ? 'SHURA FATAL!!' : 'FATAL STRIKE!!',
+        isFatalBoosted ? '#ff3388' : '#ffbb33',
+        28
+      );
+      this.lastSkillLabel = isFatalBoosted ? '★ 修羅・致命の一撃！！' : '★ 致命の一撃！！';
     } else if (type === 'UPPER') {
       this.consumeStamina(15);
       this.vy = -5.9;
@@ -687,7 +839,7 @@ export const Player: PlayerInterface & {
             Effects.spawnFloatingText(this.x, this.y - 20, `-${tickDmg}`, '#77ff99', 15);
           }
           if (this.hp <= 0) {
-            this._onDied();
+            this._handleDeath(boss);
             return;
           }
         }
@@ -700,7 +852,7 @@ export const Player: PlayerInterface & {
           Effects.spawnFloatingText(this.x, this.y - 22, `-${tickDmg} 吸収`, '#ff66bb', 15);
           boss.onEngulfDrainTick?.(tickDmg, this);
           if (this.hp <= 0) {
-            this._onDied();
+            this._handleDeath(boss);
             return;
           }
         }
@@ -760,7 +912,7 @@ export const Player: PlayerInterface & {
           22
         );
         boss.onEngulfEscape?.(false, this);
-        if (this.hp <= 0) this._onDied();
+        if (this.hp <= 0) this._handleDeath(boss);
         return;
       }
 
@@ -921,12 +1073,14 @@ export const Player: PlayerInterface & {
       Input.wasBuffered('wire') &&
       this.wireCooldown <= 0 &&
       (this.grounded || this.wireLeft > 0) &&
-      this.canUseStamina()
+      (this.equipStats.freeWireStamina || this.canUseStamina())
     ) {
       const target = this.getBestWireTarget(boss);
       if (target) {
         Input.consumeBuffer('wire');
-        this.consumeStamina(22);
+        if (!this.equipStats.freeWireStamina) {
+          this.consumeStamina(22);
+        }
         if (!this.grounded) this.wireLeft = Math.max(0, this.wireLeft - 1);
         this.wireCooldown = 26;
         this.state = 'WIRE';
@@ -936,7 +1090,14 @@ export const Player: PlayerInterface & {
         this.invulnTimer = Math.max(this.invulnTimer, 5);
         this.facing = target.x >= this.x ? 1 : -1;
         Sound.wire();
-        Effects.spawnParticles(this.x, this.y - 12, '#55eeff', 8, 2.5, 1.5);
+        Effects.spawnParticles(
+          this.x,
+          this.y - 12,
+          this.equipStats.freeWireStamina ? '#cc55ff' : '#55eeff',
+          8,
+          2.5,
+          1.5
+        );
         this._onTrainingEvent?.({ type: 'WIRE' });
       }
     }
@@ -974,16 +1135,32 @@ export const Player: PlayerInterface & {
           if (moveDir !== 0) this.facing = moveDir;
           const maxCombo = Math.max(1, this.equipStats.comboCount || 3);
           this.comboStep = (this.comboStep % maxCombo) + 1;
-          this.comboResetTimer = 34;
-          this.startAttack('NORMAL' + Math.min(3, this.comboStep), boss);
+          this.comboResetTimer = maxCombo > 3 ? 38 : 34;
+          const atkKind =
+            maxCombo > 3
+              ? this.comboStep === maxCombo
+                ? 'NORMAL3'
+                : this.comboStep % 2 === 1
+                  ? 'NORMAL1'
+                  : 'NORMAL2'
+              : 'NORMAL' + Math.min(3, this.comboStep);
+          this.startAttack(atkKind, boss);
         }
       } else if (canComboChain && this.canUseStamina()) {
         Input.consumeBuffer('attack');
         if (moveDir !== 0) this.facing = moveDir;
         const maxCombo = Math.max(1, this.equipStats.comboCount || 3);
         this.comboStep = (this.comboStep % maxCombo) + 1;
-        this.comboResetTimer = 34;
-        this.startAttack('NORMAL' + Math.min(3, this.comboStep), boss);
+        this.comboResetTimer = maxCombo > 3 ? 38 : 34;
+        const atkKind =
+          maxCombo > 3
+            ? this.comboStep === maxCombo
+              ? 'NORMAL3'
+              : this.comboStep % 2 === 1
+                ? 'NORMAL1'
+                : 'NORMAL2'
+            : 'NORMAL' + Math.min(3, this.comboStep);
+        this.startAttack(atkKind, boss);
       }
     }
 
@@ -1129,13 +1306,15 @@ export const Player: PlayerInterface & {
     } else if (this.state === 'ATTACK') {
       if (this.attackType === 'FATAL') {
         const fp = this.fatalTargetPos || BossUtil.getFatalPos(boss, this);
+        const fatalMult = this.equipStats.fatalDamageMult || 1;
+        const isFatalBoosted = fatalMult > 1;
         if (this.multiHitStep === 0 && this.stateTimer >= 4) {
           this.multiHitStep = 1;
           Sound.hit(true);
-          Effects.addSlash(fp.x, fp.y, this.facing > 0 ? 0 : Math.PI, 36, 1.2, '#66eeff', true);
+          Effects.addSlash(fp.x, fp.y, this.facing > 0 ? 0 : Math.PI, 36, 1.2, isFatalBoosted ? '#cc55ff' : '#66eeff', true);
           Effects.triggerHitStop(7, 4.5);
           if (boss && !boss.isDead()) {
-            const f1 = Math.round(120 * this.getActiveAttackMult());
+            const f1 = Math.round(120 * this.getActiveAttackMult() * fatalMult);
             this.registerHit(f1, true);
             boss.onHit(f1, fp.x, fp.y, true, `${f1}!`);
           }
@@ -1146,14 +1325,22 @@ export const Player: PlayerInterface & {
           Sound.bossSlam();
           Effects.triggerHitStop(15, 9.5);
           Effects.triggerImpactFrame(3);
-          Effects.triggerFlash(0.45, '#ffaa33');
-          Effects.addSlash(fp.x, fp.y, this.facing > 0 ? -0.3 : Math.PI + 0.3, 64, 2.8, this.equipStats.weaponPalette.charge3, true);
-          Effects.spawnHeavyImpact(fp.x, fp.y, this.facing, '#ffaa33');
+          Effects.triggerFlash(0.45, isFatalBoosted ? '#cc55ff' : '#ffaa33');
+          Effects.addSlash(
+            fp.x,
+            fp.y,
+            this.facing > 0 ? -0.3 : Math.PI + 0.3,
+            64,
+            2.8,
+            isFatalBoosted ? '#ff3388' : this.equipStats.weaponPalette.charge3,
+            true
+          );
+          Effects.spawnHeavyImpact(fp.x, fp.y, this.facing, isFatalBoosted ? '#ff3388' : '#ffaa33');
           if (boss && !boss.isDead()) {
-            const f2 = Math.round(260 * this.getActiveAttackMult());
+            const f2 = Math.round(260 * this.getActiveAttackMult() * fatalMult);
             this.registerHit(f2, true);
             boss.onHit(f2, fp.x, fp.y - 8, true, `致命 ${f2}!!`);
-            BossUtil.onFatalStrike(boss, Math.round(380 * this.getActiveAttackMult()));
+            BossUtil.onFatalStrike(boss, Math.round(380 * this.getActiveAttackMult() * fatalMult));
             this._onTrainingEvent?.({ type: 'ATTACK_HIT', attackType: 'FATAL', isCrit: true });
           }
         }
@@ -1244,6 +1431,7 @@ export const Player: PlayerInterface & {
         }
 
         const spd = this.equipStats.attackSpeedMult || 1;
+        const isRapidCombo = (this.equipStats.comboCount || 3) >= 6;
         const endDur =
           this.attackType === 'ULT' || this.attackType === 'TRUE_ULT'
             ? 28
@@ -1258,7 +1446,7 @@ export const Player: PlayerInterface & {
                     this.attackType === 'COUNTER' ||
                     this.attackType === 'AIR_SLASH'
                   ? 17
-                  : Math.max(10, Math.round(14 / spd));
+                  : Math.max(isRapidCombo ? 8 : 10, Math.round(14 / spd));
         if (this.stateTimer >= endDur) this.state = this.grounded ? 'IDLE' : 'JUMP';
       }
     } else if (this.state === 'HURT') {
@@ -1331,6 +1519,51 @@ export const Player: PlayerInterface & {
     for (let i = this.afterimages.length - 1; i >= 0; i--) {
       this.afterimages[i].alpha -= 0.08 * dt;
       if (this.afterimages[i].alpha <= 0) this.afterimages.splice(i, 1);
+    }
+
+    // Update ranged magic projectiles fired by Elder Core staff charge attacks
+    for (let i = this.magicProjectiles.length - 1; i >= 0; i--) {
+      const p = this.magicProjectiles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (Math.random() < 0.65) {
+        Effects.spawnParticles(p.x, p.y, p.color, 1, 1.0, p.chargeLv === 3 ? 2.0 : 1.3);
+      }
+      let hit = false;
+      if (boss) {
+        const targets = boss.getHitTargets();
+        for (const t of targets) {
+          if (Math.hypot(p.x - t.x, p.y - t.y) <= p.r + t.r) {
+            const dmg = Math.round(p.dmg * t.mult * this.getActiveAttackMult());
+            this.registerHit(dmg, t.crit);
+            if (this.equipStats.chargeHitGaugeBonus > 0) {
+              this.addGauge(0, this.equipStats.chargeHitGaugeBonus);
+            }
+            boss.onHit(dmg, p.x, p.y, t.crit, null, t.targetRef, t.id);
+            this._onTrainingEvent?.({ type: 'ATTACK_HIT', attackType: 'CHARGE_SLASH', isCrit: t.crit });
+            const pMult = t.postureMult !== undefined ? t.postureMult : t.crit ? 1.15 : 1.0;
+            BossUtil.applyPosture(boss, p.postureDmg * pMult * this.equipStats.postureChargeMult, this);
+            if (p.chargeLv === 3) {
+              Effects.triggerHitStop(7, 5);
+              Effects.addShockwave(p.x, p.y, p.color, 46, 2.5);
+              Effects.spawnParticles(p.x, p.y, p.coreColor, 18, 3.8, 2);
+              Effects.spawnParticles(p.x, p.y, p.color, 14, 3.2, 1.8);
+              if (boss.onHeavyFlinch) boss.onHeavyFlinch(p.vx >= 0 ? 1 : -1);
+            } else {
+              Effects.triggerHitStop(p.chargeLv === 2 ? 5 : 3, p.chargeLv === 2 ? 3.5 : 2);
+              Effects.addShockwave(p.x, p.y, p.color, 26, 2);
+              Effects.spawnParticles(p.x, p.y, p.coreColor, 10, 2.8, 1.6);
+            }
+            Sound.hit(p.chargeLv >= 2);
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (hit || p.life <= 0 || p.x < -30 || p.x > WW + 30 || p.y < -40 || p.y > GY + 20) {
+        this.magicProjectiles.splice(i, 1);
+      }
     }
 
     const [scarfRootX, scarfRootY] =
@@ -1453,6 +1686,7 @@ export const Player: PlayerInterface & {
       postureDmg = 15;
     }
 
+    if (this.attackType === 'CHARGE_SLASH' && this.equipStats.rangedChargeMagic) return;
     if (this.attackHitIds.has('HIT')) return;
     const targets = boss.getHitTargets();
     let bestT = null;
@@ -1571,7 +1805,7 @@ export const Player: PlayerInterface & {
       Effects.triggerFlash(0.32, '#ff2244');
       Effects.spawnParticles(this.x, this.y - 10, '#ff4466', 18, 4.0, 2);
       Effects.spawnFloatingText(this.x, this.y - 24, `-${rawDmg}`, '#ff5555', options.releaseEngulf ? 26 : 22);
-      if (this.hp <= 0) this._onDied();
+      if (this.hp <= 0) this._handleDeath(null);
       return;
     }
     if (this.invulnTimer > 0) {
@@ -1610,7 +1844,7 @@ export const Player: PlayerInterface & {
       Effects.spawnParticles(this.x, this.y - 10, '#d966ff', 20, 4.0, 2);
       Effects.spawnFloatingText(this.x, this.y - 26, `GUARD CRUSH!! -${rawDmg}`, '#e888ff', 25);
       this._onTrainingEvent?.({ type: 'GUARD_CRUSH' });
-      if (this.hp <= 0) this._onDied();
+      if (this.hp <= 0) this._handleDeath(null);
       return;
     }
 
@@ -1756,7 +1990,7 @@ export const Player: PlayerInterface & {
     }
 
     if (this.hp <= 0) {
-      this._onDied();
+      this._handleDeath(null);
     }
   },
 
@@ -1864,6 +2098,68 @@ export const Player: PlayerInterface & {
         this.equipStats.accessoryAccentColor,
         this.equipStats.equippedBodyId
       );
+    } else if (this.equipStats.accessoryVisualStyle === 'elder_core' && this.state !== 'DEAD') {
+      drawFloatingElderCore(
+        ctx,
+        this.x,
+        this.y,
+        this.facing,
+        performance.now(),
+        this.equipStats.accessoryPrimaryColor,
+        this.equipStats.accessoryAccentColor
+      );
+    } else if (this.equipStats.accessoryVisualStyle === 'ashura_ring' && this.state !== 'DEAD') {
+      drawFloatingAshuraRing(
+        ctx,
+        this.x,
+        this.y,
+        this.facing,
+        performance.now(),
+        this.equipStats.accessoryPrimaryColor,
+        this.equipStats.accessoryAccentColor
+      );
+    }
+
+    // Subtle emerald ward shimmer while Elder Core set lethal-survive bonus is ready (no ctx.filter)
+    if (this.reviveAvailable && this.state !== 'DEAD') {
+      const nowMs = performance.now();
+      const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.008);
+      const ax = Math.round(this.x);
+      const ay = Math.round(this.y);
+      ctx.save();
+      ctx.globalAlpha = 0.1 + pulse * 0.1;
+      ctx.fillStyle = '#50ffc4';
+      ctx.fillRect(ax - 7, ay - 21, 14, 1);
+      ctx.fillRect(ax - 8, ay - 14, 1, 6);
+      ctx.fillRect(ax + 7, ay - 14, 1, 6);
+      ctx.globalAlpha = 0.65;
+      ctx.fillStyle = pulse > 0.5 ? '#fff08c' : '#50ffc4';
+      const orbitX = Math.round(ax + Math.cos(nowMs * 0.005) * 9);
+      const orbitY = Math.round(ay - 11 + Math.sin(nowMs * 0.005) * 4);
+      ctx.fillRect(orbitX, orbitY, 1, 1);
+      ctx.restore();
+    }
+
+    // Draw player ranged magic projectiles fired by Elder Core staff
+    for (const p of this.magicProjectiles) {
+      const px0 = Math.round(p.x);
+      const py0 = Math.round(p.y);
+      const r0 = Math.round(p.r * 0.72);
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(px0 - p.r, py0 - p.r, p.r * 2, p.r * 2);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#090a12';
+      ctx.fillRect(px0 - r0 - 1, py0 - r0 - 1, (r0 + 1) * 2, (r0 + 1) * 2);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(px0 - r0, py0 - r0, r0 * 2, r0 * 2);
+      const cr = Math.max(2, Math.floor(r0 * 0.55));
+      ctx.fillStyle = p.coreColor;
+      ctx.fillRect(px0 - cr, py0 - cr, cr * 2, cr * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(px0 - 1, py0 - 1, 2, 2);
+      ctx.restore();
     }
 
     // Lightweight pure-pixel amber aura when Sandworm low-HP set bonus is active (no ctx.filter)

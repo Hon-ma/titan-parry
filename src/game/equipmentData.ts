@@ -38,6 +38,8 @@ export interface EquipmentSetDef {
   postureChargeBonusMult?: number; // e.g. 0.3 => +30%
   lowHpAttackMult?: number; // e.g. 1.3 => +30% when hp/maxHp <= lowHpThreshold
   lowHpThreshold?: number; // e.g. 0.3
+  surviveLethalOnce?: boolean; // e.g. survive fatal blow once per battle at HP 1
+  fatalDamageMult?: number; // e.g. 1.5 => fatal strike damage +50%
   accentColor: string;
 }
 
@@ -57,12 +59,15 @@ export interface EquipmentDef {
   moveSpeedMult?: number;
   yellowDamageMult?: number;
   damageTakenMult?: number;
+  flaskBonus?: number;
+  freeWireStamina?: boolean;
   accessoryVisualStyle?: AccessoryVisualStyle;
   accessoryPrimaryColor?: string;
   accessoryAccentColor?: string;
   // Weapon tuning (extensible for future 5-hit or stretching combo weapons)
   attackMult?: number;
   attackSpeedMult?: number;
+  rangedChargeMagic?: boolean;
   comboCount?: number;
   comboReachSteps?: [number, number, number];
   powerLabel?: string;
@@ -222,6 +227,72 @@ export const MATERIALS: MaterialDef[] = [
     accentColor: '#feb532',
     iconKind: 'core',
   },
+  {
+    id: 'elder_petal_shard',
+    name: '翠殻の花片',
+    rarity: 'COMMON',
+    sourceBossId: 'nature',
+    sourceLabel: 'エルダ・コア',
+    description: '世界樹の魔力を帯びた深緑の外殻花片。強靭な繊維が防具に高い耐久をもたらす。',
+    color: '#287652',
+    accentColor: '#52bc80',
+    iconKind: 'shard',
+  },
+  {
+    id: 'elder_gold_vein',
+    name: '黄金の葉脈',
+    rarity: 'COMMON',
+    sourceBossId: 'nature',
+    sourceLabel: 'エルダ・コア',
+    description: '星辰花の外殻を縁取る黄金の脈。淡い魔光を宿し、武具と杖の触媒となる。',
+    color: '#dcba42',
+    accentColor: '#fff08c',
+    iconKind: 'flame',
+  },
+  {
+    id: 'elder_azure_core',
+    name: '霊花の蒼核',
+    rarity: 'RARE',
+    sourceBossId: 'nature',
+    sourceLabel: 'エルダ・コア',
+    description: '分離した第2形態の中枢で静かに輝く蒼光結晶。命を繋ぎ止める加護を秘める。',
+    color: '#40d6ff',
+    accentColor: '#eeffff',
+    iconKind: 'core',
+  },
+  {
+    id: 'ashura_obsidian_shard',
+    name: '修羅の黒鋼片',
+    rarity: 'COMMON',
+    sourceBossId: 'ashura',
+    sourceLabel: 'ダークアシュラ',
+    description: '修羅の魔神の六臂を覆っていた漆黒の甲冑片。硬質で微かな紫の電光を帯びる。',
+    color: '#242138',
+    accentColor: '#7d85a6',
+    iconKind: 'shard',
+  },
+  {
+    id: 'ashura_violet_spark',
+    name: '紫電の雷糸',
+    rarity: 'COMMON',
+    sourceBossId: 'ashura',
+    sourceLabel: 'ダークアシュラ',
+    description: '魔神の斬撃から散った紫電の残滓。妖刀や魔輪の駆動力を極限まで引き上げる。',
+    color: '#b84dff',
+    accentColor: '#e3a8ff',
+    iconKind: 'flame',
+  },
+  {
+    id: 'ashura_crimson_soul',
+    name: '紅蓮の修羅核',
+    rarity: 'RARE',
+    sourceBossId: 'ashura',
+    sourceLabel: 'ダークアシュラ',
+    description: 'ダークアシュラの胸奥で紅蓮に燃え続けた戦核。致命の一撃を極限まで鋭利にする。',
+    color: '#ff3388',
+    accentColor: '#ff99c2',
+    iconKind: 'core',
+  },
 ];
 
 export const MATERIAL_MAP: Record<string, MaterialDef> = Object.fromEntries(
@@ -262,6 +333,22 @@ export const EQUIPMENT_SETS: EquipmentSetDef[] = [
     lowHpAttackMult: 1.3,
     lowHpThreshold: 0.3,
     accentColor: '#e8a84b',
+  },
+  {
+    id: 'elder',
+    name: '霊花一式',
+    armorIds: ['elder_head', 'elder_body', 'elder_legs'],
+    bonusLabel: '致死攻撃を受けても1回だけHP1で耐える',
+    surviveLethalOnce: true,
+    accentColor: '#3cf2a6',
+  },
+  {
+    id: 'ashura',
+    name: '修羅一式',
+    armorIds: ['ashura_head', 'ashura_body', 'ashura_legs'],
+    bonusLabel: '致命の一撃ダメージ +50%',
+    fatalDamageMult: 1.5,
+    accentColor: '#cc55ff',
   },
 ];
 
@@ -632,6 +719,201 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     ],
     accentColor: '#ffaa44',
   },
+
+  // === エルダ・コア装備（霊花シリーズ） ===
+  {
+    id: 'elder_head',
+    slot: 'head',
+    name: '霊花の三尖冠',
+    setId: 'elder',
+    description: '黄金の縁取りと翠玉の中央尖峰を戴く霊花の兜。聖域の加護が着用者の生命力を大きく引き上げる。',
+    hpBonus: 22,
+    maxUpgradeLevel: 3,
+    recipe: [
+      { materialId: 'elder_petal_shard', count: 3 },
+      { materialId: 'elder_gold_vein', count: 2 },
+    ],
+    accentColor: '#3cf2a6',
+  },
+  {
+    id: 'elder_body',
+    slot: 'body',
+    name: '霊花の金脈鎧',
+    setId: 'elder',
+    description: '深緑の花殻に黄金の葉脈を走らせた守護鎧。胸に埋め込まれた縦菱形の翠玉核が絶えず脈打つ。',
+    hpBonus: 28,
+    maxUpgradeLevel: 3,
+    recipe: [
+      { materialId: 'elder_petal_shard', count: 4 },
+      { materialId: 'elder_gold_vein', count: 2 },
+      { materialId: 'elder_azure_core', count: 1 },
+    ],
+    accentColor: '#3cf2a6',
+  },
+  {
+    id: 'elder_legs',
+    slot: 'legs',
+    name: '霊花の具足',
+    setId: 'elder',
+    description: '尖り花萼を模した金縁の深緑具足。大地と繋がる強固な踏み込みで激しい連撃にも揺らがない。',
+    hpBonus: 20,
+    maxUpgradeLevel: 3,
+    recipe: [
+      { materialId: 'elder_petal_shard', count: 2 },
+      { materialId: 'elder_gold_vein', count: 2 },
+    ],
+    accentColor: '#3cf2a6',
+  },
+  {
+    id: 'elder_core_acc',
+    slot: 'accessory',
+    name: '蒼光の霊核',
+    setId: null,
+    description: '第2形態で分離した蒼光の結晶核。背後に静かに浮遊し、持ち運べる聖杯瓶を1本増やす。',
+    hpBonus: 10,
+    flaskBonus: 1,
+    accessoryVisualStyle: 'elder_core',
+    accessoryPrimaryColor: '#40d6ff',
+    accessoryAccentColor: '#fff08c',
+    recipe: [
+      { materialId: 'elder_petal_shard', count: 2 },
+      { materialId: 'elder_gold_vein', count: 2 },
+      { materialId: 'elder_azure_core', count: 1 },
+    ],
+    accentColor: '#40d6ff',
+  },
+  {
+    id: 'elder_staff',
+    slot: 'weapon',
+    name: '霊花の聖杖',
+    setId: null,
+    description: '黄金の三日月冠に翠玉核を掲げる魔導杖。攻撃力は低く、溜め魔法弾もスタミナ消費が激しいうえ体幹削りは控えめだが、安全圏から遠距離攻撃できる。',
+    attackMult: 0.72,
+    attackSpeedMult: 1.0,
+    rangedChargeMagic: true,
+    comboCount: 3,
+    comboReachSteps: [26, 28, 32],
+    powerLabel: '低め',
+    intervalLabel: 'ふつう',
+    comboLabel: '三段払い・遠距離魔法',
+    maxUpgradeLevel: 3,
+    weaponPalette: {
+      bladeDark: '#164232',
+      bladeMid: '#287652',
+      bladeLight: '#52bc80',
+      edgeGlow: '#dcfff4',
+      hilt: '#dcba42',
+      slashLight: '#50ffc4',
+      slashHeavy: '#a6ffde',
+      slashUlt: '#fff08c',
+      charge1: '#50ffc4',
+      charge2: '#40d6ff',
+      charge3: '#fff08c',
+    },
+    recipe: [
+      { materialId: 'elder_petal_shard', count: 2 },
+      { materialId: 'elder_gold_vein', count: 3 },
+      { materialId: 'elder_azure_core', count: 1 },
+    ],
+    accentColor: '#50ffc4',
+  },
+
+  // === ダークアシュラ装備（修羅シリーズ） ===
+  {
+    id: 'ashura_head',
+    slot: 'head',
+    name: '修羅の鬼兜',
+    setId: 'ashura',
+    description: '紫電の角を戴く漆黒の武神兜。紅蓮の眼光が獲物の隙を見抜く。',
+    hpBonus: 16,
+    maxUpgradeLevel: 3,
+    recipe: [
+      { materialId: 'ashura_obsidian_shard', count: 3 },
+      { materialId: 'ashura_violet_spark', count: 2 },
+    ],
+    accentColor: '#cc55ff',
+  },
+  {
+    id: 'ashura_body',
+    slot: 'body',
+    name: '修羅の黒甲',
+    setId: 'ashura',
+    description: '紫電の縁取りを施した幾重もの黒鋼鎧。胸の紅蓮印が闘気に応じて明滅する。',
+    hpBonus: 22,
+    maxUpgradeLevel: 3,
+    recipe: [
+      { materialId: 'ashura_obsidian_shard', count: 4 },
+      { materialId: 'ashura_violet_spark', count: 2 },
+      { materialId: 'ashura_crimson_soul', count: 1 },
+    ],
+    accentColor: '#cc55ff',
+  },
+  {
+    id: 'ashura_legs',
+    slot: 'legs',
+    name: '修羅の脛具足',
+    setId: 'ashura',
+    description: '紫の膝飾り黒鋼と紅の緒で締め上げた武神の具足。踏み込みに無駄がない。',
+    hpBonus: 14,
+    maxUpgradeLevel: 3,
+    recipe: [
+      { materialId: 'ashura_obsidian_shard', count: 2 },
+      { materialId: 'ashura_violet_spark', count: 2 },
+    ],
+    accentColor: '#cc55ff',
+  },
+  {
+    id: 'ashura_ring_acc',
+    slot: 'accessory',
+    name: '紫電の魔輪',
+    setId: null,
+    description: '背後に浮遊する六星の細輪。紫電の引力を借り、ワイヤー移動にスタミナを消費しなくなる。',
+    hpBonus: 8,
+    freeWireStamina: true,
+    accessoryVisualStyle: 'ashura_ring',
+    accessoryPrimaryColor: '#cc55ff',
+    accessoryAccentColor: '#ff3388',
+    recipe: [
+      { materialId: 'ashura_obsidian_shard', count: 2 },
+      { materialId: 'ashura_violet_spark', count: 2 },
+      { materialId: 'ashura_crimson_soul', count: 1 },
+    ],
+    accentColor: '#cc55ff',
+  },
+  {
+    id: 'ashura_blade',
+    slot: 'weapon',
+    name: '紫電妖刀・六臂',
+    setId: null,
+    description: '漆黒の刃に紫電と紅蓮を纏う長大な妖刀。リーチがやや長く、超短間隔の六連斬を繰り出す。',
+    attackMult: 0.96,
+    attackSpeedMult: 1.5,
+    comboCount: 6,
+    comboReachSteps: [30, 33, 38],
+    powerLabel: 'ふつう',
+    intervalLabel: '超短い',
+    comboLabel: '六連斬',
+    maxUpgradeLevel: 3,
+    weaponPalette: {
+      bladeDark: '#141320',
+      bladeMid: '#242138',
+      bladeLight: '#7d85a6',
+      edgeGlow: '#e3a8ff',
+      hilt: '#8a2248',
+      slashLight: '#cc55ff',
+      slashHeavy: '#ff3388',
+      slashUlt: '#ff99c2',
+      charge1: '#cc55ff',
+      charge2: '#ff3388',
+      charge3: '#ffe8ff',
+    },
+    recipe: [
+      { materialId: 'ashura_obsidian_shard', count: 2 },
+      { materialId: 'ashura_violet_spark', count: 3 },
+      { materialId: 'ashura_crimson_soul', count: 1 },
+    ],
+    accentColor: '#ff3388',
+  },
 ];
 
 export const EQUIPMENT_MAP: Record<string, EquipmentDef> = Object.fromEntries(
@@ -729,6 +1011,58 @@ export const BOSS_DROP_TABLES: Record<string, BossDropTable> = {
     },
     rare: {
       materialId: 'sand_scorched_core',
+      chanceByRank: { C: 0.3, B: 0.5, A: 0.7, S: 0.95 },
+      pityByRank: { C: 4, B: 3, A: 2, S: 1 },
+    },
+  },
+  nature: {
+    bossId: 'nature',
+    common: {
+      C: [
+        { materialId: 'elder_petal_shard', min: 2, max: 3, chance: 1 },
+        { materialId: 'elder_gold_vein', min: 2, max: 2, chance: 1 },
+      ],
+      B: [
+        { materialId: 'elder_petal_shard', min: 3, max: 4, chance: 1 },
+        { materialId: 'elder_gold_vein', min: 2, max: 3, chance: 1 },
+      ],
+      A: [
+        { materialId: 'elder_petal_shard', min: 4, max: 5, chance: 1 },
+        { materialId: 'elder_gold_vein', min: 3, max: 4, chance: 1 },
+      ],
+      S: [
+        { materialId: 'elder_petal_shard', min: 5, max: 6, chance: 1 },
+        { materialId: 'elder_gold_vein', min: 4, max: 5, chance: 1 },
+      ],
+    },
+    rare: {
+      materialId: 'elder_azure_core',
+      chanceByRank: { C: 0.3, B: 0.5, A: 0.7, S: 0.95 },
+      pityByRank: { C: 4, B: 3, A: 2, S: 1 },
+    },
+  },
+  ashura: {
+    bossId: 'ashura',
+    common: {
+      C: [
+        { materialId: 'ashura_obsidian_shard', min: 2, max: 3, chance: 1 },
+        { materialId: 'ashura_violet_spark', min: 2, max: 2, chance: 1 },
+      ],
+      B: [
+        { materialId: 'ashura_obsidian_shard', min: 3, max: 4, chance: 1 },
+        { materialId: 'ashura_violet_spark', min: 2, max: 3, chance: 1 },
+      ],
+      A: [
+        { materialId: 'ashura_obsidian_shard', min: 4, max: 5, chance: 1 },
+        { materialId: 'ashura_violet_spark', min: 3, max: 4, chance: 1 },
+      ],
+      S: [
+        { materialId: 'ashura_obsidian_shard', min: 5, max: 6, chance: 1 },
+        { materialId: 'ashura_violet_spark', min: 4, max: 5, chance: 1 },
+      ],
+    },
+    rare: {
+      materialId: 'ashura_crimson_soul',
       chanceByRank: { C: 0.3, B: 0.5, A: 0.7, S: 0.95 },
       pityByRank: { C: 4, B: 3, A: 2, S: 1 },
     },
@@ -873,6 +1207,11 @@ export function computePlayerStats(
   const moveSpeedMult = accessory?.moveSpeedMult ?? 1.0;
   const lowHpAttackMult = activeSet?.lowHpAttackMult ?? 1.0;
   const lowHpThreshold = activeSet?.lowHpThreshold ?? 0;
+  const flaskBonus = accessory?.flaskBonus ?? 0;
+  const surviveLethalOnce = Boolean(activeSet?.surviveLethalOnce);
+  const fatalDamageMult = activeSet?.fatalDamageMult ?? 1.0;
+  const freeWireStamina = Boolean(accessory?.freeWireStamina);
+  const rangedChargeMagic = Boolean(weapon?.rangedChargeMagic);
   const attackSpeedMult = weapon?.attackSpeedMult ?? 1.0;
 
   return {
@@ -895,6 +1234,11 @@ export function computePlayerStats(
     moveSpeedMult,
     lowHpAttackMult,
     lowHpThreshold,
+    flaskBonus,
+    surviveLethalOnce,
+    fatalDamageMult,
+    freeWireStamina,
+    rangedChargeMagic,
     dashDistanceMult,
     postureParryMult,
     postureChargeMult,
