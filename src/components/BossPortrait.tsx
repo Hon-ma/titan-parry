@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { getBossDossierByBossId, getMainRouteAncestorNodeIndex } from '../game/bossDossierData';
 import { AshuraBoss } from '../game/bosses/ashura';
 import { NatureBoss } from '../game/bosses/nature';
@@ -445,3 +445,259 @@ export function BossPortrait({ kind, bossId, alt, accentColor, revealed }: BossP
     </div>
   );
 }
+
+const MINI_W = 64;
+const MINI_H = 48;
+const miniThumbCache = new Map<string, HTMLCanvasElement>();
+
+function getBossMiniCanvas(bossId: string, accentColor: string, revealed: boolean): HTMLCanvasElement {
+  const key = `${bossId}:${revealed ? '1' : '0'}:${accentColor}`;
+  const hit = miniThumbCache.get(key);
+  if (hit) return hit;
+
+  const c = document.createElement('canvas');
+  c.width = MINI_W;
+  c.height = MINI_H;
+  const ctx = c.getContext('2d');
+  if (!ctx) return c;
+  ctx.imageSmoothingEnabled = false;
+
+  const spec = BOSS_SPECS[bossId];
+  ctx.fillStyle = revealed ? '#0c1324' : '#060912';
+  ctx.fillRect(0, 0, MINI_W, MINI_H);
+
+  if (spec) {
+    // Subtle colored horizon wash for revealed bosses
+    if (revealed) {
+      const [ar, ag, ab] = hexToRgb(accentColor);
+      const grad = ctx.createRadialGradient(MINI_W / 2, MINI_H * 0.56, 2, MINI_W / 2, MINI_H * 0.56, 30);
+      grad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, 0.28)`);
+      grad.addColorStop(1, 'rgba(8, 12, 24, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, MINI_W, MINI_H);
+    }
+
+    const off = document.createElement('canvas');
+    off.width = PORTRAIT_W;
+    off.height = PORTRAIT_H;
+    const offCtx = off.getContext('2d', { willReadFrequently: true });
+    if (offCtx) {
+      if (!PixelArt.initialized) {
+        PixelArt.initAssets();
+      }
+      offCtx.imageSmoothingEnabled = false;
+      try {
+        spec.boss.reset();
+        offCtx.save();
+        try {
+          offCtx.translate(Math.round(PORTRAIT_W / 2), GROUND_Y_IN_PORTRAIT);
+          offCtx.scale(spec.scale, spec.scale);
+          offCtx.translate(-spec.srcCenterX, -spec.srcGroundY);
+          spec.boss.draw(offCtx, 'TITLE', 0);
+        } finally {
+          offCtx.restore();
+        }
+      } catch (err) {
+        console.warn(`[BossMiniIcon] failed to render ${bossId}:`, err);
+        ctx.fillStyle = '#334155';
+        ctx.font = 'bold 18px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('?', MINI_W / 2, MINI_H / 2 + 6);
+        miniThumbCache.set(key, c);
+        return c;
+      }
+
+      if (!revealed) {
+        const img = offCtx.getImageData(0, 0, PORTRAIT_W, PORTRAIT_H);
+        const data = img.data;
+        const alphaCopy = new Uint8Array(PORTRAIT_W * PORTRAIT_H);
+        for (let i = 0; i < PORTRAIT_W * PORTRAIT_H; i++) {
+          alphaCopy[i] = data[i * 4 + 3] > 28 ? 1 : 0;
+        }
+        const [ar, ag, ab] = hexToRgb(accentColor);
+        for (let y = 0; y < PORTRAIT_H; y++) {
+          for (let x = 0; x < PORTRAIT_W; x++) {
+            const p = y * PORTRAIT_W + x;
+            const idx = p * 4;
+            if (!alphaCopy[p]) {
+              data[idx + 3] = 0;
+              continue;
+            }
+            const isEdge =
+              x === 0 ||
+              x === PORTRAIT_W - 1 ||
+              y === 0 ||
+              y === PORTRAIT_H - 1 ||
+              !alphaCopy[p - 1] ||
+              !alphaCopy[p + 1] ||
+              !alphaCopy[p - PORTRAIT_W] ||
+              !alphaCopy[p + PORTRAIT_W];
+            if (isEdge) {
+              data[idx] = Math.round(ar * 0.55);
+              data[idx + 1] = Math.round(ag * 0.55);
+              data[idx + 2] = Math.round(ab * 0.55);
+              data[idx + 3] = 190;
+            } else {
+              data[idx] = 10;
+              data[idx + 1] = 13;
+              data[idx + 2] = 22;
+              data[idx + 3] = 248;
+            }
+          }
+        }
+        offCtx.putImageData(img, 0, 0);
+      }
+
+      // Draw centered crop covering the upper-center boss silhouette
+      ctx.drawImage(off, 16, 4, PORTRAIT_W - 32, PORTRAIT_H - 8, 0, 0, MINI_W, MINI_H);
+    }
+  } else {
+    ctx.fillStyle = '#334155';
+    ctx.font = 'bold 18px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('?', MINI_W / 2, MINI_H / 2 + 6);
+  }
+
+  miniThumbCache.set(key, c);
+  return c;
+}
+
+const miniQueuedKeys = new Set<string>();
+const miniPendingListeners = new Map<string, Set<() => void>>();
+const miniWorkQueue: Array<{ key: string; bossId: string; accentColor: string; revealed: boolean }> = [];
+let miniPumpTimer: number | null = null;
+
+function pumpMiniQueue() {
+  miniPumpTimer = null;
+  const job = miniWorkQueue.shift();
+  if (!job) return;
+  miniQueuedKeys.delete(job.key);
+
+  if (!miniThumbCache.has(job.key)) {
+    getBossMiniCanvas(job.bossId, job.accentColor, job.revealed);
+  }
+  const listeners = miniPendingListeners.get(job.key);
+  if (listeners) {
+    miniPendingListeners.delete(job.key);
+    for (const cb of listeners) {
+      cb();
+    }
+  }
+
+  if (miniWorkQueue.length > 0) {
+    miniPumpTimer = window.setTimeout(pumpMiniQueue, 24);
+  }
+}
+
+function requestBossMiniCanvas(
+  bossId: string,
+  accentColor: string,
+  revealed: boolean,
+  onReady: () => void
+): (() => void) | null {
+  const key = `${bossId}:${revealed ? '1' : '0'}:${accentColor}`;
+  if (miniThumbCache.has(key)) return null;
+
+  let set = miniPendingListeners.get(key);
+  if (!set) {
+    set = new Set();
+    miniPendingListeners.set(key, set);
+  }
+  set.add(onReady);
+
+  if (!miniQueuedKeys.has(key)) {
+    miniQueuedKeys.add(key);
+    miniWorkQueue.push({ key, bossId, accentColor, revealed });
+    if (miniPumpTimer === null) {
+      miniPumpTimer = window.setTimeout(pumpMiniQueue, 16);
+    }
+  }
+
+  return () => {
+    const s = miniPendingListeners.get(key);
+    if (s) {
+      s.delete(onReady);
+      if (s.size === 0) miniPendingListeners.delete(key);
+    }
+  };
+}
+
+function drawMiniPlaceholder(
+  ctx: CanvasRenderingContext2D,
+  accentColor: string,
+  revealed: boolean
+) {
+  ctx.fillStyle = revealed ? '#101622' : '#080b12';
+  ctx.fillRect(0, 0, MINI_W, MINI_H);
+  const [ar, ag, ab] = hexToRgb(accentColor);
+  if (revealed) {
+    ctx.fillStyle = `rgba(${ar}, ${ag}, ${ab}, 0.14)`;
+    ctx.fillRect(10, 8, MINI_W - 20, MINI_H - 16);
+    ctx.fillStyle = `rgba(${ar}, ${ag}, ${ab}, 0.25)`;
+    ctx.fillRect(24, 14, 16, 20);
+  } else {
+    ctx.fillStyle = '#334155';
+    ctx.font = 'bold 16px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('?', MINI_W / 2, MINI_H / 2 + 5);
+  }
+}
+
+interface BossMiniIconProps {
+  bossId: string;
+  accentColor: string;
+  revealed: boolean;
+  className?: string;
+  alt?: string;
+}
+
+export const BossMiniIcon = memo(function BossMiniIcon({
+  bossId,
+  accentColor,
+  revealed,
+  className = '',
+  alt,
+}: BossMiniIconProps) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = false;
+
+    const key = `${bossId}:${revealed ? '1' : '0'}:${accentColor}`;
+    const drawCached = () => {
+      const hit = miniThumbCache.get(key);
+      if (!hit || !ref.current) return;
+      const c2 = ref.current.getContext('2d');
+      if (!c2) return;
+      c2.imageSmoothingEnabled = false;
+      c2.clearRect(0, 0, MINI_W, MINI_H);
+      c2.drawImage(hit, 0, 0);
+    };
+
+    if (miniThumbCache.has(key)) {
+      drawCached();
+      return;
+    }
+
+    drawMiniPlaceholder(ctx, accentColor, revealed);
+    const cancel = requestBossMiniCanvas(bossId, accentColor, revealed, drawCached);
+    return () => {
+      cancel?.();
+    };
+  }, [bossId, accentColor, revealed]);
+
+  return (
+    <canvas
+      ref={ref}
+      width={MINI_W}
+      height={MINI_H}
+      aria-label={alt}
+      className={`block pixel-canvas ${className}`}
+      style={{ imageRendering: 'pixelated' }}
+    />
+  );
+});

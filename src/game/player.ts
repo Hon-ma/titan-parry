@@ -12,6 +12,7 @@ import {
   drawTyrantTail,
   getBodyVisualAnchors,
   getPlayerSpriteSet,
+  getTorsoAttachOffsetY,
   PlayerSpriteSet,
   visualSelectionFromEquipped,
 } from './playerSprites';
@@ -218,7 +219,9 @@ export const Player: PlayerInterface & {
   _handleDeath(boss) {
     if (this.reviveAvailable) {
       this.reviveAvailable = false;
-      this.hp = 1;
+      const ratio = this.equipStats.surviveLethalHpRatio ?? 0;
+      const reviveHp = ratio > 0 ? Math.max(1, Math.round(this.maxHp * ratio)) : 1;
+      this.hp = reviveHp;
       this.invulnTimer = 60;
       this.parryWindow = 0;
       if (this.state === 'ENGULFED') {
@@ -238,7 +241,13 @@ export const Player: PlayerInterface & {
       Effects.addShockwave(this.x, this.y - 10, '#50ffc4', 44, 2);
       Effects.spawnParticles(this.x, this.y - 10, '#50ffc4', 22, 4.2, 2.2);
       Effects.spawnParticles(this.x, this.y - 10, '#fff08c', 14, 3.4, 2);
-      Effects.spawnFloatingText(this.x, this.y - 28, '不屈の霊花！ HP1', '#fff08c', 24);
+      Effects.spawnFloatingText(
+        this.x,
+        this.y - 28,
+        ratio > 0 ? `不屈の霊花！ HP${Math.round(ratio * 100)}%` : '不屈の霊花！ HP1',
+        '#fff08c',
+        24
+      );
       return false;
     }
     this._onDied();
@@ -272,7 +281,8 @@ export const Player: PlayerInterface & {
           stats.weaponPalette,
           stats.accessoryVisualStyle,
           stats.accessoryPrimaryColor,
-          stats.accessoryAccentColor
+          stats.accessoryAccentColor,
+          stats.evolvedIds
         )
       );
     }
@@ -507,49 +517,71 @@ export const Player: PlayerInterface & {
     const reachSteps = this.equipStats.comboReachSteps;
     const isSlimeBlade = this.equipStats.equippedWeaponId === 'slime_sword';
     const isAshuraBlade = this.equipStats.equippedWeaponId === 'ashura_blade';
+    const isSeraphDual = Boolean(this.equipStats.dualBladeCombo4);
     const romanSteps = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 
     if (type === 'NORMAL1') {
-      this.consumeStamina(isAshuraBlade ? 8 : 10);
-      this.vx = this.facing * (isAshuraBlade ? 2.2 : 1.8);
+      this.consumeStamina(isAshuraBlade ? 8 : isSeraphDual ? 9 : 10);
+      this.vx = this.facing * (isAshuraBlade ? 2.2 : isSeraphDual ? 2.3 : 1.8);
       Sound.slash(1);
       const r1 = reachSteps ? reachSteps[0] : 24;
       const slashCol = isAshuraBlade && this.comboStep % 2 === 0 ? wp.slashHeavy : wp.slashLight;
       Effects.addSlash(this.x + this.facing * (reachSteps ? 11 : 10), this.y - 10, this.facing > 0 ? -0.2 : Math.PI + 0.2, r1, 1.8, slashCol);
-      if (isSlimeBlade && reachSteps) {
+      if (isSeraphDual && this.comboStep === 3) {
+        Effects.addSlash(this.x + this.facing * 15, this.y - 12, this.facing > 0 ? 0.24 : Math.PI - 0.24, r1 + 4, 2.0, wp.slashHeavy, true);
+        Effects.spawnParticles(this.x + this.facing * (r1 * 0.78), this.y - 11, '#66e8ff', 8, 2.8, 1.7);
+      } else if (isSeraphDual) {
+        Effects.spawnParticles(this.x + this.facing * (r1 * 0.75), this.y - 11, '#b8f6ff', 5, 2.4, 1.5);
+      } else if (isSlimeBlade && reachSteps) {
         Effects.spawnParticles(this.x + this.facing * (r1 * 0.72), this.y - 11, '#8af8e8', 4, 2.2, 1.5);
       } else if (isAshuraBlade) {
         Effects.spawnParticles(this.x + this.facing * (r1 * 0.75), this.y - 11, slashCol, 4, 2.4, 1.4);
       }
       this.lastSkillLabel = isAshuraBlade
         ? `六連斬 ${romanSteps[Math.min(5, Math.max(0, this.comboStep - 1))]}`
-        : isSlimeBlade
-          ? '伸縮斬 I (長押しで溜めへ)'
-          : '斬撃 I (長押しで溜めへ)';
+        : isSeraphDual
+          ? `双剣四段斬り ${romanSteps[Math.min(3, Math.max(0, this.comboStep - 1))]}`
+          : isSlimeBlade
+            ? '伸縮斬 I (長押しで溜めへ)'
+            : '斬撃 I (長押しで溜めへ)';
     } else if (type === 'NORMAL2') {
-      this.consumeStamina(isAshuraBlade ? 8 : 12);
-      this.vx = this.facing * (isAshuraBlade ? 2.5 : 2.4);
+      this.consumeStamina(isAshuraBlade ? 8 : isSeraphDual ? 10 : 12);
+      this.vx = this.facing * (isAshuraBlade ? 2.5 : isSeraphDual ? 2.6 : 2.4);
       Sound.slash(2);
       const r2 = reachSteps ? reachSteps[1] : 27;
-      const slashCol = isAshuraBlade && this.comboStep % 2 === 0 ? wp.slashHeavy : wp.slashLight;
+      const slashCol = isAshuraBlade && this.comboStep % 2 === 0
+        ? wp.slashHeavy
+        : isSeraphDual
+          ? wp.slashHeavy
+          : wp.slashLight;
       Effects.addSlash(this.x + this.facing * (reachSteps ? 14 : 11), this.y - 11, this.facing > 0 ? 0.2 : Math.PI - 0.2, r2, 2.0, slashCol);
-      if (isSlimeBlade && reachSteps) {
+      if (isSeraphDual) {
+        Effects.spawnParticles(this.x + this.facing * (r2 * 0.8), this.y - 11, '#66e8ff', 6, 2.8, 1.6);
+      } else if (isSlimeBlade && reachSteps) {
         Effects.spawnParticles(this.x + this.facing * (r2 * 0.8), this.y - 11, '#30baa8', 7, 2.8, 1.8);
       } else if (isAshuraBlade) {
         Effects.spawnParticles(this.x + this.facing * (r2 * 0.8), this.y - 11, slashCol, 6, 2.8, 1.6);
       }
       this.lastSkillLabel = isAshuraBlade
         ? `六連斬 ${romanSteps[Math.min(5, Math.max(0, this.comboStep - 1))]}`
-        : isSlimeBlade
-          ? '伸縮斬 II（延伸）'
-          : '斬撃 II';
+        : isSeraphDual
+          ? `双剣四段斬り ${romanSteps[Math.min(3, Math.max(0, this.comboStep - 1))]}`
+          : isSlimeBlade
+            ? '伸縮斬 II（延伸）'
+            : '斬撃 II';
     } else if (type === 'NORMAL3') {
-      this.consumeStamina(isAshuraBlade ? 12 : 16);
-      this.vx = this.facing * 3.8;
+      this.consumeStamina(isAshuraBlade ? 12 : isSeraphDual ? 14 : 16);
+      this.vx = this.facing * (isSeraphDual ? 4.2 : 3.8);
       Sound.slash(3);
-      const r3 = reachSteps ? reachSteps[2] : 34;
+      const r3 = reachSteps ? (isSeraphDual ? (reachSteps as unknown as number[])[3] ?? reachSteps[2] : reachSteps[2]) : 34;
       Effects.addSlash(this.x + this.facing * (reachSteps ? 18 : 12), this.y - 11, this.facing > 0 ? 0 : Math.PI, r3, 2.4, wp.slashHeavy, true);
-      if (isSlimeBlade && reachSteps) {
+      if (isSeraphDual) {
+        // Crossed twin crystal finisher!
+        Effects.addSlash(this.x + this.facing * 20, this.y - 12, this.facing > 0 ? -0.22 : Math.PI + 0.22, r3 + 3, 2.1, wp.slashUlt, true);
+        Effects.addSlash(this.x + this.facing * 20, this.y - 10, this.facing > 0 ? 0.22 : Math.PI - 0.22, r3, 1.9, wp.slashLight, true);
+        Effects.spawnParticles(this.x + this.facing * (r3 * 0.85), this.y - 11, '#66e8ff', 10, 3.6, 2.0);
+        Effects.spawnParticles(this.x + this.facing * (r3 * 0.72), this.y - 11, '#ffe073', 7, 3.2, 1.8);
+      } else if (isSlimeBlade && reachSteps) {
         Effects.addSlash(this.x + this.facing * 22, this.y - 11, this.facing > 0 ? -0.08 : Math.PI + 0.08, r3 - 4, 1.6, '#e8ffff', true);
         Effects.spawnParticles(this.x + this.facing * (r3 * 0.85), this.y - 11, '#8af8e8', 11, 3.4, 2.0);
         Effects.spawnParticles(this.x + this.facing * (r3 * 0.7), this.y - 11, '#e8ffff', 5, 2.6, 1.5);
@@ -560,9 +592,11 @@ export const Player: PlayerInterface & {
       }
       this.lastSkillLabel = isAshuraBlade
         ? '六連斬 VI（終閃！）'
-        : isSlimeBlade
-          ? '伸縮斬 III（最大延伸！）'
-          : '重撃フィニッシュ';
+        : isSeraphDual
+          ? '双剣四段斬り IV（交差閃！）'
+          : isSlimeBlade
+            ? '伸縮斬 III（最大延伸！）'
+            : '重撃フィニッシュ';
     } else if (type === 'AIR_SLASH') {
       this.consumeStamina(10);
       this.airSlashCount++;
@@ -579,7 +613,7 @@ export const Player: PlayerInterface & {
         this.consumeStamina(lv === 3 ? 48 : lv === 2 ? 34 : 26);
         this.vx = -this.facing * (lv === 3 ? 1.8 : 0.9);
         const spd = lv === 3 ? 8.8 : lv === 2 ? 7.4 : 6.2;
-        const dmg = lv === 3 ? 175 : lv === 2 ? 95 : 48;
+        const dmg = lv === 3 ? 243 : lv === 2 ? 132 : 67;
         const postureDmg = lv === 3 ? 16 : lv === 2 ? 9 : 5;
         const r = lv === 3 ? 12 : lv === 2 ? 9 : 6;
         const maxLife = lv === 3 ? 90 : lv === 2 ? 75 : 60;
@@ -970,7 +1004,8 @@ export const Player: PlayerInterface & {
       this.staminaRegenDelay <= 0 &&
       !['DASH', 'HEAL', 'ATTACK', 'CHARGE', 'GUARD_BREAK', 'HURT'].includes(this.state)
     ) {
-      const regenRate = this.state === 'PARRY' ? 0.14 : 0.78;
+      const regenRate =
+        (this.state === 'PARRY' ? 0.14 : 0.78) * (this.equipStats.staminaRegenMult ?? 1.0);
       this.stamina = Math.min(this.maxStamina, this.stamina + regenRate * dt);
       if (this.staminaExhausted && this.stamina >= 22) {
         this.staminaExhausted = false;
@@ -1093,7 +1128,7 @@ export const Player: PlayerInterface & {
         Effects.spawnParticles(
           this.x,
           this.y - 12,
-          this.equipStats.freeWireStamina ? '#cc55ff' : '#55eeff',
+          this.equipStats.freeWireStamina ? '#f6d468' : '#55eeff',
           8,
           2.5,
           1.5
@@ -1212,7 +1247,7 @@ export const Player: PlayerInterface & {
       this.vx *= 0.72;
       this.vy += 0.27 * dt;
       if (moveDir !== 0) this.facing = moveDir;
-      const cMult = this.quickChargeTimer > 0 ? 1.65 : 1.0;
+      const cMult = (this.quickChargeTimer > 0 ? 1.65 : 1.0) * (this.equipStats.chargeSpeedMult || 1.0);
       this.chargeTime += dt * cMult;
 
       const prevLv = this.chargeLevel;
@@ -1440,13 +1475,13 @@ export const Player: PlayerInterface & {
                 ? 28
                 : 22
               : this.attackType === 'NORMAL3'
-                ? Math.max(16, Math.round(24 / spd))
+                ? Math.max(13, Math.round(24 / spd))
                 : this.attackType === 'UPPER' ||
                     this.attackType === 'STINGER' ||
                     this.attackType === 'COUNTER' ||
                     this.attackType === 'AIR_SLASH'
                   ? 17
-                  : Math.max(isRapidCombo ? 8 : 10, Math.round(14 / spd));
+                  : Math.max(isRapidCombo ? 7 : 9, Math.round(14 / spd));
         if (this.stateTimer >= endDur) this.state = this.grounded ? 'IDLE' : 'JUMP';
       }
     } else if (this.state === 'HURT') {
@@ -1570,8 +1605,12 @@ export const Player: PlayerInterface & {
       this.equipStats.accessoryVisualStyle === 'cloak'
         ? getBodyVisualAnchors(this.equipStats.equippedBodyId).scarfTailRoot
         : [-2, -13];
+    const scarfTorsoOffY = getTorsoAttachOffsetY(
+      this.equipStats.equippedBodyId,
+      this.equipStats.equippedLegsId
+    );
     let prevX = this.x + this.facing * scarfRootX;
-    let prevY = this.y + scarfRootY;
+    let prevY = this.y + scarfRootY + scarfTorsoOffY;
     for (let i = 0; i < this.scarf.length; i++) {
       const s = this.scarf[i];
       s.x += -this.facing * 0.85 - this.vx * 0.15;
@@ -1631,10 +1670,15 @@ export const Player: PlayerInterface & {
       }
       postureDmg = 10;
     } else if (this.attackType === 'NORMAL3') {
-      baseDmg = 60;
-      reach = reachSteps ? reachSteps[2] : 34;
+      baseDmg = this.equipStats.dualBladeCombo4 ? 72 : 60;
+      const reachArr = reachSteps as unknown as number[] | undefined;
+      reach = reachArr
+        ? this.equipStats.dualBladeCombo4
+          ? (reachArr[3] ?? reachArr[2] ?? 34)
+          : (reachArr[2] ?? 34)
+        : 34;
       if (reachSteps) hx = this.x + this.facing * 26;
-      postureDmg = 20;
+      postureDmg = this.equipStats.dualBladeCombo4 ? 24 : 20;
     } else if (this.attackType === 'AIR_SLASH') {
       baseDmg = 28;
       reach = 28;
@@ -1715,7 +1759,8 @@ export const Player: PlayerInterface & {
       if ((this.state as string) === 'GUARD_BREAK') return;
       const pMult = t.postureMult !== undefined ? t.postureMult : t.crit ? 1.15 : 1.0;
       const chargeSetMult = this.attackType === 'CHARGE_SLASH' ? this.equipStats.postureChargeMult : 1.0;
-      BossUtil.applyPosture(boss, postureDmg * pMult * chargeSetMult, this);
+      const weaponPostureMult = this.equipStats.weaponPostureMult ?? 1.0;
+      BossUtil.applyPosture(boss, postureDmg * pMult * chargeSetMult * weaponPostureMult, this);
 
       const hitX = (hx + t.x) * 0.5;
       const hitY = (hy + t.y) * 0.5;
@@ -2096,7 +2141,8 @@ export const Player: PlayerInterface & {
         this.state === 'RUN' || Math.abs(this.vx) > 0.35,
         this.equipStats.accessoryPrimaryColor,
         this.equipStats.accessoryAccentColor,
-        this.equipStats.equippedBodyId
+        this.equipStats.equippedBodyId,
+        this.equipStats.equippedLegsId
       );
     } else if (this.equipStats.accessoryVisualStyle === 'elder_core' && this.state !== 'DEAD') {
       drawFloatingElderCore(
@@ -2116,7 +2162,9 @@ export const Player: PlayerInterface & {
         this.facing,
         performance.now(),
         this.equipStats.accessoryPrimaryColor,
-        this.equipStats.accessoryAccentColor
+        this.equipStats.accessoryAccentColor,
+        this.equipStats.equippedBodyId,
+        this.equipStats.equippedLegsId
       );
     }
 
@@ -2216,7 +2264,10 @@ export const Player: PlayerInterface & {
     }
     const sp = this.spriteSet!;
     let spr = sp.idle;
-    if (this.state === 'RUN' || this.state === 'HEAL') spr = Math.floor(performance.now() / 110) % 2 === 0 ? sp.run1 : sp.run2;
+    if (this.state === 'RUN' || this.state === 'HEAL') {
+      const runFrames = [sp.run1, sp.run2, sp.run3, sp.run4];
+      spr = runFrames[Math.floor(performance.now() / 95) % 4];
+    }
     else if (this.state === 'JUMP' || this.state === 'WIRE') spr = sp.jump;
     else if (this.state === 'PARRY' || this.state === 'CHARGE') spr = sp.parry;
     else if (this.state === 'ATTACK') spr = this.attackType === 'PLUNGE' ? sp.plunge : sp.attack;
@@ -2251,6 +2302,7 @@ export const Player: PlayerInterface & {
     ctx.translate(Math.round(this.x + jitterX), Math.round(this.y));
     ctx.scale(this.facing, 1);
 
+    const spinOffsetY = sp.anchorY - 12;
     if (this.state === 'DEAD') {
       if (this.grounded) {
         ctx.translate(0, -4);
@@ -2259,12 +2311,12 @@ export const Player: PlayerInterface & {
       } else {
         ctx.translate(0, -9);
         ctx.rotate(-0.65);
-        ctx.drawImage(sp.jump, -sp.anchorX, -Math.floor(sp.anchorY * 0.55));
+        ctx.drawImage(sp.jump, -sp.anchorX, -spinOffsetY);
       }
     } else if (this.state === 'DASH' && this.stateTimer < 12) {
       ctx.translate(0, -8);
       ctx.rotate((this.stateTimer / 12) * Math.PI * 2);
-      ctx.drawImage(sp.jump, -sp.anchorX, -Math.floor(sp.anchorY * 0.55));
+      ctx.drawImage(sp.jump, -sp.anchorX, -spinOffsetY);
     } else {
       ctx.drawImage(spr, -sp.anchorX, -sp.anchorY);
     }
@@ -2287,7 +2339,11 @@ export const Player: PlayerInterface & {
       }
       const ratio = Math.min(1, this.engulfStruggle / Math.max(1, this.engulfStruggleMax));
       const bx = Math.round(this.x - 16);
-      const by = Math.round(this.y - 26);
+      const barOffY =
+        this.equipStats.equippedBodyId === 'ashura_body' || this.equipStats.equippedLegsId === 'ashura_legs'
+          ? 32
+          : 26;
+      const by = Math.round(this.y - barOffY);
       ctx.save();
       ctx.fillStyle = '#091210';
       ctx.fillRect(bx - 1, by - 1, 34, 6);

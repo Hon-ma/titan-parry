@@ -80,6 +80,7 @@ export type AccessoryVisualStyle =
   | 'tail'
   | 'elder_core'
   | 'ashura_ring'
+  | 'seraph_twin_left'
   | 'aura'
   | 'none';
 
@@ -153,6 +154,7 @@ export interface PlayerComputedStats {
   activeSetId: string | null;
   activeSetName: string | null;
   activeSetBonusLabel: string | null;
+  activeSetMinLevel: number;
   gaugeGainMult: number;
   parryGaugeBonus: number;
   chargeHitGaugeBonus: number;
@@ -167,13 +169,19 @@ export interface PlayerComputedStats {
   lowHpThreshold: number;
   flaskBonus: number;
   surviveLethalOnce: boolean;
+  surviveLethalHpRatio: number;
   fatalDamageMult: number;
   freeWireStamina: boolean;
+  staminaRegenMult: number;
   rangedChargeMagic: boolean;
   dashDistanceMult: number;
   postureParryMult: number;
   postureChargeMult: number;
+  weaponPostureMult: number;
   comboCount: number;
+  chargeSpeedMult: number;
+  dualBladeCombo4: boolean;
+  evolvedIds: string[];
   weaponName: string;
   weaponPowerLabel: string;
   weaponIntervalLabel: string;
@@ -193,6 +201,7 @@ export interface EquipmentSnapshot {
   equipped: Record<EquipmentSlot, string | null>;
   ownedIds: string[];
   upgradeLevels: Record<string, number>;
+  evolvedIds: string[];
   materials: Record<string, number>;
   rarePity: Record<string, number>;
   stats: PlayerComputedStats;

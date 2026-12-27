@@ -39,11 +39,16 @@ import { Effects } from './effects';
 import {
   buildEquipmentSnapshot,
   canCraftEquipment,
+  canEnhanceEquipment,
+  canEvolveEquipment,
   compareBossRank,
   computePlayerStats,
   createDevCompleteEquipmentState,
   createStarterEquipmentState,
   EQUIPMENT_MAP,
+  getEnhanceRecipe,
+  getEquipmentEvolutionDef,
+  MAX_ENHANCE_LEVEL,
   PersistedEquipmentState,
   rollBossDrops,
 } from './equipmentData';
@@ -341,17 +346,20 @@ export class GameEngine {
     try {
       const saved = localStorage.getItem(RECORDS_STORAGE_KEY);
       if (saved) {
-        const parsed = JSON.parse(saved) as Record<string, BossRecord>;
-        for (const key of Object.keys(parsed)) {
-          const r = parsed[key];
-          if (r && r.cleared) {
-            r.encountered = true;
-            if (r.attempts === undefined || r.attempts < 4) {
-              r.attempts = 4;
+        const parsed = JSON.parse(saved) as unknown;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const recMap = parsed as Record<string, BossRecord>;
+          for (const key of Object.keys(recMap)) {
+            const r = recMap[key];
+            if (r && r.cleared) {
+              r.encountered = true;
+              if (r.attempts === undefined || r.attempts < 4) {
+                r.attempts = 4;
+              }
             }
           }
+          this.records = recMap;
         }
-        this.records = parsed;
       }
     } catch {
       // Ignore storage errors
@@ -446,7 +454,8 @@ export class GameEngine {
       ? this.equipmentState.equipped
       : createStarterEquipmentState().equipped;
     const upgradeLevels = this.devMode ? this.equipmentState.upgradeLevels : {};
-    const stats = computePlayerStats(equipped, upgradeLevels);
+    const evolvedIds = this.devMode ? this.equipmentState.evolvedIds : [];
+    const stats = computePlayerStats(equipped, upgradeLevels, evolvedIds);
     Player.applyEquipmentStats(stats);
   }
 
@@ -495,7 +504,81 @@ export class GameEngine {
     };
     this.syncPlayerEquipmentStats();
     this.persistEquipment();
-    Sound.confirm();
+    Sound.forgeCraft();
+    this.emitUiSnapshot();
+    return true;
+  }
+
+  enhanceItem(itemId: string): boolean {
+    if (!this.devMode) return false;
+    Sound.init();
+    const def = EQUIPMENT_MAP[itemId];
+    if (!def) return false;
+    const curLv = this.equipmentState.upgradeLevels[itemId] ?? 0;
+    if (
+      !canEnhanceEquipment(
+        def,
+        this.equipmentState.ownedIds,
+        this.equipmentState.upgradeLevels,
+        this.equipmentState.materials
+      )
+    ) {
+      Sound.playTone(130, 90, 0.09, 'triangle', 0.08);
+      return false;
+    }
+    const recipe = getEnhanceRecipe(def, curLv);
+    const nextMaterials = { ...this.equipmentState.materials };
+    for (const ing of recipe) {
+      if (ing.count > 0) {
+        nextMaterials[ing.materialId] = Math.max(0, (nextMaterials[ing.materialId] ?? 0) - ing.count);
+      }
+    }
+    this.equipmentState = {
+      ...this.equipmentState,
+      materials: nextMaterials,
+      upgradeLevels: {
+        ...this.equipmentState.upgradeLevels,
+        [itemId]: Math.min(MAX_ENHANCE_LEVEL, curLv + 1),
+      },
+    };
+    this.syncPlayerEquipmentStats();
+    this.persistEquipment();
+    Sound.forgeEnhance();
+    this.emitUiSnapshot();
+    return true;
+  }
+
+  evolveItem(itemId: string): boolean {
+    if (!this.devMode) return false;
+    Sound.init();
+    const def = EQUIPMENT_MAP[itemId];
+    if (!def) return false;
+    const evo = getEquipmentEvolutionDef(def);
+    if (
+      !evo ||
+      !canEvolveEquipment(
+        def,
+        this.equipmentState.ownedIds,
+        this.equipmentState.upgradeLevels,
+        this.equipmentState.evolvedIds,
+        this.equipmentState.materials
+      )
+    ) {
+      Sound.playTone(130, 90, 0.09, 'triangle', 0.08);
+      return false;
+    }
+    const nextMaterials = { ...this.equipmentState.materials };
+    for (const ing of evo.recipe) {
+      nextMaterials[ing.materialId] = Math.max(0, (nextMaterials[ing.materialId] ?? 0) - ing.count);
+    }
+    this.equipmentState = {
+      ...this.equipmentState,
+      materials: nextMaterials,
+      evolvedIds: [...this.equipmentState.evolvedIds, def.id],
+    };
+    this.syncPlayerEquipmentStats();
+    this.persistEquipment();
+    Sound.forgeEvolve();
     this.emitUiSnapshot();
     return true;
   }

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 
 const ICON_SIZE = 16;
 
@@ -227,6 +227,136 @@ function renderIconToCanvas(id: string | null): HTMLCanvasElement {
       px(g, 6, 7, 6, 1, '#090a12'); // crisp visor top seam
       // Solid black chin/neck divider
       px(g, 4, 12, 8, 1, '#090a12');
+      break;
+    }
+
+    case 'seraph_head': {
+      // Golden 3-pronged crown helm with dark navy visor & glowing ice-cyan eye slit
+      px(g, 3, 1, 2, 4, '#e8b33d');
+      px(g, 3, 1, 1, 2, '#ffe066');
+      px(g, 7, 2, 2, 3, '#e8b33d');
+      px(g, 7, 2, 1, 1, '#ffe066');
+      px(g, 11, 1, 2, 4, '#e8b33d');
+      px(g, 12, 1, 1, 2, '#ffe066');
+      // Solid crown band
+      px(g, 3, 4, 10, 2, '#c98e26');
+      px(g, 4, 4, 8, 1, '#ffe066');
+      px(g, 4, 5, 8, 1, '#090a12');
+      // Dark navy helm body
+      px(g, 4, 6, 8, 6, '#232b45');
+      px(g, 4, 6, 2, 6, '#151929');
+      px(g, 9, 6, 2, 6, '#3b486e');
+      // Horizontal glowing cyan visor slit
+      px(g, 6, 8, 6, 2, '#4cd5ff');
+      px(g, 7, 8, 4, 1, '#b6f6ff');
+      px(g, 6, 7, 6, 1, '#090a12');
+      px(g, 4, 12, 8, 1, '#090a12');
+      break;
+    }
+
+    case 'seraph_body': {
+      // Dark navy armor with cyan crystal shoulder spikes, gold pauldrons, round ice-blue chest core
+      // Left & right cyan crystal shoulder spikes
+      px(g, 1, 1, 1, 2, '#ffffff');
+      px(g, 1, 3, 2, 2, '#4cd5ff');
+      px(g, 2, 2, 1, 1, '#b6f6ff');
+      px(g, 14, 1, 1, 2, '#ffffff');
+      px(g, 13, 3, 2, 2, '#4cd5ff');
+      px(g, 13, 2, 1, 1, '#b6f6ff');
+      // Gold shoulder pauldrons
+      px(g, 1, 5, 4, 2, '#e8b33d');
+      px(g, 1, 5, 3, 1, '#ffe066');
+      px(g, 1, 7, 4, 1, '#090a12');
+      px(g, 11, 5, 4, 2, '#e8b33d');
+      px(g, 12, 5, 3, 1, '#ffe066');
+      px(g, 11, 7, 4, 1, '#090a12');
+      // Torso armor
+      px(g, 5, 3, 6, 1, '#090a12');
+      px(g, 5, 4, 6, 8, '#232b45');
+      px(g, 4, 4, 1, 8, '#090a12');
+      px(g, 11, 4, 1, 8, '#090a12');
+      // Cyan collar accents
+      px(g, 6, 4, 1, 1, '#4cd5ff');
+      px(g, 9, 4, 1, 1, '#4cd5ff');
+      // Golden chest rim + ice-blue crystal core
+      px(g, 6, 5, 4, 5, '#e8b33d');
+      px(g, 7, 5, 2, 1, '#ffe066');
+      px(g, 7, 6, 2, 3, '#4cd5ff');
+      px(g, 7, 6, 1, 2, '#b6f6ff');
+      px(g, 8, 6, 1, 1, '#ffffff');
+      // Gold waist belt & dark bottom edge
+      px(g, 5, 11, 6, 1, '#c98e26');
+      px(g, 6, 11, 4, 1, '#ffe066');
+      px(g, 5, 12, 6, 1, '#090a12');
+      break;
+    }
+
+    case 'seraph_legs': {
+      // Dark navy greaves with glowing cyan knee/shin crystals & gold boot toes
+      px(g, 3, 2, 4, 1, '#090a12');
+      px(g, 9, 2, 4, 1, '#090a12');
+      // Left leg
+      px(g, 3, 3, 4, 8, '#232b45');
+      px(g, 4, 4, 2, 3, '#4cd5ff');
+      px(g, 5, 4, 1, 1, '#b6f6ff');
+      px(g, 3, 9, 4, 1, '#3b486e');
+      px(g, 2, 11, 5, 2, '#e8b33d');
+      px(g, 4, 11, 2, 1, '#ffe066');
+      // Gap
+      px(g, 7, 2, 2, 11, '#090a12');
+      // Right leg
+      px(g, 9, 3, 4, 8, '#232b45');
+      px(g, 10, 4, 2, 3, '#4cd5ff');
+      px(g, 11, 4, 1, 1, '#b6f6ff');
+      px(g, 9, 9, 4, 1, '#3b486e');
+      px(g, 9, 11, 5, 2, '#e8b33d');
+      px(g, 11, 11, 2, 1, '#ffe066');
+      break;
+    }
+
+    case 'seraph_sword_right': {
+      // Diagonal ice-blue & white crystal greatsword (right-hand tilt: bottom-left -> top-right)
+      px(g, 2, 12, 2, 2, '#c98e26');
+      px(g, 2, 13, 1, 1, '#ffe066');
+      px(g, 3, 11, 2, 2, '#151929');
+      // Gold crossguard
+      px(g, 2, 8, 1, 1, '#ffe066');
+      px(g, 3, 9, 2, 1, '#e8b33d');
+      px(g, 5, 10, 1, 2, '#e8b33d');
+      px(g, 6, 12, 2, 1, '#ffe066');
+      // Luminous crystal blade
+      for (let t = 1; t <= 7; t++) {
+        const cx = 4 + t;
+        const cy = 10 - t;
+        px(g, cx - 1, cy, 1, 1, t >= 5 ? '#ffffff' : '#b6f6ff');
+        px(g, cx, cy, 1, 1, t >= 6 ? '#ffffff' : t % 2 === 0 ? '#b6f6ff' : '#4cd5ff');
+        px(g, cx, cy + 1, 1, 1, '#1f8fd8');
+      }
+      px(g, 12, 2, 1, 1, '#ffffff');
+      px(g, 11, 2, 1, 1, '#b6f6ff');
+      break;
+    }
+
+    case 'seraph_sword_left': {
+      // Diagonal mirrored ice-blue & white crystal greatsword (left-hand tilt: bottom-right -> top-left)
+      px(g, 12, 12, 2, 2, '#c98e26');
+      px(g, 13, 13, 1, 1, '#ffe066');
+      px(g, 11, 11, 2, 2, '#151929');
+      // Gold crossguard
+      px(g, 13, 8, 1, 1, '#ffe066');
+      px(g, 11, 9, 2, 1, '#e8b33d');
+      px(g, 10, 10, 1, 2, '#e8b33d');
+      px(g, 8, 12, 2, 1, '#ffe066');
+      // Luminous crystal blade
+      for (let t = 1; t <= 7; t++) {
+        const cx = 11 - t;
+        const cy = 10 - t;
+        px(g, cx + 1, cy, 1, 1, t >= 5 ? '#ffffff' : '#b6f6ff');
+        px(g, cx, cy, 1, 1, t >= 6 ? '#ffffff' : t % 2 === 0 ? '#b6f6ff' : '#4cd5ff');
+        px(g, cx, cy + 1, 1, 1, '#1f8fd8');
+      }
+      px(g, 3, 2, 1, 1, '#ffffff');
+      px(g, 4, 2, 1, 1, '#b6f6ff');
       break;
     }
 
@@ -809,166 +939,162 @@ function renderIconToCanvas(id: string | null): HTMLCanvasElement {
     }
 
     case 'ashura_head': {
-      // Symmetrical obsidian samurai kabuto with sweeping violet oni horns, gold crescent maedate & twin crimson eyes
+      // 1:1 native-scale compact Ashura kabuto (16x9): sharp curved oni horns, gold V-maedate, flared left shikoro, single crimson eye & menpo jaw
       const iconHead = [
-        '.k........k.',
-        'kLk..kk..kLk',
-        '.kVkkGGkkVk.',
-        '..k2GYYG2k..',
-        '..k232232k..',
-        '..k1vRvRvk..',
-        '..k21vv12k..',
-        '...kk11kk...',
+        '..k..........k..',
+        '..k2k.kkkk.k2k..',
+        '...k11kY1Yk11k..',
+        '...k111gYg11k...',
+        '...k1123G321k...',
+        '..k123kkkkkRkk..',
+        '.k123kkkkkkRkk..',
+        '..kkkk12221kkk..',
+        '...kkkk122kkk...',
       ];
       const pal: Record<string, string> = {
-        k: '#090a12',
-        v: '#05040a',
-        '1': '#1d1b2c',
-        '2': '#312c4d',
-        '3': '#4c4573',
-        G: '#d4b157',
-        Y: '#f6df8c',
-        V: '#c45cff',
-        L: '#ebbdff',
-        R: '#ff3388',
+        k: '#080910',
+        '1': '#13141b',
+        '2': '#26262d',
+        '3': '#383743',
+        g: '#ac813a',
+        G: '#e0ae4c',
+        Y: '#fece69',
+        R: '#fe2d56',
       };
       for (let r = 0; r < iconHead.length; r++) {
         for (let c = 0; c < iconHead[r].length; c++) {
           const ch = iconHead[r][c];
           if (ch === '.') continue;
-          px(g, 2 + c, 4 + r, 1, 1, pal[ch]);
+          px(g, c, 3 + r, 1, 1, pal[ch]);
         }
       }
       break;
     }
 
     case 'ashura_body': {
-      // Symmetrical layered obsidian war-god armor with violet-trimmed pauldrons & glowing crimson chest sigil
+      // 1:1 exact pixel transcription (16x10): angled gold collar, shoulder bands, 3x3 crimson cross, gold forearm dot, curved U-belt
       const iconBody = [
-        'Vk3k12kk21k3kV',
-        'p322k1221k223p',
-        'kVs1k3sR3k1sVk',
-        '.k11k2RWRk11k.',
-        'k12k12rRr21k2k',
-        'k22k122g221k2k',
-        'k2rk1gG2Gg1krk',
-        'k32k1221221k2k',
-        '.kkk12pp21kkkk',
+        '..kkkkgkkkgkkk..',
+        '..k11gkgGgkg11k.',
+        '.k132k12321k12k.',
+        '.kgGkk12R21kGgk.',
+        '.kkkkk1rWr1kkdk.',
+        '.k112k12R21kkdk.',
+        '.k1Gkg11111gk1k.',
+        '..k12kgGGGgk2k..',
+        '..k12k21232k2k..',
+        '..kkkk1k111k1k..',
       ];
       const pal: Record<string, string> = {
-        k: '#090a12',
-        '1': '#1d1b2c',
-        '2': '#312c4d',
-        '3': '#4c4573',
-        s: '#9ba3c7',
-        g: '#8a6f2e',
-        G: '#d4b157',
-        p: '#7a25c4',
-        V: '#c45cff',
-        r: '#c2185b',
-        R: '#ff3388',
-        W: '#ffd6e8',
+        k: '#080910',
+        '1': '#13141b',
+        '2': '#26262d',
+        '3': '#383743',
+        d: '#28171c',
+        g: '#ac813a',
+        G: '#e0ae4c',
+        r: '#a72445',
+        R: '#fe2d56',
+        W: '#ff6688',
       };
       for (let r = 0; r < iconBody.length; r++) {
         for (let c = 0; c < iconBody[r].length; c++) {
           const ch = iconBody[r][c];
           if (ch === '.') continue;
-          px(g, 1 + c, 4 + r, 1, 1, pal[ch]);
+          px(g, c, 3 + r, 1, 1, pal[ch]);
         }
       }
       break;
     }
 
     case 'ashura_legs': {
-      // Obsidian samurai greaves with violet knee plates, crimson lacing & steel sabatons
+      // 1:1 exact pixel transcription (16x9): staggered 3-panel kusazuri flaps w/ crimson dots, thick shin guards, flared boots
       const iconLegs = [
-        '.k12kk21k.',
-        '.k2VkkV2k.',
-        '.k23kk32k.',
-        '.k13kk31k.',
-        '.k1rkk1rk.',
-        'k23skks32k',
-        'kkkkkkkkkk',
+        '..kk123k233k21k.',
+        '.kkr2rkk222kkrk.',
+        '..kkkk1kr2rk1kk.',
+        '...kkkk1kk11kkk.',
+        '...k121k..kk2k..',
+        '...k12k...k12kk.',
+        '..k122k...k1123k',
+        '..k122k...k1111k',
+        '..kkkkk...kkkkkk',
       ];
       const pal: Record<string, string> = {
-        k: '#090a12',
-        '1': '#1d1b2c',
-        '2': '#312c4d',
-        '3': '#4c4573',
-        s: '#9ba3c7',
-        V: '#c45cff',
-        r: '#c2185b',
+        k: '#080910',
+        '1': '#13141b',
+        '2': '#26262d',
+        '3': '#383743',
+        r: '#a72445',
       };
       for (let r = 0; r < iconLegs.length; r++) {
         for (let c = 0; c < iconLegs[r].length; c++) {
           const ch = iconLegs[r][c];
           if (ch === '.') continue;
-          px(g, 3 + c, 5 + r, 1, 1, pal[ch]);
+          px(g, c, 3 + r, 1, 1, pal[ch]);
         }
       }
       break;
     }
 
     case 'ashura_ring_acc': {
-      // Delicate 6-node shura halo ring dotted with violet & crimson runes + inner lotus diamond
+      // Golden spiked circular halo (光背) matching the rotating backpiece
       const pal: Record<string, string> = {
-        k: '#090a12',
-        G: '#d4b157',
-        m: '#61568a',
-        P: '#c45cff',
-        V: '#c45cff',
-        R: '#ff3388',
-        W: '#ffd6e8',
+        g: '#9e7426',
+        G: '#d4a23a',
+        Y: '#f6d468',
       };
-      const symRing = [
-        '...mVGGGVm...',
-        '.mm.......mm.',
-        '.R.........R.',
-        'm....kPk....m',
-        'G...kRWRk...G',
-        'G...kP.Pk...G',
-        'm....kPk....m',
-        '.V.........V.',
-        '.mm.......mm.',
-        '...mRGGGRm...',
+      const halo = [
+        '......Y......',
+        '..Y...G...Y..',
+        '...gGYGGg....',
+        '..G.......G..',
+        '..G.......G..',
+        '.gG.......Gg.',
+        'YG.........GY',
+        '.gG.......Gg.',
+        '..G.......G..',
+        '..G.......G..',
+        '...gGGYGg....',
+        '..Y...G...Y..',
+        '......Y......',
       ];
-      for (let r = 0; r < symRing.length; r++) {
-        for (let c = 0; c < symRing[r].length; c++) {
-          const ch = symRing[r][c];
+      for (let r = 0; r < halo.length; r++) {
+        for (let c = 0; c < halo[r].length; c++) {
+          const ch = halo[r][c];
           if (ch === '.') continue;
-          px(g, 2 + c, 3 + r, 1, 1, pal[ch]);
+          px(g, 1 + c, 1 + r, 1, 1, pal[ch]);
         }
       }
       break;
     }
 
     case 'ashura_blade': {
-      // Sleek diagonal obsidian odachi with unbroken luminous violet edge & crimson hilt
+      // Curved diagonal obsidian katana with vivid glowing crimson cutting edge & warm gold tsuba guard
       const iconBlade = [
-        '...........kW',
-        '..........kLW',
-        '.........kVs2',
-        '........kVs2k',
-        '.......kVs2k.',
-        '......kVs2k..',
-        '.....kVs2k...',
-        '....kVs2k....',
-        '...kGgGk.....',
-        '..kRgk.......',
-        '.krk.........',
-        'kGk..........',
+        '..........kR',
+        '.........k2R',
+        '........k1RR',
+        '.......k1Rr.',
+        '......k1RR..',
+        '.....k1RR...',
+        '....k1Rr....',
+        '...k1RR.....',
+        '..kYGg......',
+        '..kdg.......',
+        '.kd.........',
+        'kd..........',
       ];
       const pal: Record<string, string> = {
         k: '#090a12',
-        '2': '#312c4d',
-        s: '#9ba3c7',
-        g: '#8a6f2e',
-        G: '#d4b157',
-        V: '#c45cff',
-        L: '#ebbdff',
-        W: '#ffffff',
-        r: '#c2185b',
-        R: '#ff3388',
+        d: '#2e1d24',
+        '1': '#15141f',
+        '2': '#232132',
+        g: '#9e7426',
+        G: '#d8a63c',
+        Y: '#f6d468',
+        r: '#b81742',
+        R: '#ff245b',
       };
       for (let r = 0; r < iconBlade.length; r++) {
         for (let c = 0; c < iconBlade[r].length; c++) {
@@ -995,23 +1121,41 @@ function renderIconToCanvas(id: string | null): HTMLCanvasElement {
 
 const iconCache = new Map<string, HTMLCanvasElement>();
 
-function getEquipmentIconCanvas(id: string | null): HTMLCanvasElement {
-  const key = id ?? '__unequip__';
+function resolveIconVisualId(id: string | null, evolved = false): string | null {
+  if (!id || !evolved) return id;
+  if (id === 'volc_head') return 'seraph_head';
+  if (id === 'volc_body') return 'seraph_body';
+  if (id === 'volc_legs') return 'seraph_legs';
+  if (id === 'volc_emblem') return 'seraph_sword_left';
+  if (id === 'volc_sword') return 'seraph_sword_right';
+  return id;
+}
+
+function getEquipmentIconCanvas(id: string | null, evolved = false): HTMLCanvasElement {
+  const visualId = resolveIconVisualId(id, evolved);
+  const key = visualId ?? '__unequip__';
   const hit = iconCache.get(key);
   if (hit) return hit;
-  const created = renderIconToCanvas(id);
+  const created = renderIconToCanvas(visualId);
   iconCache.set(key, created);
   return created;
 }
 
 interface EquipmentIconProps {
   itemId: string | null;
+  evolved?: boolean;
   size?: number;
   className?: string;
   alt?: string;
 }
 
-export function EquipmentIcon({ itemId, size = 44, className = '', alt }: EquipmentIconProps) {
+export const EquipmentIcon = memo(function EquipmentIcon({
+  itemId,
+  evolved = false,
+  size = 44,
+  className = '',
+  alt,
+}: EquipmentIconProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -1021,8 +1165,8 @@ export function EquipmentIcon({ itemId, size = 44, className = '', alt }: Equipm
     if (!ctx) return;
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, ICON_SIZE, ICON_SIZE);
-    ctx.drawImage(getEquipmentIconCanvas(itemId), 0, 0);
-  }, [itemId]);
+    ctx.drawImage(getEquipmentIconCanvas(itemId, evolved), 0, 0);
+  }, [itemId, evolved]);
 
   return (
     <canvas
@@ -1038,4 +1182,4 @@ export function EquipmentIcon({ itemId, size = 44, className = '', alt }: Equipm
       }}
     />
   );
-}
+});

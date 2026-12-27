@@ -39,7 +39,8 @@ export function PlayerPreviewCanvas({ equipped, stats, pose }: PlayerPreviewCanv
         stats.weaponPalette,
         stats.accessoryVisualStyle,
         stats.accessoryPrimaryColor,
-        stats.accessoryAccentColor
+        stats.accessoryAccentColor,
+        stats.evolvedIds
       )
     );
 
@@ -62,6 +63,9 @@ export function PlayerPreviewCanvas({ equipped, stats, pose }: PlayerPreviewCanv
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.fillRect(footX - 8, footY - 1, 16, 2);
 
+      const spritePose =
+        pose === 'RUN' ? 'run1' : pose === 'ATTACK' ? 'attack' : pose === 'PARRY' ? 'parry' : 'idle';
+
       // Animated accessory behind player
       if (stats.accessoryVisualStyle === 'cloak') {
         drawStaticScarfTail(
@@ -73,7 +77,9 @@ export function PlayerPreviewCanvas({ equipped, stats, pose }: PlayerPreviewCanv
           stats.equippedBodyId,
           stats.accessoryPrimaryColor,
           stats.accessoryAccentColor,
-          pose === 'RUN'
+          pose === 'RUN',
+          stats.equippedLegsId,
+          spritePose
         );
       } else if (stats.accessoryVisualStyle === 'abyss_cloak') {
         drawAbyssCloakPreview(
@@ -115,7 +121,9 @@ export function PlayerPreviewCanvas({ equipped, stats, pose }: PlayerPreviewCanv
           pose === 'RUN',
           stats.accessoryPrimaryColor,
           stats.accessoryAccentColor,
-          stats.equippedBodyId
+          stats.equippedBodyId,
+          stats.equippedLegsId,
+          spritePose
         );
       } else if (stats.accessoryVisualStyle === 'elder_core') {
         drawFloatingElderCore(
@@ -135,13 +143,17 @@ export function PlayerPreviewCanvas({ equipped, stats, pose }: PlayerPreviewCanv
           1,
           now,
           stats.accessoryPrimaryColor,
-          stats.accessoryAccentColor
+          stats.accessoryAccentColor,
+          stats.equippedBodyId,
+          stats.equippedLegsId,
+          spritePose
         );
       }
 
       let spr = sprites.idle;
       if (pose === 'RUN') {
-        spr = Math.floor(now / 140) % 2 === 0 ? sprites.run1 : sprites.run2;
+        const runFrames = [sprites.run1, sprites.run2, sprites.run3, sprites.run4];
+        spr = runFrames[Math.floor(now / 115) % 4];
       } else if (pose === 'ATTACK') {
         spr = sprites.attack;
       } else if (pose === 'PARRY') {

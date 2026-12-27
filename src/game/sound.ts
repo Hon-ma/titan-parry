@@ -130,4 +130,23 @@ export const Sound = {
     this.playTone(150, 50, 0.25, 'sawtooth', 0.3);
     this.playNoise(0.2, 500, 0.3, 'lowpass');
   },
+  forgeCraft() {
+    this.playNoise(0.08, 2800, 0.22, 'highpass');
+    this.playTone(520, 260, 0.14, 'triangle', 0.22);
+    this.playTone(1040, 1560, 0.28, 'sine', 0.16, 0.08);
+    this.playTone(1320, 1320, 0.36, 'triangle', 0.1, 0.11);
+  },
+  forgeEnhance() {
+    this.playNoise(0.07, 3400, 0.2, 'highpass');
+    this.playTone(660, 990, 0.16, 'triangle', 0.18);
+    this.playTone(990, 1320, 0.26, 'sine', 0.16, 0.09);
+    this.playTone(1480, 1980, 0.32, 'sine', 0.11, 0.16);
+  },
+  forgeEvolve() {
+    this.playNoise(0.14, 2400, 0.24, 'bandpass');
+    this.playTone(440, 880, 0.26, 'triangle', 0.2);
+    this.playTone(660, 1320, 0.34, 'sine', 0.16, 0.08);
+    this.playTone(880, 1760, 0.42, 'sine', 0.15, 0.16);
+    this.playTone(1320, 2090, 0.52, 'triangle', 0.12, 0.24);
+  },
 };

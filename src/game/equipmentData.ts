@@ -31,15 +31,28 @@ export interface EquipmentSetDef {
   name: string;
   armorIds: [string, string, string]; // head, body, legs
   bonusLabel: string;
+  bonusLabelByLevel?: readonly [string, string, string, string];
   hpBonus?: number;
+  hpBonusByLevel?: readonly [number, number, number, number];
   healBonus?: number;
   gaugeGainBonus?: number; // additive on top of bare 1.00x display baseline
+  gaugeGainBonusByLevel?: readonly [number, number, number, number];
+  yellowDamageMult?: number;
+  yellowDamageMultByLevel?: readonly [number, number, number, number];
   postureParryBonusMult?: number; // e.g. 0.3 => +30%
   postureChargeBonusMult?: number; // e.g. 0.3 => +30%
+  postureBonusMultByLevel?: readonly [number, number, number, number];
   lowHpAttackMult?: number; // e.g. 1.3 => +30% when hp/maxHp <= lowHpThreshold
   lowHpThreshold?: number; // e.g. 0.3
-  surviveLethalOnce?: boolean; // e.g. survive fatal blow once per battle at HP 1
+  lowHpAttackMultByLevel?: readonly [number, number, number, number];
+  lowHpThresholdByLevel?: readonly [number, number, number, number];
+  surviveLethalOnce?: boolean; // e.g. survive fatal blow once per battle
+  surviveLethalHpRatioByLevel?: readonly [number, number, number, number]; // 0 => HP 1
   fatalDamageMult?: number; // e.g. 1.5 => fatal strike damage +50%
+  fatalDamageMultByLevel?: readonly [number, number, number, number];
+  chargeSpeedMult?: number; // e.g. 1.3 => +30% faster charge attack
+  chargeSpeedMultByLevel?: readonly [number, number, number, number];
+  requiresAllEvolved?: boolean;
   accentColor: string;
 }
 
@@ -56,17 +69,27 @@ export interface EquipmentDef {
   parryGaugeBonus?: number;
   chargeHitGaugeBonus?: number;
   dashDistanceMult?: number;
+  dashDistanceMultByLevel?: readonly [number, number, number, number];
   moveSpeedMult?: number;
+  moveSpeedMultByLevel?: readonly [number, number, number, number];
   yellowDamageMult?: number;
   damageTakenMult?: number;
+  healBonus?: number;
+  healBonusByLevel?: readonly [number, number, number, number];
   flaskBonus?: number;
+  flaskBonusByLevel?: readonly [number, number, number, number];
   freeWireStamina?: boolean;
+  staminaRegenMult?: number;
+  staminaRegenMultByLevel?: readonly [number, number, number, number];
   accessoryVisualStyle?: AccessoryVisualStyle;
   accessoryPrimaryColor?: string;
   accessoryAccentColor?: string;
   // Weapon tuning (extensible for future 5-hit or stretching combo weapons)
   attackMult?: number;
+  attackMultByLevel?: readonly [number, number, number, number];
   attackSpeedMult?: number;
+  weaponPostureMult?: number;
+  weaponPostureMultByLevel?: readonly [number, number, number, number];
   rangedChargeMagic?: boolean;
   comboCount?: number;
   comboReachSteps?: [number, number, number];
@@ -79,6 +102,84 @@ export interface EquipmentDef {
   // Crafting recipe (empty/undefined means non-craftable starter)
   recipe?: CraftIngredient[];
   accentColor: string;
+}
+
+export interface EquipmentEvolutionDef {
+  name: string;
+  description: string;
+  skillLabel: string;
+  hpBonusDelta?: number;
+  attackMultDelta?: number;
+  attackSpeedMultDelta?: number;
+  weaponPostureMultDelta?: number;
+  powerLabel?: string;
+  intervalLabel?: string;
+  comboLabel?: string;
+  weaponPalette?: PlayerWeaponVisualPalette;
+  dashDistanceMultDelta?: number;
+  moveSpeedMultDelta?: number;
+  yellowDamageMultDelta?: number;
+  damageTakenMultDelta?: number;
+  flaskBonusDelta?: number;
+  accessoryVisualStyle?: AccessoryVisualStyle;
+  accessoryPrimaryColor?: string;
+  accessoryAccentColor?: string;
+  extraEffectLabel?: string;
+  recipe: CraftIngredient[];
+  accentColor: string;
+}
+
+export interface ForgeRegionDef {
+  id: string;
+  shortLabel: string;
+  areaName: string;
+  nodeIndex: number;
+  accentColor: string;
+}
+
+export interface ForgeSeriesBonusTier {
+  count: number;
+  label: string;
+}
+
+export interface ForgeBossSeriesDef {
+  bossId: string;
+  regionId: string;
+  isSubBoss: boolean;
+  isNonBoss?: boolean;
+  seriesName: string;
+  bossDisplayName: string;
+  setId: string | null;
+  accentColor: string;
+  materialIds: [string, string, string] | null; // [common1, common2, rare]
+  customEnhanceRecipes?: [CraftIngredient[], CraftIngredient[], CraftIngredient[]];
+  customEnhanceRecipesByItemId?: Record<string, [CraftIngredient[], CraftIngredient[], CraftIngredient[]]>;
+  customEnhanceStepOverridesByItemId?: Record<string, Partial<Record<0 | 1 | 2, CraftIngredient[]>>>;
+  itemIds: Record<EquipmentSlot, string | null>;
+  bonusTiers: ForgeSeriesBonusTier[];
+  unimplemented?: boolean;
+}
+
+export const MAX_ENHANCE_LEVEL = 3;
+export const ENHANCE_HP_MULTS = [1, 1.38, 1.9, 2.6] as const;
+export const SERIES_ENHANCE_HP_MULTS: Record<string, readonly [number, number, number, number]> = {
+  traveler: [1, 1.7, 2.89, 5.0],
+  elder: [1, 1.47, 2.16, 3.2],
+  ashura: [1, 1.45, 2.1, 3.05],
+  volcanos: [1, 1.38, 1.9, 2.6],
+  slime: [1, 1.36, 1.85, 2.5],
+  sandworm: [1, 1.26, 1.59, 2.0],
+};
+export const ENHANCE_ATK_MULTS = [1, 1.45, 2.1, 3.0] as const;
+
+export function getItemHpEnhanceMults(def: EquipmentDef): readonly [number, number, number, number] {
+  if (def.id.startsWith('trav_') || def.setId === 'traveler') return SERIES_ENHANCE_HP_MULTS.traveler;
+  if (def.id.startsWith('elder_') || def.setId === 'elder') return SERIES_ENHANCE_HP_MULTS.elder;
+  if (def.id.startsWith('ashura_') || def.setId === 'ashura') return SERIES_ENHANCE_HP_MULTS.ashura;
+  if (def.id.startsWith('volc_') || def.setId === 'volcanos') return SERIES_ENHANCE_HP_MULTS.volcanos;
+  if (def.id.startsWith('slime_') || def.setId === 'slime') return SERIES_ENHANCE_HP_MULTS.slime;
+  if (def.id.startsWith('sand_') || def.setId === 'sandworm') return SERIES_ENHANCE_HP_MULTS.sandworm;
+  return ENHANCE_HP_MULTS;
 }
 
 export interface BossDropTableEntry {
@@ -266,9 +367,9 @@ export const MATERIALS: MaterialDef[] = [
     rarity: 'COMMON',
     sourceBossId: 'ashura',
     sourceLabel: 'ダークアシュラ',
-    description: '修羅の魔神の六臂を覆っていた漆黒の甲冑片。硬質で微かな紫の電光を帯びる。',
-    color: '#242138',
-    accentColor: '#7d85a6',
+    description: '修羅の武神を覆っていた漆黒の甲冑片。硬質な黒鋼に微かな金の縁飾りが残る。',
+    color: '#232132',
+    accentColor: '#d8a63c',
     iconKind: 'shard',
   },
   {
@@ -277,7 +378,7 @@ export const MATERIALS: MaterialDef[] = [
     rarity: 'COMMON',
     sourceBossId: 'ashura',
     sourceLabel: 'ダークアシュラ',
-    description: '魔神の斬撃から散った紫電の残滓。妖刀や魔輪の駆動力を極限まで引き上げる。',
+    description: '魔神の斬撃から散った紫電の残滓。妖刀や光背の駆動力を極限まで引き上げる。',
     color: '#b84dff',
     accentColor: '#e3a8ff',
     iconKind: 'flame',
@@ -289,8 +390,41 @@ export const MATERIALS: MaterialDef[] = [
     sourceBossId: 'ashura',
     sourceLabel: 'ダークアシュラ',
     description: 'ダークアシュラの胸奥で紅蓮に燃え続けた戦核。致命の一撃を極限まで鋭利にする。',
-    color: '#ff3388',
-    accentColor: '#ff99c2',
+    color: '#ff245b',
+    accentColor: '#ff89a8',
+    iconKind: 'core',
+  },
+  {
+    id: 'seraph_crystal_shard',
+    name: '双晶の欠片',
+    rarity: 'COMMON',
+    sourceBossId: 'seraphion',
+    sourceLabel: 'セラフィオン',
+    description: '双刃機神の結晶剣から砕け散った蒼光の晶欠片。澄み切った硬度と魔導伝導性を併せ持つ。',
+    color: '#3cc8ff',
+    accentColor: '#e0fbff',
+    iconKind: 'shard',
+  },
+  {
+    id: 'seraph_alloy_plate',
+    name: '機神の装甲片',
+    rarity: 'COMMON',
+    sourceBossId: 'seraphion',
+    sourceLabel: 'セラフィオン',
+    description: '黄金の縁取りが残る古代機神の外殻装甲片。黒鉄装備を進化させる際の骨格材となる。',
+    color: '#2c3756',
+    accentColor: '#ffdc6a',
+    iconKind: 'shard',
+  },
+  {
+    id: 'seraph_twin_core',
+    name: '双刃機神の核',
+    rarity: 'RARE',
+    sourceBossId: 'seraphion',
+    sourceLabel: 'セラフィオン',
+    description: '遺構の奥で双晶大剣を統御し続けた蒼輝の動力核。黒鉄の武具にセラフィオンの力を宿らせる。',
+    color: '#4cd5ff',
+    accentColor: '#ffe078',
     iconKind: 'core',
   },
 ];
@@ -304,8 +438,16 @@ export const EQUIPMENT_SETS: EquipmentSetDef[] = [
     id: 'traveler',
     name: '旅人一式',
     armorIds: ['trav_head', 'trav_body', 'trav_legs'],
-    bonusLabel: '奥義ゲージがとても溜まりやすくなる（×1.80）',
+    bonusLabel: '奥義ゲージ ×1.80',
+    bonusLabelByLevel: [
+      '奥義ゲージ ×1.80',
+      '奥義ゲージ ×1.80 / 一式HP +30',
+      '奥義ゲージ ×1.80 / 一式HP +60',
+      '奥義ゲージ ×2.00 / 一式HP +100',
+    ],
     gaugeGainBonus: 0.8,
+    gaugeGainBonusByLevel: [0.8, 0.8, 0.8, 1.0],
+    hpBonusByLevel: [0, 30, 60, 100],
     accentColor: '#7ea8e8',
   },
   {
@@ -313,16 +455,46 @@ export const EQUIPMENT_SETS: EquipmentSetDef[] = [
     name: '黒鉄一式',
     armorIds: ['volc_head', 'volc_body', 'volc_legs'],
     bonusLabel: 'パリィ・溜め斬りの体幹ダメージ +15%',
+    bonusLabelByLevel: [
+      'パリィ・溜め斬りの体幹ダメージ +15%',
+      'パリィ・溜め斬りの体幹ダメージ +25%',
+      'パリィ・溜め斬りの体幹ダメージ +35%',
+      'パリィ・溜め斬りの体幹ダメージ +50%',
+    ],
     postureParryBonusMult: 0.15,
     postureChargeBonusMult: 0.15,
+    postureBonusMultByLevel: [0.15, 0.25, 0.35, 0.5],
     accentColor: '#d4a43e',
+  },
+  {
+    id: 'seraphion',
+    name: 'セラフィオン一式',
+    armorIds: ['volc_head', 'volc_body', 'volc_legs'],
+    requiresAllEvolved: true,
+    bonusLabel: '溜め攻撃のチャージ速度 +30%',
+    bonusLabelByLevel: [
+      '溜め攻撃のチャージ速度 +30%',
+      '溜め攻撃のチャージ速度 +40%',
+      '溜め攻撃のチャージ速度 +50%',
+      '溜め攻撃のチャージ速度 +65%',
+    ],
+    chargeSpeedMult: 1.3,
+    chargeSpeedMultByLevel: [1.3, 1.4, 1.5, 1.65],
+    accentColor: '#66eeff',
   },
   {
     id: 'slime',
     name: 'スライム一式',
     armorIds: ['slime_head', 'slime_body', 'slime_legs'],
-    bonusLabel: '聖杯瓶の回復量 +10',
-    healBonus: 10,
+    bonusLabel: '黄色攻撃の被ダメージ -40%',
+    bonusLabelByLevel: [
+      '黄色攻撃の被ダメージ -40%',
+      '黄色攻撃の被ダメージ -50%',
+      '黄色攻撃の被ダメージ -60%',
+      '黄色攻撃の被ダメージ -70%',
+    ],
+    yellowDamageMult: 0.6,
+    yellowDamageMultByLevel: [0.6, 0.5, 0.4, 0.3],
     accentColor: '#3ad4c6',
   },
   {
@@ -330,8 +502,16 @@ export const EQUIPMENT_SETS: EquipmentSetDef[] = [
     name: '砂王一式',
     armorIds: ['sand_head', 'sand_body', 'sand_legs'],
     bonusLabel: 'HP30%以下のとき攻撃力 +30%（琥珀オーラ）',
+    bonusLabelByLevel: [
+      'HP30%以下のとき攻撃力 +30%（琥珀オーラ）',
+      'HP30%以下のとき攻撃力 +50%（琥珀オーラ）',
+      'HP50%以下のとき攻撃力 +50%（琥珀オーラ）',
+      'HP50%以下のとき攻撃力 +80%（琥珀オーラ）',
+    ],
     lowHpAttackMult: 1.3,
     lowHpThreshold: 0.3,
+    lowHpAttackMultByLevel: [1.3, 1.5, 1.5, 1.8],
+    lowHpThresholdByLevel: [0.3, 0.3, 0.5, 0.5],
     accentColor: '#e8a84b',
   },
   {
@@ -339,7 +519,14 @@ export const EQUIPMENT_SETS: EquipmentSetDef[] = [
     name: '霊花一式',
     armorIds: ['elder_head', 'elder_body', 'elder_legs'],
     bonusLabel: '致死攻撃を受けても1回だけHP1で耐える',
+    bonusLabelByLevel: [
+      '致死攻撃を受けても1回だけHP1で耐える',
+      '致死攻撃を受けても1回だけ最大HPの15%で耐える',
+      '致死攻撃を受けても1回だけ最大HPの30%で耐える',
+      '致死攻撃を受けても1回だけ最大HPの50%で耐える',
+    ],
     surviveLethalOnce: true,
+    surviveLethalHpRatioByLevel: [0, 0.15, 0.3, 0.5],
     accentColor: '#3cf2a6',
   },
   {
@@ -347,8 +534,15 @@ export const EQUIPMENT_SETS: EquipmentSetDef[] = [
     name: '修羅一式',
     armorIds: ['ashura_head', 'ashura_body', 'ashura_legs'],
     bonusLabel: '致命の一撃ダメージ +50%',
+    bonusLabelByLevel: [
+      '致命の一撃ダメージ +50%',
+      '致命の一撃ダメージ +65%',
+      '致命の一撃ダメージ +80%',
+      '致命の一撃ダメージ +100%',
+    ],
     fatalDamageMult: 1.5,
-    accentColor: '#cc55ff',
+    fatalDamageMultByLevel: [1.5, 1.65, 1.8, 2.0],
+    accentColor: '#ff245b',
   },
 ];
 
@@ -399,6 +593,7 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     description: '風を受けてたなびく深紅の布。戦いの高鳴りに応えるように静かに揺れる。',
     isStarter: true,
     hpBonus: 20,
+    maxUpgradeLevel: 3,
     accessoryVisualStyle: 'cloak',
     accessoryPrimaryColor: '#ff3355',
     accessoryAccentColor: '#ff7799',
@@ -409,10 +604,12 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     slot: 'weapon',
     name: '旅人の剣',
     setId: null,
-    description: '幾多の鍛冶場を渡り歩いてきた鋼の長剣。癖がなく、攻防の基準となる一振り。',
+    description: '幾多の鍛冶場を渡り歩いてきた鋼の長剣。癖がなく、各ボスの通常素材だけで着実に鍛え上げられる基準の一振り。',
     isStarter: true,
     attackMult: 1.0,
+    attackSpeedMult: 1.0,
     comboCount: 3,
+    comboReachSteps: [26, 26, 34],
     powerLabel: 'ふつう',
     intervalLabel: 'ふつう',
     comboLabel: '三段切り',
@@ -485,6 +682,8 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     description: '鉄巨人が纏っていた金縁の深淵色のマント。重厚な布が踏み込みを軽く押し出す。',
     hpBonus: 10,
     dashDistanceMult: 1.8,
+    dashDistanceMultByLevel: [1.8, 1.95, 2.1, 2.25],
+    maxUpgradeLevel: 3,
     accessoryVisualStyle: 'abyss_cloak',
     accessoryPrimaryColor: '#232952',
     accessoryAccentColor: '#d4a43e',
@@ -499,12 +698,16 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     slot: 'weapon',
     name: '蒼焔の大剣',
     setId: null,
-    description: '黄金の翼鍔と欠け刃を持つ黒鉄の大剣。刀身の溝に封じた蒼焔が軌跡を裂く。',
-    attackMult: 1.12,
+    description: '黄金の翼鍔と欠け刃を持つ重量級の黒鉄大剣。振りは明確に重いが、広めの間合いと高い体幹削りで強敵を押し崩す。',
+    attackMult: 1.2,
+    attackSpeedMult: 0.82,
+    weaponPostureMult: 1.1,
+    weaponPostureMultByLevel: [1.1, 1.18, 1.26, 1.35],
     comboCount: 3,
-    powerLabel: 'やや高め',
-    intervalLabel: 'ふつう',
-    comboLabel: '三段切り',
+    comboReachSteps: [32, 34, 42],
+    powerLabel: 'とても高め',
+    intervalLabel: '重い',
+    comboLabel: '重三段切り',
     maxUpgradeLevel: 3,
     weaponPalette: {
       bladeDark: '#161b2e',
@@ -576,9 +779,11 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     slot: 'accessory',
     name: 'ちびスライム',
     setId: null,
-    description: '深淵からついてきた小さなスライム。主人の後ろを地面に沿ってぷよぷよ跳ね、受け流せる一撃を和らげる。',
+    description: '深淵からついてきた小さなスライム。主人の後ろを地面に沿ってぷよぷよ跳ね、聖杯瓶の回復量を高める。',
     hpBonus: 10,
-    yellowDamageMult: 0.8,
+    healBonus: 10,
+    healBonusByLevel: [10, 15, 20, 26],
+    maxUpgradeLevel: 3,
     accessoryVisualStyle: 'slime_pet',
     accessoryPrimaryColor: '#3ad4c6',
     accessoryAccentColor: '#b8fff6',
@@ -593,14 +798,14 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     slot: 'weapon',
     name: 'スライムの剣',
     setId: null,
-    description: '澄んだ蒼緑の粘体を刃状に固めた伸縮自在の長剣。鍔に宿る紅の核とともに連撃の間合いが伸びる。',
+    description: '澄んだ蒼緑の粘体を刃状に固めた超伸縮剣。単発の威力は控えめだが、速い連撃と三段目の圧倒的なリーチで安全に間合いを制する。',
     attackMult: 0.85,
-    attackSpeedMult: 1.22,
+    attackSpeedMult: 1.3,
     comboCount: 3,
-    comboReachSteps: [28, 36, 46],
+    comboReachSteps: [30, 42, 54],
     powerLabel: '控えめ',
     intervalLabel: '速い',
-    comboLabel: '伸縮三段切り',
+    comboLabel: '超伸縮三段切り',
     maxUpgradeLevel: 3,
     weaponPalette: {
       bladeDark: '#126361',
@@ -675,6 +880,8 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     description: '砂王のしなやかな尾鰭を模した装備。走るたびに大きくうねり、地上の足取りを一段と加速させる。',
     hpBonus: 10,
     moveSpeedMult: 1.2,
+    moveSpeedMultByLevel: [1.2, 1.32, 1.46, 1.6],
+    maxUpgradeLevel: 3,
     accessoryVisualStyle: 'tail',
     accessoryPrimaryColor: '#6d4235',
     accessoryAccentColor: '#f4e7c5',
@@ -689,15 +896,16 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     slot: 'weapon',
     name: '砂王の牙刃',
     setId: null,
-    description: '暴君の牙を研ぎ上げた分厚い片刃剣。守りを薄くする危うさと引き換えに、鋭く重い連撃を叩き込む。',
-    attackMult: 1.25,
-    attackSpeedMult: 1.16,
-    damageTakenMult: 1.2,
+    description: '暴君の牙を研ぎ上げた超短の片刃剣。極めて短いリーチと被ダメージ増の危うさと引き換えに、鍛え上げるほど桁外れの威力を解き放つ。',
+    attackMult: 1.35,
+    attackMultByLevel: [1.35, 2.15, 3.3, 5.0],
+    attackSpeedMult: 1.25,
+    damageTakenMult: 1.25,
     comboCount: 3,
-    comboReachSteps: [23, 25, 29],
-    powerLabel: 'とても高め',
+    comboReachSteps: [20, 22, 26],
+    powerLabel: '桁外れ',
     intervalLabel: '速い',
-    comboLabel: '短三段切り',
+    comboLabel: '超短三段切り',
     maxUpgradeLevel: 3,
     weaponPalette: {
       bladeDark: '#442723',
@@ -772,6 +980,8 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     description: '第2形態で分離した蒼光の結晶核。背後に静かに浮遊し、持ち運べる聖杯瓶を1本増やす。',
     hpBonus: 10,
     flaskBonus: 1,
+    flaskBonusByLevel: [1, 1, 1, 2],
+    maxUpgradeLevel: 3,
     accessoryVisualStyle: 'elder_core',
     accessoryPrimaryColor: '#40d6ff',
     accessoryAccentColor: '#fff08c',
@@ -787,14 +997,14 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     slot: 'weapon',
     name: '霊花の聖杖',
     setId: null,
-    description: '黄金の三日月冠に翠玉核を掲げる魔導杖。攻撃力は低く、溜め魔法弾もスタミナ消費が激しいうえ体幹削りは控えめだが、安全圏から遠距離攻撃できる。',
+    description: '黄金の三日月冠に翠玉核を掲げる魔導杖。近接威力は低く振りもやや重いが、強化と攻撃バフが乗る溜め魔法弾で安全圏から砲撃できる。',
     attackMult: 0.72,
-    attackSpeedMult: 1.0,
+    attackSpeedMult: 0.95,
     rangedChargeMagic: true,
     comboCount: 3,
     comboReachSteps: [26, 28, 32],
     powerLabel: '低め',
-    intervalLabel: 'ふつう',
+    intervalLabel: 'やや重い',
     comboLabel: '三段払い・遠距離魔法',
     maxUpgradeLevel: 3,
     weaponPalette: {
@@ -824,21 +1034,21 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
     slot: 'head',
     name: '修羅の鬼兜',
     setId: 'ashura',
-    description: '紫電の角を戴く漆黒の武神兜。紅蓮の眼光が獲物の隙を見抜く。',
+    description: '黄金の前立と漆黒の大角を戴く武神兜。闇の奥から紅蓮の隻眼が鋭く睨み据える。',
     hpBonus: 16,
     maxUpgradeLevel: 3,
     recipe: [
       { materialId: 'ashura_obsidian_shard', count: 3 },
       { materialId: 'ashura_violet_spark', count: 2 },
     ],
-    accentColor: '#cc55ff',
+    accentColor: '#ff245b',
   },
   {
     id: 'ashura_body',
     slot: 'body',
     name: '修羅の黒甲',
     setId: 'ashura',
-    description: '紫電の縁取りを施した幾重もの黒鋼鎧。胸の紅蓮印が闘気に応じて明滅する。',
+    description: '黄金の縁取りを施した漆黒の武者鎧。胸元の紅蓮核が闘気に応じて静かに脈打つ。',
     hpBonus: 22,
     maxUpgradeLevel: 3,
     recipe: [
@@ -846,73 +1056,76 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
       { materialId: 'ashura_violet_spark', count: 2 },
       { materialId: 'ashura_crimson_soul', count: 1 },
     ],
-    accentColor: '#cc55ff',
+    accentColor: '#ff245b',
   },
   {
     id: 'ashura_legs',
     slot: 'legs',
     name: '修羅の脛具足',
     setId: 'ashura',
-    description: '紫の膝飾り黒鋼と紅の緒で締め上げた武神の具足。踏み込みに無駄がない。',
+    description: '紅の飾りを配した草摺と漆黒の脛当て。重厚でありながら踏み込みに迷いがない。',
     hpBonus: 14,
     maxUpgradeLevel: 3,
     recipe: [
       { materialId: 'ashura_obsidian_shard', count: 2 },
       { materialId: 'ashura_violet_spark', count: 2 },
     ],
-    accentColor: '#cc55ff',
+    accentColor: '#ff245b',
   },
   {
     id: 'ashura_ring_acc',
     slot: 'accessory',
     name: '紫電の魔輪',
     setId: null,
-    description: '背後に浮遊する六星の細輪。紫電の引力を借り、ワイヤー移動にスタミナを消費しなくなる。',
+    description: '背後に回り続ける黄金の棘付き光背。ワイヤー移動でスタミナを消費せず、強化するとスタミナ回復速度が高まる。',
     hpBonus: 8,
     freeWireStamina: true,
+    staminaRegenMult: 1.0,
+    staminaRegenMultByLevel: [1.0, 1.2, 1.4, 1.65],
+    maxUpgradeLevel: 3,
     accessoryVisualStyle: 'ashura_ring',
-    accessoryPrimaryColor: '#cc55ff',
-    accessoryAccentColor: '#ff3388',
+    accessoryPrimaryColor: '#d4a23a',
+    accessoryAccentColor: '#f6d468',
     recipe: [
       { materialId: 'ashura_obsidian_shard', count: 2 },
       { materialId: 'ashura_violet_spark', count: 2 },
       { materialId: 'ashura_crimson_soul', count: 1 },
     ],
-    accentColor: '#cc55ff',
+    accentColor: '#d4a23a',
   },
   {
     id: 'ashura_blade',
     slot: 'weapon',
     name: '紫電妖刀・六臂',
     setId: null,
-    description: '漆黒の刃に紫電と紅蓮を纏う長大な妖刀。リーチがやや長く、超短間隔の六連斬を繰り出す。',
-    attackMult: 0.96,
-    attackSpeedMult: 1.5,
+    description: '漆黒の峰に紅蓮の刃を宿した黄金鍔の妖刀。残像を生む極短間隔の六連斬を繰り出し、最終強化で全五種の核を宿すことで真価を発揮する。',
+    attackMult: 1.05,
+    attackSpeedMult: 1.7,
     comboCount: 6,
     comboReachSteps: [30, 33, 38],
-    powerLabel: 'ふつう',
-    intervalLabel: '超短い',
+    powerLabel: 'やや高め',
+    intervalLabel: '極短',
     comboLabel: '六連斬',
     maxUpgradeLevel: 3,
     weaponPalette: {
-      bladeDark: '#141320',
-      bladeMid: '#242138',
-      bladeLight: '#7d85a6',
-      edgeGlow: '#e3a8ff',
-      hilt: '#8a2248',
-      slashLight: '#cc55ff',
-      slashHeavy: '#ff3388',
-      slashUlt: '#ff99c2',
-      charge1: '#cc55ff',
-      charge2: '#ff3388',
-      charge3: '#ffe8ff',
+      bladeDark: '#12111a',
+      bladeMid: '#232132',
+      bladeLight: '#3a374f',
+      edgeGlow: '#ff245b',
+      hilt: '#d8a63c',
+      slashLight: '#ff245b',
+      slashHeavy: '#ff7096',
+      slashUlt: '#f6d468',
+      charge1: '#ff245b',
+      charge2: '#d8a63c',
+      charge3: '#ffe8a3',
     },
     recipe: [
       { materialId: 'ashura_obsidian_shard', count: 2 },
       { materialId: 'ashura_violet_spark', count: 3 },
       { materialId: 'ashura_crimson_soul', count: 1 },
     ],
-    accentColor: '#ff3388',
+    accentColor: '#ff245b',
   },
 ];
 
@@ -1067,12 +1280,508 @@ export const BOSS_DROP_TABLES: Record<string, BossDropTable> = {
       pityByRank: { C: 4, B: 3, A: 2, S: 1 },
     },
   },
+  seraphion: {
+    bossId: 'seraphion',
+    common: {
+      C: [
+        { materialId: 'seraph_crystal_shard', min: 2, max: 3, chance: 1 },
+        { materialId: 'seraph_alloy_plate', min: 2, max: 2, chance: 1 },
+      ],
+      B: [
+        { materialId: 'seraph_crystal_shard', min: 3, max: 4, chance: 1 },
+        { materialId: 'seraph_alloy_plate', min: 2, max: 3, chance: 1 },
+      ],
+      A: [
+        { materialId: 'seraph_crystal_shard', min: 4, max: 5, chance: 1 },
+        { materialId: 'seraph_alloy_plate', min: 3, max: 4, chance: 1 },
+      ],
+      S: [
+        { materialId: 'seraph_crystal_shard', min: 5, max: 6, chance: 1 },
+        { materialId: 'seraph_alloy_plate', min: 4, max: 5, chance: 1 },
+      ],
+    },
+    rare: {
+      materialId: 'seraph_twin_core',
+      chanceByRank: { C: 0.35, B: 0.55, A: 0.75, S: 1.0 },
+      pityByRank: { C: 3, B: 2, A: 2, S: 1 },
+    },
+  },
 };
+
+export const FORGE_REGIONS: ForgeRegionDef[] = [
+  { id: 'region_1', shortLabel: '地方1', areaName: '古代遺跡', nodeIndex: 1, accentColor: '#44bbff' },
+  { id: 'region_2', shortLabel: '地方2', areaName: '水没の廃都', nodeIndex: 2, accentColor: '#33eeaa' },
+  { id: 'region_3', shortLabel: '地方3', areaName: '灼熱砂漠', nodeIndex: 3, accentColor: '#eeaa44' },
+  { id: 'region_4', shortLabel: '地方4', areaName: '聖域の森', nodeIndex: 4, accentColor: '#3cf2a6' },
+  { id: 'region_5', shortLabel: '地方5', areaName: '修羅の霊峰', nodeIndex: 5, accentColor: '#cc55ff' },
+];
+
+export const FORGE_BOSS_SERIES: ForgeBossSeriesDef[] = [
+  {
+    bossId: 'traveler',
+    regionId: 'starter',
+    isSubBoss: false,
+    isNonBoss: true,
+    seriesName: '旅人シリーズ',
+    bossDisplayName: '初期装備（全ボスの核で強化）',
+    setId: 'traveler',
+    accentColor: '#7ea8e8',
+    materialIds: null,
+    customEnhanceRecipes: [
+      [
+        { materialId: 'volc_ancient_core', count: 1 },
+        { materialId: 'slime_abyss_core', count: 1 },
+      ],
+      [
+        { materialId: 'sand_scorched_core', count: 1 },
+        { materialId: 'elder_azure_core', count: 1 },
+        { materialId: 'ashura_crimson_soul', count: 1 },
+      ],
+      [
+        { materialId: 'volc_ancient_core', count: 1 },
+        { materialId: 'slime_abyss_core', count: 1 },
+        { materialId: 'sand_scorched_core', count: 1 },
+        { materialId: 'elder_azure_core', count: 1 },
+        { materialId: 'ashura_crimson_soul', count: 1 },
+      ],
+    ],
+    customEnhanceRecipesByItemId: {
+      trav_sword: [
+        [
+          { materialId: 'volc_iron_shard', count: 4 },
+          { materialId: 'volc_azure_ember', count: 3 },
+          { materialId: 'slime_gel_drop', count: 3 },
+        ],
+        [
+          { materialId: 'slime_gel_chunk', count: 4 },
+          { materialId: 'sand_carapace_shard', count: 4 },
+          { materialId: 'sand_fang_shard', count: 4 },
+          { materialId: 'elder_petal_shard', count: 4 },
+        ],
+        [
+          { materialId: 'volc_iron_shard', count: 5 },
+          { materialId: 'slime_gel_drop', count: 5 },
+          { materialId: 'sand_fang_shard', count: 5 },
+          { materialId: 'elder_gold_vein', count: 5 },
+          { materialId: 'ashura_obsidian_shard', count: 5 },
+        ],
+      ],
+    },
+    itemIds: {
+      weapon: 'trav_sword',
+      head: 'trav_head',
+      body: 'trav_body',
+      legs: 'trav_legs',
+      accessory: 'trav_cloak',
+    },
+    bonusTiers: [
+      { count: 3, label: '防具3部位: 奥義ゲージ ×1.80〜×2.00 / 一式HP +0〜+100' },
+    ],
+  },
+  {
+    bossId: 'volcanos',
+    regionId: 'region_1',
+    isSubBoss: false,
+    seriesName: '黒鉄シリーズ',
+    bossDisplayName: '深淵の鉄巨人 ヴォルカノス',
+    setId: 'volcanos',
+    accentColor: '#5db8f0',
+    materialIds: ['volc_iron_shard', 'volc_azure_ember', 'volc_ancient_core'],
+    itemIds: {
+      weapon: 'volc_sword',
+      head: 'volc_head',
+      body: 'volc_body',
+      legs: 'volc_legs',
+      accessory: 'volc_emblem',
+    },
+    bonusTiers: [
+      { count: 3, label: '防具3部位: パリィ・溜め斬りの体幹削り +15%〜+50%' },
+    ],
+  },
+  {
+    bossId: 'seraphion',
+    regionId: 'region_1',
+    isSubBoss: true,
+    seriesName: 'セラフィオン装備',
+    bossDisplayName: '遺構の双刃機神 セラフィオン',
+    setId: 'seraphion',
+    accentColor: '#66eeff',
+    materialIds: ['seraph_crystal_shard', 'seraph_alloy_plate', 'seraph_twin_core'],
+    itemIds: {
+      weapon: 'volc_sword',
+      head: 'volc_head',
+      body: 'volc_body',
+      legs: 'volc_legs',
+      accessory: 'volc_emblem',
+    },
+    bonusTiers: [
+      { count: 3, label: '黒鉄3部位進化: 溜め攻撃のチャージ速度 +30%〜+65%' },
+    ],
+  },
+  {
+    bossId: 'slime',
+    regionId: 'region_2',
+    isSubBoss: false,
+    seriesName: 'スライムシリーズ',
+    bossDisplayName: '崩食の粘液王 ゲル・アビス',
+    setId: 'slime',
+    accentColor: '#30baa8',
+    materialIds: ['slime_gel_drop', 'slime_gel_chunk', 'slime_abyss_core'],
+    itemIds: {
+      weapon: 'slime_sword',
+      head: 'slime_head',
+      body: 'slime_body',
+      legs: 'slime_legs',
+      accessory: 'slime_pet',
+    },
+    bonusTiers: [
+      { count: 3, label: '防具3部位: 黄色攻撃の被ダメージ -40%〜-70%' },
+    ],
+  },
+  {
+    bossId: 'gar_scheltzer',
+    regionId: 'region_2',
+    isSubBoss: true,
+    seriesName: 'ガル・シェルツァー装備',
+    bossDisplayName: '重殻の砲戦蝸牛 ガル・シェルツァー',
+    setId: null,
+    accentColor: '#3ee8a8',
+    materialIds: null,
+    itemIds: {
+      weapon: null,
+      head: null,
+      body: null,
+      legs: null,
+      accessory: null,
+    },
+    bonusTiers: [],
+    unimplemented: true,
+  },
+  {
+    bossId: 'sandworm',
+    regionId: 'region_3',
+    isSubBoss: false,
+    seriesName: '砂王シリーズ',
+    bossDisplayName: '砂漠の穿孔王 デザート・イーター',
+    setId: 'sandworm',
+    accentColor: '#e8a84b',
+    materialIds: ['sand_carapace_shard', 'sand_fang_shard', 'sand_scorched_core'],
+    itemIds: {
+      weapon: 'sand_sword',
+      head: 'sand_head',
+      body: 'sand_body',
+      legs: 'sand_legs',
+      accessory: 'sand_tail',
+    },
+    bonusTiers: [
+      { count: 3, label: '防具3部位: HP30〜50%以下で攻撃力 +30%〜+80%' },
+    ],
+  },
+  {
+    bossId: 'nature',
+    regionId: 'region_4',
+    isSubBoss: false,
+    seriesName: '霊花シリーズ',
+    bossDisplayName: '自然魔導生命体 エルダ・コア',
+    setId: 'elder',
+    accentColor: '#3cf2a6',
+    materialIds: ['elder_petal_shard', 'elder_gold_vein', 'elder_azure_core'],
+    itemIds: {
+      weapon: 'elder_staff',
+      head: 'elder_head',
+      body: 'elder_body',
+      legs: 'elder_legs',
+      accessory: 'elder_core_acc',
+    },
+    bonusTiers: [
+      { count: 3, label: '防具3部位: 致死攻撃を1回HP1〜50%で耐える' },
+    ],
+  },
+  {
+    bossId: 'ashura',
+    regionId: 'region_5',
+    isSubBoss: false,
+    seriesName: '修羅シリーズ',
+    bossDisplayName: '修羅の魔神 ダークアシュラ',
+    setId: 'ashura',
+    accentColor: '#ff245b',
+    materialIds: ['ashura_obsidian_shard', 'ashura_violet_spark', 'ashura_crimson_soul'],
+    customEnhanceStepOverridesByItemId: {
+      ashura_blade: {
+        2: [
+          { materialId: 'volc_ancient_core', count: 1 },
+          { materialId: 'slime_abyss_core', count: 1 },
+          { materialId: 'sand_scorched_core', count: 1 },
+          { materialId: 'elder_azure_core', count: 1 },
+          { materialId: 'ashura_crimson_soul', count: 1 },
+        ],
+      },
+    },
+    itemIds: {
+      weapon: 'ashura_blade',
+      head: 'ashura_head',
+      body: 'ashura_body',
+      legs: 'ashura_legs',
+      accessory: 'ashura_ring_acc',
+    },
+    bonusTiers: [
+      { count: 3, label: '防具3部位: 致命の一撃ダメージ +50%〜+100%' },
+    ],
+  },
+];
+
+export const FORGE_BOSS_SERIES_BY_ITEM_ID: Record<string, ForgeBossSeriesDef> = (() => {
+  const out: Record<string, ForgeBossSeriesDef> = {};
+  for (const s of FORGE_BOSS_SERIES) {
+    for (const id of Object.values(s.itemIds)) {
+      if (id && !out[id]) out[id] = s;
+    }
+  }
+  return out;
+})();
+
+/**
+ * 実装済みの進化先装備のみを登録するレジストリ。
+ * 現在まだ正式な進化装備は未実装のため空にしておき、勝手な仮装備は生成しない。
+ * （将来的に異種ボス素材の複合レシピも含め、実装時にここへ追加可能）
+ */
+export const IMPLEMENTED_EVOLUTIONS: Record<string, EquipmentEvolutionDef> = {
+  volc_head: {
+    name: 'セラフィオンの冠兜',
+    description: '黄金の三尖冠を戴いた双刃機神の兜。濃紺の面甲から氷晶の機光が鋭く覗く。',
+    skillLabel: 'セラフィオン進化',
+    hpBonusDelta: 12,
+    recipe: [
+      { materialId: 'seraph_crystal_shard', count: 3 },
+      { materialId: 'seraph_alloy_plate', count: 2 },
+    ],
+    accentColor: '#66eeff',
+  },
+  volc_body: {
+    name: 'セラフィオンの晶鎧',
+    description: '肩に蒼晶の棘を宿した黄金縁の重鎧。胸奥の結晶炉が溜め斬りの闘気を急速に練り上げる。',
+    skillLabel: 'セラフィオン進化',
+    hpBonusDelta: 16,
+    recipe: [
+      { materialId: 'seraph_crystal_shard', count: 4 },
+      { materialId: 'seraph_alloy_plate', count: 3 },
+      { materialId: 'seraph_twin_core', count: 1 },
+    ],
+    accentColor: '#66eeff',
+  },
+  volc_legs: {
+    name: 'セラフィオンの晶具足',
+    description: '蒼光の膝晶と黄金の爪先を備えた双刃機神の具足。双剣の連撃を支える揺るぎない踏力を持つ。',
+    skillLabel: 'セラフィオン進化',
+    hpBonusDelta: 10,
+    recipe: [
+      { materialId: 'seraph_crystal_shard', count: 2 },
+      { materialId: 'seraph_alloy_plate', count: 2 },
+    ],
+    accentColor: '#66eeff',
+  },
+  volc_emblem: {
+    name: '結晶の双剣左',
+    description: '左手に携える蒼輝の結晶大剣。武器に「結晶の双剣右」を装備している時、攻撃が４段斬りに変化する。',
+    skillLabel: '双剣共鳴（4段斬り）',
+    hpBonusDelta: 12,
+    dashDistanceMultDelta: 0.15,
+    accessoryVisualStyle: 'seraph_twin_left',
+    accessoryPrimaryColor: '#4cd5ff',
+    accessoryAccentColor: '#ffdc6a',
+    extraEffectLabel: '武器が「結晶の双剣右」の時、攻撃が4段斬りに変化',
+    recipe: [
+      { materialId: 'seraph_crystal_shard', count: 3 },
+      { materialId: 'seraph_alloy_plate', count: 2 },
+      { materialId: 'seraph_twin_core', count: 1 },
+    ],
+    accentColor: '#66eeff',
+  },
+  volc_sword: {
+    name: '結晶の双剣右',
+    description: '黄金の鍔と澄んだ氷晶の刃を持つ双刃機神の右剣。「結晶の双剣左」と併せ持つことで真の四段斬りが解き放たれる。',
+    skillLabel: '双剣共鳴・高威力',
+    attackMultDelta: 0.25,
+    attackSpeedMultDelta: 0.26,
+    weaponPostureMultDelta: 0.1,
+    powerLabel: 'とても高め',
+    intervalLabel: 'やや速い',
+    comboLabel: '三段切り（双剣で四段斬り）',
+    weaponPalette: {
+      bladeDark: '#2688c9',
+      bladeMid: '#58d2ff',
+      bladeLight: '#b8f6ff',
+      edgeGlow: '#ffffff',
+      hilt: '#e5a93b',
+      slashLight: '#66e8ff',
+      slashHeavy: '#e0fbff',
+      slashUlt: '#ffe073',
+      charge1: '#58d2ff',
+      charge2: '#c8f8ff',
+      charge3: '#ffe073',
+    },
+    recipe: [
+      { materialId: 'seraph_crystal_shard', count: 4 },
+      { materialId: 'seraph_alloy_plate', count: 3 },
+      { materialId: 'seraph_twin_core', count: 1 },
+    ],
+    accentColor: '#66eeff',
+  },
+};
+
+/**
+ * 将来的に「黒鉄装備＋デザート・イーター素材」のような異種ボス複合レシピを追加する際はこちらへ登録。
+ */
+export const EVOLUTION_RECIPE_OVERRIDES: Record<string, CraftIngredient[]> = {};
+
+export function getEquipmentEvolutionDef(def: EquipmentDef): EquipmentEvolutionDef | null {
+  const evo = IMPLEMENTED_EVOLUTIONS[def.id];
+  if (!evo) return null;
+  const overrideRecipe = EVOLUTION_RECIPE_OVERRIDES[def.id];
+  return overrideRecipe ? { ...evo, recipe: overrideRecipe } : evo;
+}
+
+export function getEnhanceRecipe(def: EquipmentDef, currentLevel: number): CraftIngredient[] {
+  const series = FORGE_BOSS_SERIES_BY_ITEM_ID[def.id];
+  if (!series || currentLevel < 0 || currentLevel >= MAX_ENHANCE_LEVEL) return [];
+  const stepOverride = series.customEnhanceStepOverridesByItemId?.[def.id]?.[currentLevel as 0 | 1 | 2];
+  if (stepOverride) return stepOverride;
+  const itemRecipes = series.customEnhanceRecipesByItemId?.[def.id];
+  if (itemRecipes) return itemRecipes[currentLevel] ?? [];
+  if (series.customEnhanceRecipes) {
+    return series.customEnhanceRecipes[currentLevel] ?? [];
+  }
+  if (!series.materialIds) return [];
+  const [c1, c2, rare] = series.materialIds;
+  if (currentLevel === 0) {
+    return [
+      { materialId: c1, count: 4 },
+      { materialId: c2, count: 3 },
+      { materialId: rare, count: 1 },
+    ];
+  }
+  if (currentLevel === 1) {
+    return [
+      { materialId: c1, count: 6 },
+      { materialId: c2, count: 5 },
+      { materialId: rare, count: 2 },
+    ];
+  }
+  return [
+    { materialId: c1, count: 9 },
+    { materialId: c2, count: 7 },
+    { materialId: rare, count: 3 },
+  ];
+}
+
+export function getSetMinArmorLevel(
+  setDef: EquipmentSetDef,
+  upgradeLevels: Record<string, number>
+): number {
+  const lvH = Math.max(0, Math.min(MAX_ENHANCE_LEVEL, Math.floor(upgradeLevels[setDef.armorIds[0]] ?? 0)));
+  const lvB = Math.max(0, Math.min(MAX_ENHANCE_LEVEL, Math.floor(upgradeLevels[setDef.armorIds[1]] ?? 0)));
+  const lvL = Math.max(0, Math.min(MAX_ENHANCE_LEVEL, Math.floor(upgradeLevels[setDef.armorIds[2]] ?? 0)));
+  return Math.min(lvH, lvB, lvL);
+}
+
+export function getEffectiveSetBonusLabel(setDef: EquipmentSetDef, minLevel: number): string {
+  const lv = Math.max(0, Math.min(MAX_ENHANCE_LEVEL, Math.floor(minLevel)));
+  return setDef.bonusLabelByLevel?.[lv] ?? setDef.bonusLabel;
+}
+
+export function getRecipeSourceLabels(recipe: CraftIngredient[]): string[] {
+  const seen = new Set<string>();
+  const labels: string[] = [];
+  for (const ing of recipe) {
+    if (ing.count <= 0) continue;
+    const mat = MATERIAL_MAP[ing.materialId];
+    if (!mat) continue;
+    if (!seen.has(mat.sourceLabel)) {
+      seen.add(mat.sourceLabel);
+      labels.push(mat.sourceLabel);
+    }
+  }
+  return labels;
+}
+
+export function getEffectiveItemValues(
+  def: EquipmentDef,
+  enhanceLevel = 0,
+  evolved = false
+) {
+  const lv = Math.max(0, Math.min(MAX_ENHANCE_LEVEL, Math.floor(enhanceLevel)));
+  const evo = evolved ? getEquipmentEvolutionDef(def) : null;
+  const hpMults = getItemHpEnhanceMults(def);
+  const hpBase = def.hpBonus ?? 0;
+  const hpBonus =
+    hpBase > 0
+      ? Math.round(hpBase * hpMults[lv]) + (evo?.hpBonusDelta ?? 0)
+      : evo?.hpBonusDelta ?? 0;
+  const attackMult =
+    def.slot === 'weapon'
+      ? Number(
+          (
+            (def.attackMultByLevel
+              ? def.attackMultByLevel[lv]
+              : (def.attackMult ?? 1) * ENHANCE_ATK_MULTS[lv]) + (evo?.attackMultDelta ?? 0)
+          ).toFixed(2)
+        )
+      : undefined;
+  const weaponPostureMult =
+    def.slot === 'weapon'
+      ? Number(
+          (
+            (def.weaponPostureMultByLevel
+              ? def.weaponPostureMultByLevel[lv]
+              : (def.weaponPostureMult ?? 1)) + (evo?.weaponPostureMultDelta ?? 0)
+          ).toFixed(2)
+        )
+      : undefined;
+  const dashBase = def.dashDistanceMultByLevel ? def.dashDistanceMultByLevel[lv] : def.dashDistanceMult;
+  const dashDistanceMult =
+    dashBase !== undefined
+      ? Number((dashBase + (evo?.dashDistanceMultDelta ?? 0)).toFixed(2))
+      : undefined;
+  const moveBase = def.moveSpeedMultByLevel ? def.moveSpeedMultByLevel[lv] : def.moveSpeedMult;
+  const moveSpeedMult =
+    moveBase !== undefined
+      ? Number((moveBase + (evo?.moveSpeedMultDelta ?? 0)).toFixed(2))
+      : undefined;
+  const yellowDamageMult =
+    def.yellowDamageMult !== undefined
+      ? Number(
+          Math.max(0.5, def.yellowDamageMult + (evo?.yellowDamageMultDelta ?? 0)).toFixed(2)
+        )
+      : undefined;
+  const healBonus = def.healBonusByLevel ? def.healBonusByLevel[lv] : (def.healBonus ?? 0);
+  const flaskBase = def.flaskBonusByLevel ? def.flaskBonusByLevel[lv] : (def.flaskBonus ?? 0);
+  const flaskBonus = flaskBase + (evo?.flaskBonusDelta ?? 0);
+  const staminaRegenMult = def.staminaRegenMultByLevel
+    ? def.staminaRegenMultByLevel[lv]
+    : def.staminaRegenMult;
+  const displayName = evo ? evo.name : def.name;
+  const description = evo ? evo.description : def.description;
+  return {
+    displayName,
+    description,
+    hpBonus,
+    attackMult,
+    weaponPostureMult,
+    dashDistanceMult,
+    moveSpeedMult,
+    yellowDamageMult,
+    healBonus,
+    flaskBonus,
+    staminaRegenMult,
+    extraEffectLabel: evo?.extraEffectLabel,
+  };
+}
 
 export interface PersistedEquipmentState {
   equipped: Record<EquipmentSlot, string | null>;
   ownedIds: string[];
   upgradeLevels: Record<string, number>;
+  evolvedIds: string[];
   materials: Record<string, number>;
   rarePity: Record<string, number>;
 }
@@ -1082,6 +1791,7 @@ export function createStarterEquipmentState(): PersistedEquipmentState {
     equipped: { ...STARTER_EQUIPPED },
     ownedIds: [...STARTER_OWNED_IDS],
     upgradeLevels: {},
+    evolvedIds: [],
     materials: {},
     rarePity: {},
   };
@@ -1092,10 +1802,19 @@ export function createDevCompleteEquipmentState(): PersistedEquipmentState {
   for (const m of MATERIALS) {
     materials[m.id] = 99;
   }
+
+  const ownedIds = EQUIPMENT_LIST.map((e) => e.id);
+
   return {
     equipped: { ...STARTER_EQUIPPED },
-    ownedIds: EQUIPMENT_LIST.map((e) => e.id),
-    upgradeLevels: {},
+    ownedIds,
+    upgradeLevels: {
+      volc_head: 3,
+      volc_body: 2,
+      volc_legs: 1,
+      slime_sword: 1,
+    },
+    evolvedIds: [],
     materials,
     rarePity: {},
   };
@@ -1131,7 +1850,16 @@ export function sanitizeEquipmentState(raw: unknown): PersistedEquipmentState {
   if (obj.upgradeLevels && typeof obj.upgradeLevels === 'object') {
     for (const [k, v] of Object.entries(obj.upgradeLevels)) {
       if (EQUIPMENT_MAP[k] && typeof v === 'number' && Number.isFinite(v) && v > 0) {
-        upgradeLevels[k] = Math.floor(v);
+        upgradeLevels[k] = Math.min(MAX_ENHANCE_LEVEL, Math.floor(v));
+      }
+    }
+  }
+
+  const evolvedSet = new Set<string>();
+  if (Array.isArray(obj.evolvedIds)) {
+    for (const id of obj.evolvedIds) {
+      if (typeof id === 'string' && ownedSet.has(id) && EQUIPMENT_MAP[id]) {
+        evolvedSet.add(id);
       }
     }
   }
@@ -1158,6 +1886,7 @@ export function sanitizeEquipmentState(raw: unknown): PersistedEquipmentState {
     equipped,
     ownedIds: Array.from(ownedSet),
     upgradeLevels,
+    evolvedIds: Array.from(evolvedSet),
     materials,
     rarePity,
   };
@@ -1165,54 +1894,136 @@ export function sanitizeEquipmentState(raw: unknown): PersistedEquipmentState {
 
 export function computePlayerStats(
   equipped: Record<EquipmentSlot, string | null>,
-  _upgradeLevels: Record<string, number> = {}
+  upgradeLevels: Record<string, number> = {},
+  evolvedIds: string[] = []
 ): PlayerComputedStats {
+  const evolvedSet = new Set(evolvedIds);
   const head = equipped.head ? EQUIPMENT_MAP[equipped.head] : null;
   const body = equipped.body ? EQUIPMENT_MAP[equipped.body] : null;
   const legs = equipped.legs ? EQUIPMENT_MAP[equipped.legs] : null;
   const accessory = equipped.accessory ? EQUIPMENT_MAP[equipped.accessory] : null;
   const weapon = equipped.weapon ? EQUIPMENT_MAP[equipped.weapon] : null;
 
-  const armorHpBonus = (head?.hpBonus ?? 0) + (body?.hpBonus ?? 0) + (legs?.hpBonus ?? 0);
-  const accessoryHpBonus = accessory?.hpBonus ?? 0;
+  const headEff = head ? getEffectiveItemValues(head, upgradeLevels[head.id] ?? 0, evolvedSet.has(head.id)) : null;
+  const bodyEff = body ? getEffectiveItemValues(body, upgradeLevels[body.id] ?? 0, evolvedSet.has(body.id)) : null;
+  const legsEff = legs ? getEffectiveItemValues(legs, upgradeLevels[legs.id] ?? 0, evolvedSet.has(legs.id)) : null;
+  const accEff = accessory ? getEffectiveItemValues(accessory, upgradeLevels[accessory.id] ?? 0, evolvedSet.has(accessory.id)) : null;
+  const wepEff = weapon ? getEffectiveItemValues(weapon, upgradeLevels[weapon.id] ?? 0, evolvedSet.has(weapon.id)) : null;
 
-  // Detect active 3-piece armor set bonus (strictly one bonus effect per set)
+  const armorHpBonus = (headEff?.hpBonus ?? 0) + (bodyEff?.hpBonus ?? 0) + (legsEff?.hpBonus ?? 0);
+  const accessoryHpBonus = accEff?.hpBonus ?? 0;
+
+  // Detect active 3-piece armor set bonus (strictly one bonus effect per set).
+  // Check evolved sets first (e.g. Seraphion overrides Volcanos when all 3 pieces are evolved).
   let activeSet: EquipmentSetDef | null = null;
   for (const s of EQUIPMENT_SETS) {
+    if (!s.requiresAllEvolved) continue;
     if (
       equipped.head === s.armorIds[0] &&
       equipped.body === s.armorIds[1] &&
-      equipped.legs === s.armorIds[2]
+      equipped.legs === s.armorIds[2] &&
+      evolvedSet.has(s.armorIds[0]) &&
+      evolvedSet.has(s.armorIds[1]) &&
+      evolvedSet.has(s.armorIds[2])
     ) {
       activeSet = s;
       break;
     }
   }
+  if (!activeSet) {
+    for (const s of EQUIPMENT_SETS) {
+      if (s.requiresAllEvolved) continue;
+      if (
+        equipped.head === s.armorIds[0] &&
+        equipped.body === s.armorIds[1] &&
+        equipped.legs === s.armorIds[2]
+      ) {
+        activeSet = s;
+        break;
+      }
+    }
+  }
 
-  const setHpBonus = activeSet?.hpBonus ?? 0;
+  const activeSetMinLevel = activeSet ? getSetMinArmorLevel(activeSet, upgradeLevels) : 0;
+  const activeSetBonusLabel = activeSet ? getEffectiveSetBonusLabel(activeSet, activeSetMinLevel) : null;
+
+  const setHpBonus = activeSet
+    ? activeSet.hpBonusByLevel
+      ? activeSet.hpBonusByLevel[activeSetMinLevel]
+      : (activeSet.hpBonus ?? 0)
+    : 0;
   const maxHp = BARE_BASE_HP + armorHpBonus + accessoryHpBonus + setHpBonus;
 
+  const setGaugeBonus = activeSet
+    ? activeSet.gaugeGainBonusByLevel
+      ? activeSet.gaugeGainBonusByLevel[activeSetMinLevel]
+      : (activeSet.gaugeGainBonus ?? 0)
+    : 0;
   const gaugeGainMult = Number(
-    (BARE_GAUGE_GAIN_MULT + (activeSet?.gaugeGainBonus ?? 0) + (accessory?.gaugeGainBonus ?? 0)).toFixed(2)
+    (BARE_GAUGE_GAIN_MULT + setGaugeBonus + (accessory?.gaugeGainBonus ?? 0)).toFixed(2)
   );
   const parryGaugeBonus = accessory?.parryGaugeBonus ?? 0;
   const chargeHitGaugeBonus = accessory?.chargeHitGaugeBonus ?? 0;
 
-  const postureParryMult = 1 + (activeSet?.postureParryBonusMult ?? 0);
-  const postureChargeMult = 1 + (activeSet?.postureChargeBonusMult ?? 0);
-  const dashDistanceMult = accessory?.dashDistanceMult ?? 1.0;
-  const healBonus = activeSet?.healBonus ?? 0;
-  const yellowDamageMult = accessory?.yellowDamageMult ?? 1.0;
+  const setPostureBonus = activeSet
+    ? activeSet.postureBonusMultByLevel
+      ? activeSet.postureBonusMultByLevel[activeSetMinLevel]
+      : (activeSet.postureParryBonusMult ?? 0)
+    : 0;
+  const postureParryMult = 1 + (activeSet?.postureBonusMultByLevel ? setPostureBonus : (activeSet?.postureParryBonusMult ?? 0));
+  const postureChargeMult = 1 + (activeSet?.postureBonusMultByLevel ? setPostureBonus : (activeSet?.postureChargeBonusMult ?? 0));
+  const dashDistanceMult = accEff?.dashDistanceMult ?? 1.0;
+  const healBonus = (activeSet?.healBonus ?? 0) + (accEff?.healBonus ?? 0);
+  const setYellowMult = activeSet
+    ? activeSet.yellowDamageMultByLevel
+      ? activeSet.yellowDamageMultByLevel[activeSetMinLevel]
+      : (activeSet.yellowDamageMult ?? 1.0)
+    : 1.0;
+  const yellowDamageMult = Number(((accEff?.yellowDamageMult ?? 1.0) * setYellowMult).toFixed(2));
   const damageTakenMult = weapon?.damageTakenMult ?? 1.0;
-  const moveSpeedMult = accessory?.moveSpeedMult ?? 1.0;
-  const lowHpAttackMult = activeSet?.lowHpAttackMult ?? 1.0;
-  const lowHpThreshold = activeSet?.lowHpThreshold ?? 0;
-  const flaskBonus = accessory?.flaskBonus ?? 0;
+  const moveSpeedMult = accEff?.moveSpeedMult ?? 1.0;
+  const lowHpAttackMult = activeSet
+    ? activeSet.lowHpAttackMultByLevel
+      ? activeSet.lowHpAttackMultByLevel[activeSetMinLevel]
+      : (activeSet.lowHpAttackMult ?? 1.0)
+    : 1.0;
+  const lowHpThreshold = activeSet
+    ? activeSet.lowHpThresholdByLevel
+      ? activeSet.lowHpThresholdByLevel[activeSetMinLevel]
+      : (activeSet.lowHpThreshold ?? 0)
+    : 0;
+  const flaskBonus = accEff?.flaskBonus ?? 0;
   const surviveLethalOnce = Boolean(activeSet?.surviveLethalOnce);
-  const fatalDamageMult = activeSet?.fatalDamageMult ?? 1.0;
+  const surviveLethalHpRatio = activeSet?.surviveLethalHpRatioByLevel
+    ? activeSet.surviveLethalHpRatioByLevel[activeSetMinLevel]
+    : 0;
+  const fatalDamageMult = activeSet
+    ? activeSet.fatalDamageMultByLevel
+      ? activeSet.fatalDamageMultByLevel[activeSetMinLevel]
+      : (activeSet.fatalDamageMult ?? 1.0)
+    : 1.0;
   const freeWireStamina = Boolean(accessory?.freeWireStamina);
+  const staminaRegenMult = accEff?.staminaRegenMult ?? 1.0;
   const rangedChargeMagic = Boolean(weapon?.rangedChargeMagic);
-  const attackSpeedMult = weapon?.attackSpeedMult ?? 1.0;
+  const wepEvo = weapon && evolvedSet.has(weapon.id) ? getEquipmentEvolutionDef(weapon) : null;
+  const accEvo = accessory && evolvedSet.has(accessory.id) ? getEquipmentEvolutionDef(accessory) : null;
+  const attackSpeedMult = Number(
+    ((weapon?.attackSpeedMult ?? 1.0) + (wepEvo?.attackSpeedMultDelta ?? 0)).toFixed(2)
+  );
+  const chargeSpeedMult = activeSet
+    ? activeSet.chargeSpeedMultByLevel
+      ? activeSet.chargeSpeedMultByLevel[activeSetMinLevel]
+      : (activeSet.chargeSpeedMult ?? 1.0)
+    : 1.0;
+  const dualBladeCombo4 =
+    equipped.weapon === 'volc_sword' &&
+    evolvedSet.has('volc_sword') &&
+    equipped.accessory === 'volc_emblem' &&
+    evolvedSet.has('volc_emblem');
+  const comboCount = dualBladeCombo4 ? 4 : (weapon?.comboCount ?? 3);
+  const comboReachSteps = dualBladeCombo4
+    ? ([34, 36, 40, 46] as unknown as [number, number, number])
+    : weapon?.comboReachSteps;
 
   return {
     baseHp: BARE_BASE_HP,
@@ -1221,13 +2032,14 @@ export function computePlayerStats(
     maxHp,
     activeSetId: activeSet?.id ?? null,
     activeSetName: activeSet?.name ?? null,
-    activeSetBonusLabel: activeSet?.bonusLabel ?? null,
+    activeSetBonusLabel,
+    activeSetMinLevel,
     gaugeGainMult,
     parryGaugeBonus,
     chargeHitGaugeBonus,
-    attackMult: weapon?.attackMult ?? 0.9, // bare rusty shortblade is slightly weaker than traveler sword
+    attackMult: wepEff?.attackMult ?? 0.9, // bare rusty shortblade is slightly weaker than traveler sword
     attackSpeedMult,
-    comboReachSteps: weapon?.comboReachSteps,
+    comboReachSteps,
     healBonus,
     yellowDamageMult,
     damageTakenMult,
@@ -1236,21 +2048,29 @@ export function computePlayerStats(
     lowHpThreshold,
     flaskBonus,
     surviveLethalOnce,
+    surviveLethalHpRatio,
     fatalDamageMult,
     freeWireStamina,
+    staminaRegenMult,
     rangedChargeMagic,
     dashDistanceMult,
     postureParryMult,
     postureChargeMult,
-    comboCount: weapon?.comboCount ?? 3,
-    weaponName: weapon?.name ?? '錆びた短剣（未装備）',
-    weaponPowerLabel: weapon?.powerLabel ?? '低め',
-    weaponIntervalLabel: weapon?.intervalLabel ?? 'ふつう',
-    weaponComboLabel: weapon?.comboLabel ?? '三段切り',
-    weaponPalette: weapon?.weaponPalette ?? BARE_WEAPON_PALETTE,
-    accessoryVisualStyle: accessory?.accessoryVisualStyle ?? 'none',
-    accessoryPrimaryColor: accessory?.accessoryPrimaryColor ?? '#ff3355',
-    accessoryAccentColor: accessory?.accessoryAccentColor ?? '#ff7799',
+    weaponPostureMult: wepEff?.weaponPostureMult ?? 1.0,
+    comboCount,
+    chargeSpeedMult,
+    dualBladeCombo4,
+    evolvedIds: [...evolvedIds],
+    weaponName: wepEff?.displayName ?? '錆びた短剣（未装備）',
+    weaponPowerLabel: wepEvo?.powerLabel ?? weapon?.powerLabel ?? '低め',
+    weaponIntervalLabel: wepEvo?.intervalLabel ?? weapon?.intervalLabel ?? 'ふつう',
+    weaponComboLabel: dualBladeCombo4
+      ? '双剣四段斬り'
+      : (wepEvo?.comboLabel ?? weapon?.comboLabel ?? '三段切り'),
+    weaponPalette: wepEvo?.weaponPalette ?? weapon?.weaponPalette ?? BARE_WEAPON_PALETTE,
+    accessoryVisualStyle: accEvo?.accessoryVisualStyle ?? accessory?.accessoryVisualStyle ?? 'none',
+    accessoryPrimaryColor: accEvo?.accessoryPrimaryColor ?? accessory?.accessoryPrimaryColor ?? '#ff3355',
+    accessoryAccentColor: accEvo?.accessoryAccentColor ?? accessory?.accessoryAccentColor ?? '#ff7799',
     equippedHeadId: equipped.head,
     equippedBodyId: equipped.body,
     equippedLegsId: equipped.legs,
@@ -1264,9 +2084,10 @@ export function buildEquipmentSnapshot(state: PersistedEquipmentState): Equipmen
     equipped: { ...state.equipped },
     ownedIds: [...state.ownedIds],
     upgradeLevels: { ...state.upgradeLevels },
+    evolvedIds: [...state.evolvedIds],
     materials: { ...state.materials },
     rarePity: { ...state.rarePity },
-    stats: computePlayerStats(state.equipped, state.upgradeLevels),
+    stats: computePlayerStats(state.equipped, state.upgradeLevels, state.evolvedIds),
   };
 }
 
@@ -1278,6 +2099,34 @@ export function canCraftEquipment(
   if (!def.recipe || def.recipe.length === 0) return false;
   if (ownedIds.includes(def.id)) return false;
   return def.recipe.every((ing) => (materials[ing.materialId] ?? 0) >= ing.count);
+}
+
+export function canEnhanceEquipment(
+  def: EquipmentDef,
+  ownedIds: string[],
+  upgradeLevels: Record<string, number>,
+  materials: Record<string, number>
+): boolean {
+  if (!ownedIds.includes(def.id)) return false;
+  const lv = upgradeLevels[def.id] ?? 0;
+  if (lv >= MAX_ENHANCE_LEVEL) return false;
+  const recipe = getEnhanceRecipe(def, lv);
+  if (recipe.length === 0) return false;
+  return recipe.every((ing) => ing.count <= 0 || (materials[ing.materialId] ?? 0) >= ing.count);
+}
+
+export function canEvolveEquipment(
+  def: EquipmentDef,
+  ownedIds: string[],
+  _upgradeLevels: Record<string, number>,
+  evolvedIds: string[],
+  materials: Record<string, number>
+): boolean {
+  if (!ownedIds.includes(def.id)) return false;
+  if (evolvedIds.includes(def.id)) return false;
+  const evo = getEquipmentEvolutionDef(def);
+  if (!evo) return false;
+  return evo.recipe.every((ing) => ing.count <= 0 || (materials[ing.materialId] ?? 0) >= ing.count);
 }
 
 export function rollBossDrops(
@@ -1337,4 +2186,115 @@ export function rollBossDrops(
 export function compareBossRank(a: BossRank, b: BossRank): number {
   const order: Record<BossRank, number> = { S: 4, A: 3, B: 2, C: 1 };
   return order[a] - order[b];
+}
+
+export interface MaterialRankDropRow {
+  rank: BossRank;
+  countLabel: string;
+  chancePct: number;
+  pity?: number;
+}
+
+export interface MaterialDropInfo {
+  bossId: string;
+  bossLabel: string;
+  isRare: boolean;
+  ranks: MaterialRankDropRow[];
+}
+
+export function getMaterialDropInfo(materialId: string): MaterialDropInfo | null {
+  const mat = MATERIAL_MAP[materialId];
+  if (!mat) return null;
+  const table = BOSS_DROP_TABLES[mat.sourceBossId];
+  if (!table) return null;
+  const ranksOrder: BossRank[] = ['C', 'B', 'A', 'S'];
+
+  if (table.rare.materialId === materialId) {
+    return {
+      bossId: mat.sourceBossId,
+      bossLabel: mat.sourceLabel,
+      isRare: true,
+      ranks: ranksOrder.map((rank) => ({
+        rank,
+        countLabel: '×1',
+        chancePct: Math.round(table.rare.chanceByRank[rank] * 100),
+        pity: table.rare.pityByRank[rank],
+      })),
+    };
+  }
+
+  return {
+    bossId: mat.sourceBossId,
+    bossLabel: mat.sourceLabel,
+    isRare: false,
+    ranks: ranksOrder.map((rank) => {
+      const found = table.common[rank].find((e) => e.materialId === materialId);
+      if (!found) {
+        return { rank, countLabel: '—', chancePct: 0 };
+      }
+      return {
+        rank,
+        countLabel: found.min === found.max ? `×${found.min}` : `×${found.min}〜${found.max}`,
+        chancePct: Math.round(found.chance * 100),
+      };
+    }),
+  };
+}
+
+export interface MaterialUsageEntry {
+  itemId: string;
+  itemName: string;
+  slot: EquipmentSlot;
+  bossId: string;
+  seriesName: string;
+  kind: 'CRAFT' | 'ENHANCE';
+  enhanceTargetLevel?: number; // 1 | 2 | 3
+  count: number;
+}
+
+export function getMaterialUsages(materialId: string): MaterialUsageEntry[] {
+  const out: MaterialUsageEntry[] = [];
+  const slotOrder: EquipmentSlot[] = ['weapon', 'head', 'body', 'legs', 'accessory'];
+  for (const series of FORGE_BOSS_SERIES) {
+    if (series.unimplemented) continue;
+    for (const slot of slotOrder) {
+      const itemId = series.itemIds[slot];
+      if (!itemId) continue;
+      const def = EQUIPMENT_MAP[itemId];
+      if (!def) continue;
+
+      if (def.recipe) {
+        const match = def.recipe.find((r) => r.materialId === materialId && r.count > 0);
+        if (match) {
+          out.push({
+            itemId,
+            itemName: def.name,
+            slot,
+            bossId: series.bossId,
+            seriesName: series.seriesName,
+            kind: 'CRAFT',
+            count: match.count,
+          });
+        }
+      }
+
+      for (let lv = 0; lv < MAX_ENHANCE_LEVEL; lv++) {
+        const rec = getEnhanceRecipe(def, lv);
+        const match = rec.find((r) => r.materialId === materialId && r.count > 0);
+        if (match) {
+          out.push({
+            itemId,
+            itemName: def.name,
+            slot,
+            bossId: series.bossId,
+            seriesName: series.seriesName,
+            kind: 'ENHANCE',
+            enhanceTargetLevel: lv + 1,
+            count: match.count,
+          });
+        }
+      }
+    }
+  }
+  return out;
 }

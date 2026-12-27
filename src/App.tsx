@@ -7,8 +7,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ContinentMapUI } from './components/ContinentMapUI';
 import { ControlsModal } from './components/ControlsModal';
 import { DevModeModal } from './components/DevModeModal';
-import { EquipmentModal } from './components/EquipmentModal';
 import { EquipmentScreen } from './components/EquipmentScreen';
+import { ForgeWorkshopScreen } from './components/ForgeWorkshopScreen';
 import { TitleScreen } from './components/TitleScreen';
 import { TrainingHUD } from './components/TrainingHUD';
 import { VictoryOverlay } from './components/VictoryOverlay';
@@ -148,6 +148,14 @@ export default function App() {
 
   const handleCraftItem = useCallback((itemId: string) => {
     return engineRef.current?.craftItem(itemId) ?? false;
+  }, []);
+
+  const handleEnhanceItem = useCallback((itemId: string) => {
+    return engineRef.current?.enhanceItem(itemId) ?? false;
+  }, []);
+
+  const handleEvolveItem = useCallback((itemId: string) => {
+    return engineRef.current?.evolveItem(itemId) ?? false;
   }, []);
 
   const handleRetryVictory = useCallback(() => {
@@ -378,14 +386,14 @@ export default function App() {
           onClose={closeEquipScreen}
         />
 
-        <EquipmentModal
+        <ForgeWorkshopScreen
           isOpen={snapshot.devMode && forgeModalOpen}
-          mode="FORGE"
-          initialTab="CRAFT"
           equipment={snapshot.equipment}
-          devMode={snapshot.devMode}
-          onEquip={handleEquipItem}
+          records={snapshot.records}
           onCraft={handleCraftItem}
+          onEnhance={handleEnhanceItem}
+          onEvolve={handleEvolveItem}
+          onEquip={handleEquipItem}
           onSwitchToEquipScreen={switchForgeToEquip}
           onClose={closeForgeModal}
         />

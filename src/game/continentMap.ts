@@ -2010,20 +2010,19 @@ export function drawContinentMap(
   // 12. Walking player sprite (reflects equipped outfit & accessory when provided)
   const ps = playerVisual?.sprites ?? PixelArt.playerSprites;
   if (ps) {
-    const spr = walker.isMoving
-      ? Math.floor(walker.walkCycle) % 2 === 0
-        ? ps.run1
-        : ps.run2
-      : ps.idle;
+    let spr = ps.idle;
+    if (walker.isMoving) {
+      const ps4 = ps as { run1: HTMLCanvasElement; run2: HTMLCanvasElement; run3?: HTMLCanvasElement; run4?: HTMLCanvasElement };
+      if (ps4.run3 && ps4.run4) {
+        const idx = Math.floor(walker.walkCycle * 1.4) % 4;
+        spr = idx === 0 ? ps4.run1 : idx === 1 ? ps4.run2 : idx === 2 ? ps4.run3 : ps4.run4;
+      } else {
+        spr = Math.floor(walker.walkCycle) % 2 === 0 ? ps4.run1 : ps4.run2;
+      }
+    }
     const px = Math.round(walker.x);
-    const bob = walker.isMoving
-      ? Math.floor(walker.walkCycle) % 2 === 0
-        ? -1
-        : 0
-      : Math.sin(now * 0.005) > 0.3
-        ? -1
-        : 0;
-    const py = Math.round(walker.y + bob);
+    // Keep feet strictly planted on the ground while idle and moving (run2/run4 already bob torso internally)
+    const py = Math.round(walker.y);
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
     ctx.fillRect(px - 6, Math.round(walker.y) + 1, 12, 3);
@@ -2044,7 +2043,8 @@ export function drawContinentMap(
           stats.equippedBodyId,
           stats.accessoryPrimaryColor,
           stats.accessoryAccentColor,
-          walker.isMoving
+          walker.isMoving,
+          stats.equippedLegsId
         );
       } else if (stats.accessoryVisualStyle === 'abyss_cloak') {
         drawAbyssCloakPreview(
@@ -2069,7 +2069,7 @@ export function drawContinentMap(
         drawChibiSlime(
           ctx,
           -13,
-          -bob,
+          0,
           1,
           now,
           walker.isMoving,
@@ -2086,7 +2086,8 @@ export function drawContinentMap(
           walker.isMoving,
           stats.accessoryPrimaryColor,
           stats.accessoryAccentColor,
-          stats.equippedBodyId
+          stats.equippedBodyId,
+          stats.equippedLegsId
         );
       } else if (stats.accessoryVisualStyle === 'elder_core') {
         drawFloatingElderCore(
@@ -2106,7 +2107,9 @@ export function drawContinentMap(
           1,
           now,
           stats.accessoryPrimaryColor,
-          stats.accessoryAccentColor
+          stats.accessoryAccentColor,
+          stats.equippedBodyId,
+          stats.equippedLegsId
         );
       }
 

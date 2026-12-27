@@ -1,12 +1,23 @@
 import { EQUIPMENT_MAP } from './equipmentData';
 import { AccessoryVisualStyle, EquipmentSlot, PlayerWeaponVisualPalette } from './types';
 
-export type PlayerPoseKey = 'idle' | 'run1' | 'run2' | 'jump' | 'attack' | 'parry' | 'plunge';
+export type PlayerPoseKey =
+  | 'idle'
+  | 'run1'
+  | 'run2'
+  | 'run3'
+  | 'run4'
+  | 'jump'
+  | 'attack'
+  | 'parry'
+  | 'plunge';
 
 export interface PlayerSpriteSet {
   idle: HTMLCanvasElement;
   run1: HTMLCanvasElement;
   run2: HTMLCanvasElement;
+  run3: HTMLCanvasElement;
+  run4: HTMLCanvasElement;
   jump: HTMLCanvasElement;
   attack: HTMLCanvasElement;
   parry: HTMLCanvasElement;
@@ -17,10 +28,10 @@ export interface PlayerSpriteSet {
 
 const BASE_ANCHOR_X = 12;
 const BASE_ANCHOR_Y = 23;
-const SPRITE_W = 38;
-const SPRITE_H = 26;
-const ANCHOR_X = 17;
-const ANCHOR_Y = 25; // +2px top headroom for jump/plunge horn & crown outlines; feet stay anchored to ground_y
+const SPRITE_W = 42;
+const SPRITE_H = 35;
+const ANCHOR_X = 19;
+const ANCHOR_Y = 34; // +11px top headroom for exact 16x32 Ashura armor + jump/plunge outlines; feet stay anchored to ground_y
 
 const OUTLINE_HEX = '#090a12';
 const SAND_OUTLINE_HEX = '#0b0c10';
@@ -63,27 +74,51 @@ const POSE_RIGS: Record<PlayerPoseKey, PoseRig> = {
     frontArm: [14, 12, 16, 15],
     sword: { x: 16, y: 14, dir: 'REST_SIDE' },
   },
+  // 4-frame sprint cycle: Stride A (low) -> Passing A (high -1px) -> Stride B (low, swapped legs) -> Passing B (high -1px)
+  // NOTE: legs ALWAYS stay anchored to the floor line (baseTorsoY=13 -> foot sole y=33) so planted boots NEVER float!
   run1: {
     headX: 13,
     headY: 7,
     torsoX: 12,
     torsoY: 13,
-    backLeg: [10, 16, 7, 20],
-    frontLeg: [13, 16, 16, 21],
+    backLeg: [10, 16, 6, 21],
+    frontLeg: [13, 16, 17, 21],
     backArm: [9, 12, 7, 14],
-    frontArm: [14, 12, 16, 14],
-    sword: { x: 15, y: 14, dir: 'RUN' },
+    frontArm: [14, 12, 17, 13],
+    sword: { x: 7, y: 14, dir: 'RUN' },
   },
   run2: {
     headX: 13,
-    headY: 8,
+    headY: 6,
+    torsoX: 12,
+    torsoY: 12,
+    backLeg: [10, 16, 11, 21],
+    frontLeg: [13, 16, 15, 19],
+    backArm: [9, 11, 8, 14],
+    frontArm: [14, 11, 15, 13],
+    sword: { x: 8, y: 13, dir: 'REST_BACK' },
+  },
+  run3: {
+    headX: 13,
+    headY: 7,
     torsoX: 12,
     torsoY: 13,
-    backLeg: [10, 16, 11, 21],
-    frontLeg: [13, 16, 14, 20],
+    backLeg: [10, 16, 17, 21],
+    frontLeg: [13, 16, 6, 21],
     backArm: [9, 12, 8, 15],
-    frontArm: [14, 12, 15, 15],
-    sword: { x: 15, y: 14, dir: 'REST_BACK' },
+    frontArm: [14, 12, 13, 14],
+    sword: { x: 8, y: 15, dir: 'RUN' },
+  },
+  run4: {
+    headX: 13,
+    headY: 6,
+    torsoX: 12,
+    torsoY: 12,
+    backLeg: [10, 16, 14, 19],
+    frontLeg: [13, 16, 11, 21],
+    backArm: [9, 11, 8, 13],
+    frontArm: [14, 11, 16, 12],
+    sword: { x: 8, y: 14, dir: 'REST_BACK' },
   },
   jump: {
     headX: 12,
@@ -114,19 +149,19 @@ const POSE_RIGS: Record<PlayerPoseKey, PoseRig> = {
     torsoY: 13,
     backLeg: [10, 16, 8, 21],
     frontLeg: [14, 16, 16, 21],
-    backArm: [10, 12, 12, 13],
+    backArm: [9, 12, 9, 14],
     frontArm: [14, 12, 17, 13],
-    sword: { x: 17, y: 13, dir: 'PARRY' },
+    sword: { x: 18, y: 13, dir: 'PARRY' },
   },
   plunge: {
     headX: 12,
     headY: 6,
     torsoX: 12,
     torsoY: 12,
-    backLeg: [10, 15, 10, 18],
-    frontLeg: [13, 15, 14, 18],
-    backArm: [10, 11, 11, 14],
-    frontArm: [14, 11, 13, 14],
+    backLeg: [10, 15, 9, 18],
+    frontLeg: [13, 15, 15, 18],
+    backArm: [10, 11, 11, 13],
+    frontArm: [14, 11, 13, 13],
     sword: { x: 12, y: 15, dir: 'PLUNGE' },
   },
 };
@@ -208,17 +243,17 @@ const ELDER_BODY_MAP = [
   'k23k12GG21k32k', // 8  sleeves end + robe waist flares cleanly below belt
 ];
 
-// Dynamic pose torso without custom arms (arms drawn via drawArm)
+// Dynamic pose torso keeping iconic upturned winged emerald-gold pauldrons (arms attach cleanly underneath)
 const ELDER_BODY_NO_ARMS_MAP = [
-  '...k1gkkkg1k..', // 0  collar rim
-  '..k2g1111g2k..', // 1  upper chest + gorget
-  '..k11g33g11k..', // 2  emerald chest frame
+  'Yk3k1gkkkgk3kY', // 0  sharp upturned gold-tipped emerald shoulder crests
+  'G332g1111g233G', // 1  sweeping winged pauldrons + dark armored collar
+  'kYGg1g33g1gGGk', // 2  gold pauldron rims + upper emerald chest frame
   '...k2GWEG2k...', // 3  crystal apex
   '...k2GWEG2k...', // 4  crystal heart
   '...k2GEeG2k...', // 5  crystal base
   '...k1g33g1k...', // 6  lower cuirass
-  '..kgG22Ggk..', // 7  golden waist belt
-  '..k12GG21k..', // 8  upper robe waist
+  '...kgG22Ggk...', // 7  golden waist belt
+  '...k12GG21k...', // 8  upper robe waist
 ];
 
 // 1:1 transcription from attached reference image: long gold-trimmed emerald robe over golden boots (12x6, idle)
@@ -231,71 +266,73 @@ const ELDER_LEGS_MAP = [
   '..kGYkkYGk..', // 5  golden boot tips resting flush on floor
 ];
 
-// Dark Asura palette: crisp charcoal-obsidian war-god steel + violet lightning + crimson lotus + antique gold trim
+// Dark Asura palette sampled directly from the user's attached image (matte charcoal-black armor, warm gold trim, vivid crimson accents)
 const ASHURA_PAL: Record<string, string> = {
-  k: '#090a12', // crisp outline & divider
-  v: '#05040a', // deep shadowed helm interior
-  '1': '#1d1b2c', // deep obsidian armor shadow
-  '2': '#312c4d', // main dark indigo-obsidian plate (pops cleanly against dark bg)
-  '3': '#4c4573', // lit obsidian bevel
-  s: '#9ba3c7', // cool steel edge highlight
-  g: '#8a6f2e', // muted antique gold shadow
-  G: '#d4b157', // muted antique gold crest/guard
-  Y: '#f6df8c', // bright gold tip glint
-  p: '#7a25c4', // deep violet shade
-  V: '#c45cff', // vivid violet lightning
-  L: '#ebbdff', // bright electric lavender glint
-  r: '#c2185b', // deep crimson lotus
-  R: '#ff3388', // glowing crimson core / eyes
-  W: '#ffd6e8', // hot pale rose pinpoint glint
+  k: '#080910', // exact crisp charcoal-black outline & visor void
+  '1': '#13141b', // exact deep charcoal armor shadow
+  '2': '#26262d', // exact mid charcoal armor plate
+  '3': '#383743', // exact subtle bevel highlight
+  d: '#28171c', // exact subtle dark maroon-brown katana grip arm shadow
+  g: '#ac813a', // exact antique warm gold shadow
+  G: '#e0ae4c', // exact warm samurai gold trim
+  Y: '#fece69', // exact sunlit gold highlight
+  r: '#a72445', // exact deep crimson cross sides & skirt dots
+  R: '#fe2d56', // exact vivid crimson eye & vertical cross
+  W: '#ff6688', // exact hot pink cross center core
 };
 
-// Symmetrical obsidian samurai kabuto with sweeping violet-tipped oni horns, gold crescent maedate & twin crimson eyes (12x8)
+// 1:1 native-scale compact Ashura kabuto (16x9): sharp curved oni horns, gold V-maedate, flared left shikoro, single crimson eye, menpo jaw
 const ASHURA_HEAD_MAP = [
-  '.k........k.', // 0  horn tips outline
-  'kLk..kk..kLk', // 1  electric violet horn tips + crown apex
-  '.kVkkGGkkVk.', // 2  violet horn shafts + centered gold maedate base
-  '..k2GYYG2k..', // 3  sharp golden crescent crest across brow
-  '..k232232k..', // 4  flared obsidian brow plate
-  '..k1vRvRvk..', // 5  deep void visor with twin glowing crimson eyes
-  '..k21vv12k..', // 6  iron menpo cheek guards
-  '...kk11kk...', // 7  crisp chin divider meeting torso collar
+  '..k..........k..', // 0  sharp outward-curving oni horn tips
+  '..k2k.kkkk.k2k..', // 1  curved horn shafts + kabuto dome top
+  '...k11kY1Yk11k..', // 2  horn base + crisp symmetric golden V-maedate forks
+  '...k111gYg11k...', // 3  golden V-maedate mid
+  '...k1123G321k...', // 4  kabuto visor brow bevel + V-crest tip
+  '..k123kkkkkRkk..', // 5  left shikoro + void visor + crimson eye (top)
+  '.k123kkkkkkRkk..', // 6  flared left shikoro + void visor + crimson eye (bottom)
+  '..kkkk12221kkk..', // 7  menpo jaw bar
+  '...kkkk122kkk...', // 8  chin outline locking flush onto collarSeamRelY
 ];
 
-// Symmetrical layered war-god pauldrons rimmed in violet lightning, crimson chest sigil & armored kusazuri waist (14x9, idle)
+// 1:1 exact pixel transcription from user's attached image (16x10, rows 13..22): angled gold V-collar, shoulder bands, 3x3 crimson cross, gold forearm dot, curved U-belt
 const ASHURA_BODY_MAP = [
-  'Vk3k12kk21k3kV', // 0  upturned violet-tipped sode shoulder crests
-  'p322k1221k223p', // 1  heavy armored pauldrons + dark collar seam
-  'kVs1k3sR3k1sVk', // 2  violet rims + glowing crimson chest sigil top
-  '.k11k2RWRk11k.', // 3  obsidian upper torso + radiant crimson core
-  'k12k12rRr21k2k', // 4  gauntlet arms + tapered crimson war-sigil
-  'k22k122g221k2k', // 5  iron waist plates + antique gold clasp
-  'k2rk1gG2Gg1krk', // 6  crimson wrist wraps + armored belt
-  'k32k1221221k2k', // 7  layered kusazuri waist trim
-  '.kkk12pp21kkkk', // 8  fists + symmetrical violet waist hem locked flush above legs
+  '..kkkkgkkkgkkk..', // 0  angled golden collar top
+  '..k11gkgGgkg11k.', // 1  golden gorget bar
+  '.k132k12321k12k.', // 2  rounded dark pauldrons + upper chestplate
+  '.kgGkk12R21kGgk.', // 3  horizontal gold shoulder bands + crimson cross top
+  '.kkkkk1rWr1kkdk.', // 4  dark gauntlets + glowing crimson 3x3 cross core
+  '.k112k12R21kkdk.', // 5  dark arms + crimson cross bottom
+  '.k1Gkg11111gk1k.', // 6  1px left forearm gold dot + belt side corners
+  '..k12kgGGGgk2k..', // 7  curved golden U-shaped waist belt
+  '..k12k21232k2k..', // 8  lower cuirass below belt
+  '..kkkk1k111k1k..', // 9  waist seam locking flush onto kusazuri
 ];
 
-// Dynamic pose torso without custom arms (arms drawn via drawArm)
+// Dynamic pose torso keeping full-width rounded dark pauldrons + horizontal gold shoulder bands
 const ASHURA_BODY_NO_ARMS_MAP = [
-  '...k12kk21k...', // 0  collar rim
-  '..k12s22s21k..', // 1  upper chest armor
-  '...k3sRR3k....', // 2  crimson sigil apex
-  '...k2RWR2k....', // 3  radiant crimson core
-  '...k2rRr2k....', // 4  sigil base
-  '...k12g22k....', // 5  waist plate
-  '..k1gG2Gg1k...', // 6  gold clasp belt
-  '..k1221221k...', // 7  kusazuri trim
-  '..k12pp21k....', // 8  hem joining legs
+  '..kkkkgkkkgkkk..', // 0  angled golden collar top
+  '..k11gkgGgkg11k.', // 1  golden gorget bar
+  '.k132k12321k12k.', // 2  full-width rounded dark pauldrons + upper chestplate
+  '.kgGkk12R21kGgk.', // 3  horizontal gold shoulder bands + crimson cross top
+  '..kk.k1rWr1k.k..', // 4  under-pauldron seam + glowing crimson 3x3 cross core
+  '.....k12R21k....', // 5  crimson cross bottom
+  '.....g11111g....', // 6  belt side corners
+  '.....kgGGGgk....', // 7  curved golden U-shaped waist belt
+  '.....k21232k....', // 8  lower cuirass below belt
+  '.....k1k111k....', // 9  waist seam locking flush onto kusazuri
 ];
 
-// Separated obsidian greaves with violet knee highlights, crimson ankle lacing & steel sabatons (10x6, idle)
+// 1:1 exact pixel transcription from user's attached image (16x9, rows 23..31): staggered 3-panel kusazuri w/ crimson dots, thick shin guards, flared boots
 const ASHURA_LEGS_MAP = [
-  '.k12kk21k.', // 0  upper thigh plates directly beneath kusazuri
-  '.k2VkkV2k.', // 1  vivid violet knee-guard crests
-  '.k23kk32k.', // 2  shin bevels with crisp leg gap
-  '.k1rkk1rk.', // 3  crimson ankle lacing
-  'k23skks32k', // 4  flared steel-trimmed sabatons
-  'kkkkkkkkkk', // 5  crisp flat floor contact outline
+  '..kk123k233k21k.', // 0  three-panel obsidian kusazuri upper
+  '.kkr2rkk222kkrk.', // 1  left (r2r) & right (r) crimson dots w/ crisp outer outline
+  '..kkkk1kr2rk1kk.', // 2  center panel 1px lower w/ crimson dots (r2r)
+  '...kkkk1kk11kkk.', // 3  kusazuri bottom hem
+  '...k121k..kk2k..', // 4  upper greaves with clean leg gap
+  '...k12k...k12kk.', // 5  obsidian shin guards
+  '..k122k...k1123k', // 6  flared boot tops (left toe left, right toe right)
+  '..k122k...k1111k', // 7  flared dark armored boots
+  '..kkkkk...kkkkkk', // 8  crisp flat floor contact outline
 ];
 
 function plotMap(
@@ -343,16 +380,17 @@ const SAND_BODY_MAP = [
   'kmkk..........',
 ];
 
+// Dynamic pose torso keeping broad rounded bone-rimmed pauldrons matching idle silhouette
 const SAND_BODY_NO_ARMS_MAP = [
-  '.....kkmkdd...',
-  '.....kddddk...',
-  '....kmhhohhd..',
-  '....kmhoyomk..',
-  '....kddddoddk.',
-  '....kddmhmhk..',
-  '....kddmhdk...',
-  '....kkmddmk...',
-  '..............',
+  '.kwhdkkmkddmk.', // 0  bone-rimmed broad pauldrons + collar
+  'kdmhhkddddkmmk', // 1  rounded mahogany shoulder domes
+  'khhdkmhhohhdkh', // 2  lower pauldron rims + fiery solar core top
+  '..k.kmhoyomk..', // 3  solar core mid
+  '....kddddoddk.', // 4  dark chestplate lower
+  '....kddmhmhk..', // 5  waist armor
+  '....kddmhdk...', // 6  lower waist
+  '....kkmddmk...', // 7  belt seam
+  '..............', // 8
 ];
 
 const SAND_LEGS_MAP = [
@@ -393,20 +431,64 @@ const SAND_SWORD_MAP = [
   '.k.k.......',
 ];
 
+// ============================================================
+// Per-Equipment Visual Anchor Registry
+// Every new head, body, legs, or weapon MUST register its neck/chin,
+// waist, hand, and grip anchor coordinates here so mixing any pieces
+// across sets stays seamlessly aligned with zero gaps or overlaps.
+// ============================================================
+
+export interface HeadVisualAnchors {
+  /** Bottom chin/neck-seam row relative to rig.headY (snaps flush onto body.collarSeamRelY) */
+  chinBottomRelY: number;
+  /** Optional horizontal nudge relative to rig.headX to center the chin/neck over collars */
+  neckOffsetX: number;
+}
+
+const DEFAULT_HEAD_ANCHORS: HeadVisualAnchors = {
+  chinBottomRelY: 1,
+  neckOffsetX: 0,
+};
+
+const HEAD_VISUAL_ANCHORS: Record<string, HeadVisualAnchors> = {
+  trav_head: { chinBottomRelY: 2, neckOffsetX: 0 },
+  slime_head: { chinBottomRelY: 2, neckOffsetX: 0 },
+  volc_head: { chinBottomRelY: 1, neckOffsetX: 0 },
+  sand_head: { chinBottomRelY: 0, neckOffsetX: 0 },
+  elder_head: { chinBottomRelY: 0, neckOffsetX: 0 },
+  ashura_head: { chinBottomRelY: 1, neckOffsetX: 0 },
+  seraph_head: { chinBottomRelY: 1, neckOffsetX: 0 },
+};
+
+export function getHeadVisualAnchors(headId: string | null | undefined): HeadVisualAnchors {
+  if (!headId) return DEFAULT_HEAD_ANCHORS;
+  return HEAD_VISUAL_ANCHORS[headId] ?? DEFAULT_HEAD_ANCHORS;
+}
+
 export interface BodyVisualAnchors {
   /** Collar band style drawn on top of torso/neck seam for trav_cloak */
   collarStyle: 'standard' | 'thin';
   /** Collar rectangle relative to rig.torsoX, rig.torsoY */
   neckCollar: [number, number, number, number];
+  /** Target row relative to rig.torsoY where any head's chinBottomRelY snaps flush */
+  collarSeamRelY: number;
+  /** Bottom waist row relative to rig.torsoY (snaps flush right above legs.waistTopRelY) */
+  waistBottomRelY: number;
+  /** Optional bottom waist row specifically for dynamic (NO_ARMS) torso maps when different from idle */
+  dynamicWaistBottomRelY?: number;
+  /** Vertical offset applied to dynamic-pose arms/hands relative to default rig arms */
+  armOffsetY: number;
   /** Scarf ribbon tail root relative to footX, footY (facing right) */
   scarfTailRoot: [number, number];
-  /** Right-hand grip anchor for REST_SIDE weapons relative to rig.torsoX, rig.torsoY */
+  /** Right-hand fist anchor for REST_SIDE weapons relative to rig.torsoX, rig.torsoY */
   weaponHandIdle: [number, number];
+  /** Optional offset for back-mounted halo center relative to footX, footY (facing right) */
+  haloOffset: [number, number];
   /** Horizontal offset applied to back-mounted tail relative to footX (facing right) */
   backTailOffsetX: number;
   /** Whether torso draws its own arms during idle pose */
   hasCustomIdleArms: boolean;
-  /** Collar top Y relative to rig.torsoY (used to align taller/shorter helmets without neck gaps) */
+  /** Collar top Y relative to rig.torsoY */
   collarTopRelY: number;
   /** Whether torso already includes a high collar/black neck divider needing thin scarf drawn after head */
   usesHighCollar: boolean;
@@ -417,8 +499,12 @@ export interface BodyVisualAnchors {
 const DEFAULT_BODY_ANCHORS: BodyVisualAnchors = {
   collarStyle: 'standard',
   neckCollar: [-4, -3, 7, 2],
+  collarSeamRelY: -4,
+  waistBottomRelY: 2,
+  armOffsetY: 0,
   scarfTailRoot: [-4, -13],
   weaponHandIdle: [4, 1],
+  haloOffset: [-1, -13],
   backTailOffsetX: 1,
   hasCustomIdleArms: false,
   collarTopRelY: -3,
@@ -436,8 +522,13 @@ const BODY_VISUAL_ANCHORS: Record<string, BodyVisualAnchors> = {
   volc_body: {
     collarStyle: 'thin',
     neckCollar: [-2, -5, 5, 1],
+    collarSeamRelY: -5,
+    waistBottomRelY: 3,
+    dynamicWaistBottomRelY: 3,
+    armOffsetY: -2,
     scarfTailRoot: [-5, -15],
     weaponHandIdle: [4, 1],
+    haloOffset: [-1, -13],
     backTailOffsetX: 0,
     hasCustomIdleArms: true,
     collarTopRelY: -5,
@@ -447,8 +538,13 @@ const BODY_VISUAL_ANCHORS: Record<string, BodyVisualAnchors> = {
   sand_body: {
     collarStyle: 'thin',
     neckCollar: [-2, -5, 5, 1],
+    collarSeamRelY: -6,
+    waistBottomRelY: 3,
+    dynamicWaistBottomRelY: 2,
+    armOffsetY: -2,
     scarfTailRoot: [-5, -15],
     weaponHandIdle: [5, 1],
+    haloOffset: [-1, -13],
     backTailOffsetX: 0,
     hasCustomIdleArms: true,
     collarTopRelY: -5,
@@ -458,8 +554,13 @@ const BODY_VISUAL_ANCHORS: Record<string, BodyVisualAnchors> = {
   elder_body: {
     collarStyle: 'thin',
     neckCollar: [-2, -5, 5, 1],
+    collarSeamRelY: -5,
+    waistBottomRelY: 3,
+    dynamicWaistBottomRelY: 3,
+    armOffsetY: -2,
     scarfTailRoot: [-5, -15],
     weaponHandIdle: [4, 1],
+    haloOffset: [-1, -13],
     backTailOffsetX: 0,
     hasCustomIdleArms: true,
     collarTopRelY: -5,
@@ -468,9 +569,30 @@ const BODY_VISUAL_ANCHORS: Record<string, BodyVisualAnchors> = {
   },
   ashura_body: {
     collarStyle: 'thin',
+    neckCollar: [-2, -9, 5, 1],
+    collarSeamRelY: -10,
+    waistBottomRelY: 0,
+    dynamicWaistBottomRelY: 2,
+    armOffsetY: -5,
+    scarfTailRoot: [-5, -19],
+    weaponHandIdle: [5, -3],
+    haloOffset: [-1, -18],
+    backTailOffsetX: 0,
+    hasCustomIdleArms: true,
+    collarTopRelY: -9,
+    usesHighCollar: true,
+    outlineHex: OUTLINE_HEX,
+  },
+  seraph_body: {
+    collarStyle: 'thin',
     neckCollar: [-2, -5, 5, 1],
+    collarSeamRelY: -5,
+    waistBottomRelY: 3,
+    dynamicWaistBottomRelY: 3,
+    armOffsetY: -2,
     scarfTailRoot: [-5, -15],
     weaponHandIdle: [4, 1],
+    haloOffset: [-1, -13],
     backTailOffsetX: 0,
     hasCustomIdleArms: true,
     collarTopRelY: -5,
@@ -479,19 +601,80 @@ const BODY_VISUAL_ANCHORS: Record<string, BodyVisualAnchors> = {
   },
 };
 
+export interface LegsVisualAnchors {
+  /** Top waist/belt row relative to rig.torsoY (body.waistBottomRelY snaps flush to waistTopRelY - 1) */
+  waistTopRelY: number;
+  /** Hip band fill color used when a heavy leg piece is paired with a light torso */
+  hipSealColor?: string;
+  /** Width of the hip band fill centered on rig.torsoX */
+  hipSealWidth?: number;
+}
+
+const DEFAULT_LEGS_ANCHORS: LegsVisualAnchors = {
+  waistTopRelY: 3,
+};
+
+const LEGS_VISUAL_ANCHORS: Record<string, LegsVisualAnchors> = {
+  trav_legs: { waistTopRelY: 3 },
+  slime_legs: { waistTopRelY: 3 },
+  volc_legs: { waistTopRelY: 4, hipSealColor: '#21263c', hipSealWidth: 6 },
+  sand_legs: { waistTopRelY: 3 },
+  elder_legs: { waistTopRelY: 4, hipSealColor: '#184637', hipSealWidth: 8 },
+  ashura_legs: { waistTopRelY: 1, hipSealColor: '#13141b', hipSealWidth: 8 },
+  seraph_legs: { waistTopRelY: 4, hipSealColor: '#151929', hipSealWidth: 6 },
+};
+
+export function getLegsVisualAnchors(legsId: string | null | undefined): LegsVisualAnchors {
+  if (!legsId) return DEFAULT_LEGS_ANCHORS;
+  return LEGS_VISUAL_ANCHORS[legsId] ?? DEFAULT_LEGS_ANCHORS;
+}
+
+export interface WeaponVisualAnchors {
+  /** Grip adjustment relative to the active torso's weaponHandIdle pixel during REST_SIDE */
+  gripOffsetIdle: [number, number];
+}
+
+const DEFAULT_WEAPON_ANCHORS: WeaponVisualAnchors = {
+  gripOffsetIdle: [0, 0],
+};
+
+const WEAPON_VISUAL_ANCHORS: Record<string, WeaponVisualAnchors> = {
+  trav_sword: { gripOffsetIdle: [0, 0] },
+  volc_sword: { gripOffsetIdle: [0, 0] },
+  slime_sword: { gripOffsetIdle: [0, 0] },
+  sand_sword: { gripOffsetIdle: [0, 0] },
+  elder_staff: { gripOffsetIdle: [0, 0] },
+  ashura_blade: { gripOffsetIdle: [0, 1] },
+  seraph_sword_right: { gripOffsetIdle: [0, 0] },
+};
+
+export function getWeaponVisualAnchors(weaponId: string | null | undefined): WeaponVisualAnchors {
+  if (!weaponId) return DEFAULT_WEAPON_ANCHORS;
+  return WEAPON_VISUAL_ANCHORS[weaponId] ?? DEFAULT_WEAPON_ANCHORS;
+}
+
 export function getBodyVisualAnchors(bodyId: string | null | undefined): BodyVisualAnchors {
   if (!bodyId) return DEFAULT_BODY_ANCHORS;
   return BODY_VISUAL_ANCHORS[bodyId] ?? DEFAULT_BODY_ANCHORS;
 }
 
-function getHeadAttachOffsetY(headId: string | null, bodyId: string | null): number {
-  const anchors = getBodyVisualAnchors(bodyId);
-  // Keep every helm resting flush on the torso's collar seam (no floating gap on light torsos)
-  if (!anchors.usesHighCollar) {
-    if (headId === 'sand_head') return 2; // SAND_HEAD chin divider sits at headY; shift down to meet collar at torsoY-3 (y=10)
-    if (headId === 'volc_head' || headId === 'elder_head' || headId === 'ashura_head') return 1; // chin divider sits at headY+1; shift down to meet collar at torsoY-3 (y=10)
-  }
-  return 0;
+export function getTorsoAttachOffsetY(
+  bodyId: string | null | undefined,
+  legsId: string | null | undefined,
+  _pose: PlayerPoseKey = 'idle'
+): number {
+  const body = getBodyVisualAnchors(bodyId);
+  const legs = getLegsVisualAnchors(legsId);
+  // Always lock torso height to the exact same idle seam across ALL poses & mixed combos.
+  // Eliminates vertical stretching/jumping when switching between idle, run, attack, and parry.
+  return legs.waistTopRelY - 1 - body.waistBottomRelY;
+}
+
+function getHeadAttachOffsetY(headId: string | null, bodyId: string | null, rig: PoseRig): number {
+  const body = getBodyVisualAnchors(bodyId);
+  const head = getHeadVisualAnchors(headId);
+  // Compute exact vertical snap so head.chinBottomRelY lands flush on body.collarSeamRelY
+  return rig.torsoY + body.collarSeamRelY - (rig.headY + head.chinBottomRelY);
 }
 
 function shiftRig(rig: PoseRig, dx: number, dy = 0): PoseRig {
@@ -537,12 +720,12 @@ const VOLC_BODY_NO_ARMS_MAP = [
   '..Y3Gkkkkk2Y.', // 8
   '.1232k2232121', // 9
   '.GGGYk2GY2kG.', // 10
-  '.....2GCEYk..', // 11
-  '.....2GCCY1..', // 12
-  '.....22GY2k..', // 13
-  '.....12232k..', // 14
-  '.....21112k..', // 15
-  '.....k223kG..', // 16
+  '....12GCEYk..', // 11
+  '....12GCCY1..', // 12
+  '....122GY2k..', // 13
+  '....112232k..', // 14
+  '....121112k..', // 15
+  '....k22322k..', // 16
 ];
 
 const VOLC_LEGS_MAP = [
@@ -552,6 +735,152 @@ const VOLC_LEGS_MAP = [
   '.233kk233.', // 20 lower shin highlight + crisp black leg gap
   '.GGYkkGGY.', // 21 gold boot toes/soles + crisp black leg gap
 ];
+
+// ===== Seraphion Evolved Set (pixel-faithful to reference mockup) =====
+const SERAPH_PAL: Record<string, string> = {
+  k: '#090a12',
+  '1': '#151929', // deep midnight navy shadow
+  '2': '#232b45', // slate-navy armor mid
+  '3': '#3b486e', // armor bevel highlight
+  g: '#c98e26', // antique gold shadow
+  G: '#e8b33d', // bright gold main
+  Y: '#ffe066', // specular gold tip
+  c: '#1f8fd8', // deep ice-cyan crystal shadow
+  C: '#4cd5ff', // radiant ice-cyan crystal
+  E: '#b6f6ff', // bright pale cyan highlight
+  W: '#ffffff', // pure white crystal glint
+};
+
+// 12w x 10h placed at (headX - 6, headY - 8): row 8 = chin seam flush onto body.collarSeamRelY
+const SERAPH_HEAD_MAP = [
+  '..Y.....Y...', // 0  crown outer tips
+  '..G..Y..G...', // 1  3-pronged royal crown
+  '..G.gGg.G...', // 2  crown prongs
+  '..gGGYGGg...', // 3  solid gold crown band
+  '...k2232k...', // 4  dark navy helm top
+  '...k2CEEC...', // 5  horizontal glowing cyan eye slit
+  '...k2232k...', // 6  helm cheek/jaw
+  '...k12231...', // 7  helm chin
+  '....kkkkk...', // 8  crisp black neck divider
+];
+
+// 13w x 9h placed at (torsoX - 7, torsoY - 5): cyan shoulder crystal spikes + gold pauldrons + round ice-blue chest core
+const SERAPH_BODY_MAP = [
+  '.W...kkk...W.', // 8  cyan crystal spike tips rising above pauldrons
+  '.CEg.1C1.gEC.', // 9  shoulder crystals + cyan collar accent
+  '.gGYk2G2kYGg.', // 10 gold shoulder pauldrons + chest core top rim
+  '..11kGWEGk1..', // 11 gold-rimmed ice-blue crystal core mid
+  '..1k1gCECg1..', // 12 near left arm w/ black crease + core lower
+  '..1k12gGg2k..', // 13 near left arm + gold waist trim
+  '..2gk1gGg1k2.', // 14 near gauntleted fist + gold belt + far right arm
+  '..22k21112k2.', // 15 arm bottom + waist shadow
+  '..kkkk223kkk.', // 16 crisp black waist-to-leg divider
+];
+
+const SERAPH_BODY_NO_ARMS_MAP = [
+  '.W...kkk...W.', // 8
+  '.CEg.1C1.gEC.', // 9
+  '.gGYk2G2kYGg.', // 10
+  '....1GWEGk...', // 11
+  '....1gCECg...', // 12
+  '....12gGg2...', // 13
+  '....11gGg1...', // 14
+  '....121112...', // 15
+  '....k2232k...', // 16
+];
+
+// 10w x 5h placed at (torsoX - 4, torsoY + 4) for idle
+const SERAPH_LEGS_MAP = [
+  '..11kk11..', // 17 hip seam
+  '..2Ckk2C..', // 18 cyan knee crystals
+  '.2E2kk2E2.', // 19 pale cyan shin glint
+  '.232kk232.', // 20 lower shin bevel
+  '.gGYkkGGY.', // 21 gold boot toes/soles
+];
+
+// 14w x 8h placed at (rig.torsoX - 7, rig.torsoY + 2) => y = 26..33 (row 7 = k on y=33!)
+const SERAPH_LEGS_POSES: Record<Exclude<PlayerPoseKey, 'idle'>, string[]> = {
+  run1: [
+    '..............',
+    '...k112g21k...',
+    '..k12Ck1EC2k..',
+    '.k122k..k233k.',
+    'k112k....k2C3k',
+    'k22k.....k233k',
+    'kgGk.....kGGYY',
+    'kkk......kkkkk',
+  ],
+  run2: [
+    '...k112g21k...',
+    '...k112g21k...',
+    '...k11k2EC2k..',
+    '...k1Ck.k233k.',
+    '...k12k.kGGYY.',
+    '...k22k..kkk..',
+    '...kgGY.......',
+    '...kkkk.......',
+  ],
+  run3: [
+    '..............',
+    '...k112g21k...',
+    '..k2ECk1121k..',
+    '.k233k..k11Ck.',
+    'k2C3k....k112k',
+    'k222k....k122k',
+    'kgGk.....kGGYY',
+    'kkk......kkkkk',
+  ],
+  run4: [
+    '...k112g21k...',
+    '...k112g21k...',
+    '...k23k11C2k..',
+    '...k2Ek.k112k.',
+    '...k23k.kGGYY.',
+    '...k23k..kkk..',
+    '...kGGYY......',
+    '...kkkkk......',
+  ],
+  jump: [
+    '..............',
+    '...k112g21k...',
+    '..k12Ck1EC2k..',
+    '.k122k.k233k..',
+    '.kgGYk.kGGYk..',
+    '..kkk...kkk...',
+    '..............',
+    '..............',
+  ],
+  attack: [
+    '..............',
+    '...k112g21k...',
+    '..k12Ck1EC2k..',
+    '.k122k..k233k.',
+    'k1C2k....k2C3k',
+    'k223k....k233k',
+    'kgGYk....kGGYY',
+    'kkkkk....kkkkk',
+  ],
+  parry: [
+    '..............',
+    '...k112g21k...',
+    '..k12Ck1EC2k..',
+    '..k122k.k233k.',
+    '..k2C3k.k2C3k.',
+    '..k223k.k233k.',
+    '..kgGYk.kGGYk.',
+    '..kkkkk.kkkkk.',
+  ],
+  plunge: [
+    '..............',
+    '...k112g21k...',
+    '..k12Ck1EC2k..',
+    '..k122k.k233k.',
+    '..k22k..k233k.',
+    '..kgGk..kGGYk.',
+    '...kk....kkk..',
+    '..............',
+  ],
+};
 
 function pxAlpha(
   g: CanvasRenderingContext2D,
@@ -606,8 +935,9 @@ function drawHead(
   headId: string | null,
   bodyId: string | null = null
 ) {
-  const headYOff = getHeadAttachOffsetY(headId, bodyId);
-  const hx = rig.headX - 3;
+  const headYOff = getHeadAttachOffsetY(headId, bodyId, rig);
+  const headXOff = getHeadVisualAnchors(headId).neckOffsetX;
+  const hx = rig.headX + headXOff - 3;
   const hy = rig.headY + headYOff - 3;
 
   if (headId === 'trav_head') {
@@ -626,16 +956,19 @@ function drawHead(
     px(g, hx, hy + 5, 6, 1, '#23334f');
   } else if (headId === 'volc_head') {
     // 1:1 transcription from reference image: 3/4 right-facing helm, horizontal cyan visor, gold crown peak, diagonal gold-tipped horns, crisp black neck divider
-    plotMap(g, rig.headX - 6, rig.headY + headYOff - 7, VOLC_HEAD_MAP);
+    plotMap(g, rig.headX + headXOff - 6, rig.headY + headYOff - 7, VOLC_HEAD_MAP);
+  } else if (headId === 'seraph_head') {
+    // Golden 3-pronged royal crown helm with glowing cyan visor slit matching reference mockup
+    plotMap(g, rig.headX + headXOff - 6, rig.headY + headYOff - 7, SERAPH_HEAD_MAP, SERAPH_PAL);
   } else if (headId === 'sand_head') {
     // 1:1 reference extraction: curved bone horns, mahogany dome, both glowing orange-amber eyes, vertical black slit
-    plotMap(g, rig.headX - 6, rig.headY + headYOff - 7, SAND_HEAD_MAP, SAND_PAL);
+    plotMap(g, rig.headX + headXOff - 6, rig.headY + headYOff - 7, SAND_HEAD_MAP, SAND_PAL);
   } else if (headId === 'elder_head') {
     // 1:1 emerald hood with gold diadem, pitch-black face void, and single glowing white eye pixel
-    plotMap(g, rig.headX - 5, rig.headY + headYOff - 7, ELDER_HEAD_MAP, ELDER_PAL);
+    plotMap(g, rig.headX + headXOff - 5, rig.headY + headYOff - 7, ELDER_HEAD_MAP, ELDER_PAL);
   } else if (headId === 'ashura_head') {
-    // Obsidian kabuto with jagged violet-tipped oni horns, gold crest & twin glowing crimson eyes
-    plotMap(g, rig.headX - 6, rig.headY + headYOff - 7, ASHURA_HEAD_MAP, ASHURA_PAL);
+    // 1:1 compact Ashura kabuto (16x9): bottom chin row (8) snaps flush onto body.collarSeamRelY
+    plotMap(g, rig.headX + headXOff - 8, rig.headY + headYOff - 7, ASHURA_HEAD_MAP, ASHURA_PAL);
   } else if (headId === 'slime_head') {
     // 1. Opaque bare head (hair, warm skin, dark eye) shows cleanly through translucent full-coverage slime dome
     px(g, hx, hy, 6, 5, SKIN_MID);
@@ -682,6 +1015,571 @@ function drawHead(
   }
 }
 
+// Pose-specific pixel-art leg/skirt/robe maps matching idle volume & detail across all 6 sets
+// STRICT GROUNDING CONTRACT:
+//   Grounded poses (run1, run2, run3, run4, attack, parry) ALWAYS land their bottom sole row `k` on y = 33 (ANCHOR_Y - 1)!
+//   `legsRig` for run2/run4 stays at y = 24 (NOT bobbed up!) while the torso/head bob UP 1px, bridged cleanly by row 0 (`y = 26`).
+//   Airborne poses (jump, plunge) intentionally lift boots ~2px above ground line (y = 30..31).
+
+const TRAV_PAL: Record<string, string> = {
+  k: '#090a12',
+  '1': '#232c40', // dark trouser shadow (back leg)
+  '2': '#384866', // mid trouser (front leg)
+  '3': '#52688e', // trouser highlight (front leg)
+  b: '#4e3a28', // dark leather boot (back leg)
+  B: '#785838', // mid leather boot (front leg)
+  L: '#9c7852', // boot highlight (front leg)
+};
+
+// 14w x 8h placed at (rig.torsoX - 7, rig.torsoY + 2) => y = 26..33 (row 0 seals -1px bob, row 7 = k on y=33!)
+const TRAV_LEGS_POSES: Record<Exclude<PlayerPoseKey, 'idle'>, string[]> = {
+  // Wide stride A: bright front leg kicks far RIGHT, dark back leg pushes far LEFT
+  run1: [
+    '..............',
+    '...k122232k...',
+    '..k122k1232k..',
+    '.k121k..k233k.',
+    'k11k.....k232k',
+    'kbbk.....kBBBk',
+    'kbbk.....kBBLL',
+    'kkk......kkkkk',
+  ],
+  // Passing A (torso bobs UP -1px): dark back leg planted straight on y=33, bright front knee tucked HIGH
+  run2: [
+    '...k122232k...',
+    '...k122232k...',
+    '...k11k2332k..',
+    '...k11k.kBBBk.',
+    '...k11k.kBBLL.',
+    '...kbbk..kkk..',
+    '...kbbL.......',
+    '...kkkk.......',
+  ],
+  // Wide stride B: SWAPPED! dark back leg kicks far RIGHT, bright front leg pushes far LEFT
+  run3: [
+    '..............',
+    '...k122232k...',
+    '..k232k1121k..',
+    '.k232k..k112k.',
+    'k22k.....k111k',
+    'kBBk.....kbbbk',
+    'kBBk.....kbbLL',
+    'kkk......kkkkk',
+  ],
+  // Passing B (torso bobs UP -1px): bright front leg planted straight on y=33, dark back knee tucked HIGH
+  run4: [
+    '...k122232k...',
+    '...k122232k...',
+    '...k23k1121k..',
+    '...k23k.kbbbk.',
+    '...k23k.kbbLL.',
+    '...kBBk..kkk..',
+    '...kBBLL......',
+    '...kkkkk......',
+  ],
+  jump: [
+    '..............',
+    '...k122232k...',
+    '..k121k1232k..',
+    '.k121k.k232k..',
+    '.kbbbk.kBBLLk.',
+    '..kkk...kkkk..',
+    '..............',
+    '..............',
+  ],
+  attack: [
+    '..............',
+    '...k122232k...',
+    '..k122k1232k..',
+    '.k121k..k233k.',
+    'k121k....k232k',
+    'kbBbk....kBBBk',
+    'kbbbL....kBBLL',
+    'kkkkk....kkkkk',
+  ],
+  parry: [
+    '..............',
+    '...k122232k...',
+    '..k122k1232k..',
+    '..k121k.k232k.',
+    '..k121k.k232k.',
+    '..kbBbk.kBBBk.',
+    '..kbbLk.kBBLL.',
+    '..kkkkk.kkkkk.',
+  ],
+  plunge: [
+    '..............',
+    '...k122232k...',
+    '..k122k1232k..',
+    '..k121k.k23k..',
+    '..k121k.k23k..',
+    '..kbbbk.kBBL..',
+    '...kkk...kkk..',
+    '..............',
+  ],
+};
+
+// 14w x 8h placed at (rig.torsoX - 7, rig.torsoY + 2) => y = 26..33 (row 7 = k on y=33!)
+const VOLC_LEGS_POSES: Record<Exclude<PlayerPoseKey, 'idle'>, string[]> = {
+  run1: [
+    '..............',
+    '...k112231k...',
+    '..k12Ck12C2k..',
+    '.k122k..k233k.',
+    'k112k....k233k',
+    'k22k.....k233k',
+    'kGGk.....kGGYY',
+    'kkk......kkkkk',
+  ],
+  run2: [
+    '...k112231k...',
+    '...k112231k...',
+    '...k11k23C2k..',
+    '...k1Ck.k233k.',
+    '...k12k.kGGYY.',
+    '...k22k..kkk..',
+    '...kGGY.......',
+    '...kkkk.......',
+  ],
+  run3: [
+    '..............',
+    '...k112231k...',
+    '..k23Ck1121k..',
+    '.k233k..k11Ck.',
+    'k233k....k112k',
+    'k222k....k122k',
+    'kGGk.....kGGYY',
+    'kkk......kkkkk',
+  ],
+  run4: [
+    '...k112231k...',
+    '...k112231k...',
+    '...k23k11C2k..',
+    '...k2Ck.k112k.',
+    '...k23k.kGGYY.',
+    '...k23k..kkk..',
+    '...kGGYY......',
+    '...kkkkk......',
+  ],
+  jump: [
+    '..............',
+    '...k112231k...',
+    '..k12Ck12C2k..',
+    '.k122k.k233k..',
+    '.kGGYk.kGGYk..',
+    '..kkk...kkk...',
+    '..............',
+    '..............',
+  ],
+  attack: [
+    '..............',
+    '...k112231k...',
+    '..k12Ck12C2k..',
+    '.k122k..k233k.',
+    'k122k....k233k',
+    'k223k....k233k',
+    'kGGYk....kGGYY',
+    'kkkkk....kkkkk',
+  ],
+  parry: [
+    '..............',
+    '...k112231k...',
+    '..k12Ck12C2k..',
+    '..k122k.k233k.',
+    '..k223k.k233k.',
+    '..k223k.k233k.',
+    '..kGGYk.kGGYk.',
+    '..kkkkk.kkkkk.',
+  ],
+  plunge: [
+    '..............',
+    '...k112231k...',
+    '..k12Ck12C2k..',
+    '..k122k.k233k.',
+    '..k22k..k233k.',
+    '..kGGk..kGGYk.',
+    '...kk....kkk..',
+    '..............',
+  ],
+};
+
+// 14w x 8h placed at (rig.torsoX - 7, rig.torsoY + 2) => y = 26..33 (row 7 = k on y=33!)
+const SAND_LEGS_POSES: Record<Exclude<PlayerPoseKey, 'idle'>, string[]> = {
+  run1: [
+    '..............',
+    '...kdkmhkmmk..',
+    '..kddkkdkmh...',
+    '.khwkk..kmwk..',
+    'kddhk....kmmhk',
+    'kddhk....kdmhk',
+    'kdmhk....kdmhk',
+    'kkkk.....kkkkk',
+  ],
+  run2: [
+    '...kdkmhkmmk..',
+    '...kdkmhkmmk..',
+    '...kddk.kmwk..',
+    '...khwk.kmmhk.',
+    '...kddk.kdmhk.',
+    '...kddk..kkk..',
+    '...kdmh.......',
+    '...kkkk.......',
+  ],
+  run3: [
+    '..............',
+    '...kdkmhkmmk..',
+    '..kmhkkddkk...',
+    '.kmwkk..khwk..',
+    'kmmhk....kddhk',
+    'kdmhk....kddhk',
+    'kdmhk....kdmhk',
+    'kkkk.....kkkkk',
+  ],
+  run4: [
+    '...kdkmhkmmk..',
+    '...kdkmhkmmk..',
+    '...kmhk.khwk..',
+    '...kmwk.kddhk.',
+    '...kmmk.kdmhk.',
+    '...kmmk..kkk..',
+    '...kdmhk......',
+    '...kkkkk......',
+  ],
+  jump: [
+    '..............',
+    '...kdkmhkmmk..',
+    '..kddkkdkmhk..',
+    '.khwkk.kmwkk..',
+    '.kmmhk.kdmhk..',
+    '..kkkk..kkkk..',
+    '..............',
+    '..............',
+  ],
+  attack: [
+    '..............',
+    '...kdkmhkmmk..',
+    '..kddkkdkmhk..',
+    '.khwkk..kmwk..',
+    'kmmhk....kmhk.',
+    'kmddk....kmmh.',
+    'kdmhk....kdmh.',
+    'kkkkk....kkkk.',
+  ],
+  parry: [
+    '..............',
+    '...kdkmhkmmk..',
+    '..kddkkdkmhk..',
+    '..khwk..kmwk..',
+    '..kmmhk.kmmhk.',
+    '..kmddk.kdmhk.',
+    '..kdmhk.kdmhk.',
+    '..kkkkk.kkkkk.',
+  ],
+  plunge: [
+    '..............',
+    '...kdkmhkmmk..',
+    '..kddkkdkmhk..',
+    '..khwk..kmwk..',
+    '..kmmhk.kdmhk.',
+    '..kdmhk.kdmhk.',
+    '...kkk...kkk..',
+    '..............',
+  ],
+};
+
+// 14w x 8h placed at (rig.torsoX - 7, rig.torsoY + 2) => y = 26..33 (row 7 = k on y=33!)
+const ELDER_LEGS_POSES: Record<Exclude<PlayerPoseKey, 'idle'>, string[]> = {
+  run1: [
+    '..............',
+    '..k22g22g22k..',
+    '..k23G33G32k..',
+    '.k23G323G323k.',
+    'kgGGk2YYkGGGgk',
+    'kgggk...kGGggk',
+    'kgYg.....kGYkk',
+    'kkk......kkkk.',
+  ],
+  run2: [
+    '..k22g22g22k..',
+    '..k22g22g22k..',
+    '..k23G33G32k..',
+    '..k23G33G323k.',
+    '..kgGGkYYGGGk.',
+    '..k11k..kGYgk.',
+    '..kgYg...kkk..',
+    '..kkkk........',
+  ],
+  run3: [
+    '..............',
+    '..k22g22g22k..',
+    '..k23G33G32k..',
+    '.k23G323G323k.',
+    'kgGGk2YYkGGGgk',
+    'kGGgk...kggggk',
+    'kGYk.....kgYg.',
+    'kkk......kkkk.',
+  ],
+  run4: [
+    '..k22g22g22k..',
+    '..k22g22g22k..',
+    '..k23G33G32k..',
+    '..k23G33G323k.',
+    '..kgGGkYYGGGk.',
+    '..k11k..kgYgk.',
+    '..kGYk...kkk..',
+    '..kkkk........',
+  ],
+  jump: [
+    '..............',
+    '..k22g22g22k..',
+    '..k23G33G32k..',
+    '.k23G333G323k.',
+    'kgGGkYYYYkGGgk',
+    '.k11k1kk1k11k.',
+    '..kGYk..kYGk..',
+    '..kkkk..kkkk..',
+  ],
+  attack: [
+    '..............',
+    '..k22g22g22k..',
+    '..k23G33G32k..',
+    '.k23G323G323k.',
+    'kgGGk2YY2kGGgk',
+    'k111k....k111k',
+    'kGYgk....kGGYk',
+    'kkkkk....kkkkk',
+  ],
+  parry: [
+    '..............',
+    '..k22g22g22k..',
+    '..k23G33G32k..',
+    '..k23G33G32k..',
+    '.kgGGkYYkGGgk.',
+    '..k11k..k11k..',
+    '..kGYk..kGYk..',
+    '..kkkk..kkkk..',
+  ],
+  plunge: [
+    '..............',
+    '..k22g22g22k..',
+    '..k23G33G32k..',
+    '.k23G333G323k.',
+    '.kgGGkYYkGGgk.',
+    '..k11k..k11k..',
+    '..kGYk..kYGk..',
+    '..kkkk..kkkk..',
+  ],
+};
+
+// 16w x 10h placed at (rig.torsoX - 8, rig.torsoY + 0) => y = 24..33 (row 0 seals -1px bob, row 9 = k on y=33!)
+const ASHURA_LEGS_POSES: Record<Exclude<PlayerPoseKey, 'idle'>, string[]> = {
+  run1: [
+    '................',
+    '..kk123k233k21k.',
+    '.kkr2rkk222kkrk.',
+    'kkkk11kr2rk11kk.',
+    '..kkk1kk11kkkk..',
+    '.k121k....kk23k.',
+    'k112k......k123k',
+    'k111k......k1123',
+    'k111k......k111k',
+    'kkkk.......kkkkk',
+  ],
+  run2: [
+    '..kk123k233k21k.',
+    '..kk123k233k21k.',
+    '.kkr2rkk222kkrk.',
+    '..kkkk1kr2rk1kk.',
+    '...kkk1kk11kkk..',
+    '...k111k.kk33k..',
+    '...k111k.k2333k.',
+    '...k112k..kkkk..',
+    '...k111k........',
+    '...kkkkk........',
+  ],
+  run3: [
+    '................',
+    '..kk123k233k21k.',
+    '.kkr2rkk222kkrk.',
+    '.kkkk1kr2rk11kkk',
+    '..kkk1kk11kkkk..',
+    '.k232k....kk11k.',
+    'k123k......k111k',
+    'k112k......k112k',
+    'k111k......k111k',
+    'kkkk.......kkkkk',
+  ],
+  run4: [
+    '..kk123k233k21k.',
+    '..kk123k233k21k.',
+    '.kkr2rkk222kkrk.',
+    '..kkkk1kr2rk1kk.',
+    '...kkk1kk11kkk..',
+    '...k331k.k111k..',
+    '...k233k.k1122k.',
+    '...k111k..kkkk..',
+    '...k111k........',
+    '...kkkkk........',
+  ],
+  jump: [
+    '................',
+    '..kk123k233k21k.',
+    '.kkr2rkk222kkrk.',
+    '.kkkk1kr2rk11kk.',
+    '..kkk1kk11kkkk..',
+    '.k121k...kk23k..',
+    'k122k....k1223k.',
+    'k1222k...k1111k.',
+    '.kkkkk...kkkkkk.',
+    '................',
+  ],
+  attack: [
+    '................',
+    '..kk123k233k21k.',
+    '.kkr2rkk222kkrk.',
+    'kkkk11kr2rk11kk.',
+    '..kkk1kk11kkkk..',
+    '..k121k...kk2k..',
+    '.k122k.....k123k',
+    'k1222k.....k1123',
+    'k1221k.....k111k',
+    'kkkkk......kkkkk',
+  ],
+  parry: [
+    '................',
+    '..kk123k233k21k.',
+    '.kkr2rkk222kkrk.',
+    '..kkkk1kr2rk1kk.',
+    '...kkkk1kk11kkk.',
+    '...k121k..kk2k..',
+    '...k12k...k12kk.',
+    '..k122k...k1123k',
+    '..k122k...k1111k',
+    '..kkkkk...kkkkkk',
+  ],
+  plunge: [
+    '................',
+    '..kk123k233k21k.',
+    '.kkr2rkk222kkrk.',
+    '..kkkk1kr2rk1kk.',
+    '...kkk1kk11kkk..',
+    '..k121k..kk23k..',
+    '..k122k..k1223k.',
+    '..k122k..k1111k.',
+    '..kkkkk..kkkkkk.',
+    '................',
+  ],
+};
+
+// 14w x 8h placed at (rig.torsoX - 7, rig.torsoY + 2) => y = 26..33 (row 7 = k strictly on y=33!)
+const SLIME_LEGS_POSES: Record<Exclude<PlayerPoseKey, 'idle'>, string[]> = {
+  run1: [
+    '..............',
+    '...kbtthhbtk..',
+    '..kbttkbtthtk.',
+    '.kbttk..ktthk.',
+    'kbbtk....ktthk',
+    'kbbtk....ktthk',
+    'kbbtk....ktbbw',
+    'kkkk.....kkkkk',
+  ],
+  run2: [
+    '...kbtthhbtk..',
+    '...kbtthhbtk..',
+    '...kbbkktthwk.',
+    '...kbbk.ktthwk',
+    '...kbbk.kbbtw.',
+    '...kbbk..kkk..',
+    '...kbbw.......',
+    '...kkkk.......',
+  ],
+  run3: [
+    '..............',
+    '...kbtthhbtk..',
+    '..kthhkkbbtk..',
+    '.ktthk..kbbtk.',
+    'ktthk....kbbtk',
+    'ktthk....kbbtk',
+    'kbbtk....kbbtw',
+    'kkkk.....kkkkk',
+  ],
+  run4: [
+    '...kbtthhbtk..',
+    '...kbtthhbtk..',
+    '...ktthkbbtk..',
+    '...ktth.kbbtw.',
+    '...kbbt.kbbtw.',
+    '...kbbt..kkk..',
+    '...kbbw.......',
+    '...kkkk.......',
+  ],
+  jump: [
+    '..............',
+    '...kbtthhbtk..',
+    '..kbttkbtthtk.',
+    '.kbttk.ktthwk.',
+    '.kbttk.ktthwk.',
+    '.kbbtk.ktbbwk.',
+    '..kkk...kkkk..',
+    '..............',
+  ],
+  attack: [
+    '..............',
+    '...kbtthhbtk..',
+    '..kbttkbtthtk.',
+    '.kbttk..ktthk.',
+    'kbttk....ktthk',
+    'kbttk....ktwwk',
+    'kbbtk....kbbww',
+    'kkkkk....kkkkk',
+  ],
+  parry: [
+    '..............',
+    '...kbtthhbtk..',
+    '..kbttkbtthtk.',
+    '..kbttk.ktthk.',
+    '..kbttk.ktthk.',
+    '..kbttk.ktthk.',
+    '..kbbwk.kbbwk.',
+    '..kkkkk.kkkkk.',
+  ],
+  plunge: [
+    '..............',
+    '...kbtthhbtk..',
+    '..kbttkbtthtk.',
+    '..kbttk.ktthk.',
+    '..kbttk.ktthk.',
+    '..kbbtk.kbbwk.',
+    '...kkk...kkk..',
+    '..............',
+  ],
+};
+
+function drawSlimeLegsPoseMap(g: CanvasRenderingContext2D, ox: number, oy: number, rows: string[]) {
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    for (let c = 0; c < row.length; c++) {
+      const ch = row[c];
+      if (ch === '.') continue;
+      if (ch === 'k') {
+        px(g, ox + c, oy + r, 1, 1, '#090a12');
+      } else if (ch === 'b') {
+        px(g, ox + c, oy + r, 1, 1, SKIN_DARK);
+        pxAlpha(g, ox + c, oy + r, 1, 1, '#1a7d79', 0.68);
+      } else if (ch === 't') {
+        px(g, ox + c, oy + r, 1, 1, SKIN_MID);
+        pxAlpha(g, ox + c, oy + r, 1, 1, '#28b8ac', 0.56);
+      } else if (ch === 'h') {
+        px(g, ox + c, oy + r, 1, 1, SKIN_LIGHT);
+        pxAlpha(g, ox + c, oy + r, 1, 1, '#69eee2', 0.72);
+      } else if (ch === 'w') {
+        px(g, ox + c, oy + r, 1, 1, SKIN_LIGHT);
+        pxAlpha(g, ox + c, oy + r, 1, 1, '#e6ffff', 0.88);
+      }
+    }
+  }
+}
+
 function drawLegs(
   g: CanvasRenderingContext2D,
   rig: PoseRig,
@@ -689,101 +1587,75 @@ function drawLegs(
   pose: PlayerPoseKey = 'idle',
   bodyId: string | null = null
 ) {
-  if (legsId === 'volc_legs' && pose === 'idle') {
-    // Fill crisp dark hip band when paired with lighter torsos so there is never a 1px waist gap
-    if (bodyId !== 'volc_body' && bodyId !== 'sand_body' && bodyId !== 'elder_body' && bodyId !== 'ashura_body') {
-      px(g, rig.torsoX - 3, rig.torsoY + 3, 6, 1, '#21263c');
-      px(g, rig.torsoX - 1, rig.torsoY + 3, 2, 1, '#090a12');
+  const legsAnchor = getLegsVisualAnchors(legsId);
+  const bodyUsesHighCollar = getBodyVisualAnchors(bodyId).usesHighCollar;
+  if (pose === 'idle' && legsAnchor.hipSealColor && legsAnchor.hipSealWidth && !bodyUsesHighCollar) {
+    const hw = legsAnchor.hipSealWidth;
+    px(g, rig.torsoX - Math.floor(hw / 2), rig.torsoY + 3, hw, 1, legsAnchor.hipSealColor);
+    px(g, rig.torsoX - 1, rig.torsoY + 3, 2, 1, '#090a12');
+  }
+  if (legsId === 'volc_legs') {
+    if (pose === 'idle') {
+      plotMap(g, rig.torsoX - 4, rig.torsoY + 4, VOLC_LEGS_MAP);
+    } else {
+      plotMap(g, rig.torsoX - 7, rig.torsoY + 2, VOLC_LEGS_POSES[pose]);
     }
-    // 1:1 transcription from reference image: crisp black hip divider & leg gap, cyan knee dots, gold boot toes
-    plotMap(g, rig.torsoX - 4, rig.torsoY + 4, VOLC_LEGS_MAP);
     return;
   }
-  if (legsId === 'sand_legs' && pose === 'idle') {
-    // 1:1 reference extraction: chunky greaves, ivory knee caps, crisp black gap & boots
-    plotMap(g, rig.torsoX - 4, rig.torsoY + 3, SAND_LEGS_MAP, SAND_PAL);
+  if (legsId === 'seraph_legs') {
+    if (pose === 'idle') {
+      plotMap(g, rig.torsoX - 4, rig.torsoY + 4, SERAPH_LEGS_MAP, SERAPH_PAL);
+    } else {
+      plotMap(g, rig.torsoX - 7, rig.torsoY + 2, SERAPH_LEGS_POSES[pose], SERAPH_PAL);
+    }
     return;
   }
-  if (legsId === 'elder_legs' && pose === 'idle') {
-    // Seal hip band on lighter torsos so robe top locks flush against waist
-    if (bodyId !== 'volc_body' && bodyId !== 'sand_body' && bodyId !== 'elder_body' && bodyId !== 'ashura_body') {
-      px(g, rig.torsoX - 4, rig.torsoY + 3, 8, 1, '#184637');
-      px(g, rig.torsoX - 1, rig.torsoY + 3, 2, 1, '#090a12');
+  if (legsId === 'sand_legs') {
+    if (pose === 'idle') {
+      plotMap(g, rig.torsoX - 4, rig.torsoY + 3, SAND_LEGS_MAP, SAND_PAL);
+    } else {
+      plotMap(g, rig.torsoX - 7, rig.torsoY + 2, SAND_LEGS_POSES[pose], SAND_PAL);
     }
-    // 12px wide long gold-trimmed emerald robe centered dead-on beneath hood & chestplate
-    plotMap(g, rig.torsoX - 6, rig.torsoY + 4, ELDER_LEGS_MAP, ELDER_PAL);
     return;
   }
-  if (legsId === 'ashura_legs' && pose === 'idle') {
-    if (bodyId !== 'volc_body' && bodyId !== 'sand_body' && bodyId !== 'elder_body' && bodyId !== 'ashura_body') {
-      px(g, rig.torsoX - 4, rig.torsoY + 3, 8, 1, '#242138');
-      px(g, rig.torsoX - 1, rig.torsoY + 3, 2, 1, '#090a12');
+  if (legsId === 'elder_legs') {
+    if (pose === 'idle') {
+      plotMap(g, rig.torsoX - 6, rig.torsoY + 3, ELDER_LEGS_MAP, ELDER_PAL);
+    } else {
+      plotMap(g, rig.torsoX - 7, rig.torsoY + 2, ELDER_LEGS_POSES[pose], ELDER_PAL);
     }
-    plotMap(g, rig.torsoX - 5, rig.torsoY + 4, ASHURA_LEGS_MAP, ASHURA_PAL);
+    return;
+  }
+  if (legsId === 'ashura_legs') {
+    if (pose === 'idle') {
+      plotMap(g, rig.torsoX - 8, rig.torsoY + 1, ASHURA_LEGS_MAP, ASHURA_PAL);
+    } else {
+      plotMap(g, rig.torsoX - 8, rig.torsoY + 0, ASHURA_LEGS_POSES[pose], ASHURA_PAL);
+    }
+    return;
+  }
+  if (legsId === 'trav_legs' && pose !== 'idle') {
+    plotMap(g, rig.torsoX - 7, rig.torsoY + 2, TRAV_LEGS_POSES[pose], TRAV_PAL);
+    return;
+  }
+  if (legsId === 'slime_legs' && pose !== 'idle') {
+    drawSlimeLegsPoseMap(g, rig.torsoX - 7, rig.torsoY + 2, SLIME_LEGS_POSES[pose]);
     return;
   }
 
   const drawOneLeg = (leg: [number, number, number, number], isFront: boolean) => {
-    const [x1, y1, x2, y2] = leg;
+    const [x1, y1, x2, y2Raw] = leg;
+    // Keep idle boot fill ending at y=32 so applyCrispOutline lands the black sole strictly on y=33 (no 1px sink below run/attack/parry!)
+    const y2 = y2Raw - 1;
     if (legsId === 'trav_legs') {
-      // Dark trousers + leather boot
-      drawLimb(g, x1, y1, x2, y2 - 2, 2, isFront ? '#384866' : '#232c40');
-      drawLimb(g, x2, y2 - 2, x2, y2, 2, isFront ? '#785838' : '#4e3a28');
-      px(g, x2, y2, 3, 1, isFront ? '#9c7852' : '#5e4631');
-    } else if (legsId === 'volc_legs') {
-      // Dynamic pose black-separated greaves matching reference palette
-      drawLimb(g, x1, y1, x2, y2 - 1, 2, isFront ? '#38415e' : '#21263c');
-      px(g, x1, y1, 2, 1, '#090a12'); // hip divider
-      if (isFront) {
-        drawLimb(g, x1 + 1, y1 + 2, x2 + 1, y2 - 1, 1, '#556589');
-      }
-      const kneeX = Math.round((x1 + x2) * 0.5);
-      const kneeY = Math.round((y1 + y2) * 0.5) - 1;
-      px(g, kneeX + (isFront ? 1 : 0), kneeY, 1, 1, '#4cd5ff');
-      px(g, x2, y2, 3, 1, isFront ? '#cc9436' : '#b8832c');
-      px(g, x2 + 2, y2, 1, 1, '#fbd75d');
-    } else if (legsId === 'sand_legs') {
-      // Dynamic pose greaves matching exact reference image palette
-      drawLimb(g, x1, y1, x2, y2 - 1, 2, isFront ? '#6d4235' : '#442723');
-      px(g, x1, y1, 2, 1, '#0b0c10');
-      const kneeX = Math.round((x1 + x2) * 0.5);
-      const kneeY = Math.round((y1 + y2) * 0.5) - 1;
-      px(g, kneeX + (isFront ? 1 : 0), kneeY, 1, 1, isFront ? '#f4e7c5' : '#c4ac88');
-      px(g, x2, y2 - 1, 2, 1, isFront ? '#6d4235' : '#442723');
-      px(g, x2, y2, 3, 1, isFront ? '#6d4235' : '#442723');
-      px(g, x2 + 2, y2, 1, 1, isFront ? '#a3714f' : '#6d4235');
-      if (isFront) {
-        px(g, x2 + 1, y2, 1, 1, '#a3714f');
-      }
-    } else if (legsId === 'elder_legs') {
-      // Dynamic pose flowing emerald mage robe legs with gold hem & boots
-      drawLimb(g, x1, y1, x2, y2 - 1, 2, isFront ? '#286e54' : '#184637');
-      px(g, x1, y1, 2, 1, '#090a12');
-      if (isFront) {
-        drawLimb(g, x1 + 1, y1 + 1, x2 + 1, y2 - 2, 1, '#d6b03c');
-      }
-      px(g, x2 - 1, y2 - 1, 3, 1, isFront ? '#d6b03c' : '#8c6c1e');
-      px(g, x2, y2, 3, 1, isFront ? '#d6b03c' : '#8c6c1e');
-      px(g, x2 + 2, y2, 1, 1, '#ffef8a');
-    } else if (legsId === 'ashura_legs') {
-      // Dynamic pose obsidian samurai greaves with violet knee accents & crimson lacing
-      drawLimb(g, x1, y1, x2, y2 - 1, 2, isFront ? '#242138' : '#141320');
-      px(g, x1, y1, 2, 1, '#090a12');
-      if (isFront) {
-        drawLimb(g, x1 + 1, y1 + 2, x2 + 1, y2 - 1, 1, '#3b3656');
-      }
-      const kneeX = Math.round((x1 + x2) * 0.5);
-      const kneeY = Math.round((y1 + y2) * 0.5) - 1;
-      px(g, kneeX + (isFront ? 1 : 0), kneeY, 1, 1, isFront ? '#b84dff' : '#7a25c4');
-      px(g, x2, y2 - 1, 2, 1, isFront ? '#c2185b' : '#141320');
-      px(g, x2, y2, 3, 1, isFront ? '#3b3656' : '#242138');
-      px(g, x2 + 2, y2, 1, 1, '#7d85a6');
+      // Dark trousers + leather boot (idle)
+      drawLimb(g, x1, y1, x2, y2 - 1, 2, isFront ? '#384866' : '#232c40');
+      drawLimb(g, x2, y2 - 1, x2, y2, 2, isFront ? '#785838' : '#4e3a28');
+      px(g, x2, y2 + 1, 3, 1, isFront ? '#9c7852' : '#5e4631');
     } else if (legsId === 'slime_legs') {
-      // 1. Opaque bare skin leg underneath
+      // Idle translucent aqua jelly legs (sole lands strictly on y=33)
       drawLimb(g, x1, y1 + 1, x2, y2, 2, isFront ? SKIN_MID : SKIN_DARK);
-      px(g, x2, y2, 3, 1, isFront ? SKIN_MID : SKIN_DARK);
-
-      // 2. Full-coverage translucent aqua-teal jelly leg wrap & glossy boots (single alpha pass, exact match to bare leg)
+      px(g, x2, y2 + 1, 3, 1, isFront ? SKIN_MID : SKIN_DARK);
       const painted = new Set<number>();
       const lyStart = y1 + 1;
       const steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - lyStart), 1);
@@ -796,7 +1668,7 @@ function drawLegs(
             const key = (ly + dy) * 64 + (lx + dx);
             if (painted.has(key)) continue;
             painted.add(key);
-            pxAlpha(g, lx + dx, ly + dy, 1, 1, isFront ? '#28b8ac' : '#1a7d79', isFront ? 0.54 : 0.6);
+            pxAlpha(g, lx + dx, ly + dy, 1, 1, isFront ? '#28b8ac' : '#1a7d79', isFront ? 0.56 : 0.62);
           }
         }
       }
@@ -805,21 +1677,20 @@ function drawLegs(
         const midY = Math.round((y1 + y2) * 0.5);
         pxAlpha(g, midX + 1, midY, 1, 1, '#8cfaf0', 0.85);
       }
-      // Rounded translucent gel boot coating + glossy toe specular
-      pxAlpha(g, x2, y2 - 1, 2, 1, isFront ? '#28b8ac' : '#1a7d79', 0.66);
-      pxAlpha(g, x2, y2, 3, 1, isFront ? '#1a7d79' : '#115e5d', 0.72);
-      pxAlpha(g, x2 + 1, y2 - 1, 1, 1, '#8cfaf0', isFront ? 0.9 : 0.7);
-      pxAlpha(g, x2 + 2, y2, 1, 1, '#e6ffff', isFront ? 0.92 : 0.74);
+      pxAlpha(g, x2, y2, 2, 1, isFront ? '#28b8ac' : '#1a7d79', 0.68);
+      pxAlpha(g, x2, y2 + 1, 3, 1, isFront ? '#1a7d79' : '#115e5d', 0.78);
+      pxAlpha(g, x2 + 1, y2, 1, 1, '#8cfaf0', isFront ? 0.9 : 0.72);
+      pxAlpha(g, x2 + 2, y2 + 1, 1, 1, '#e6ffff', isFront ? 0.94 : 0.74);
     } else {
       // Bare legs (skin tone) below white briefs
       drawLimb(g, x1, y1 + 1, x2, y2, 2, isFront ? SKIN_MID : SKIN_DARK);
-      px(g, x2, y2, 3, 1, isFront ? SKIN_MID : SKIN_DARK);
+      px(g, x2, y2 + 1, 3, 1, isFront ? SKIN_MID : SKIN_DARK);
     }
   };
 
   // Back leg first
   drawOneLeg(rig.backLeg, false);
-  // Bare white briefs remain subtly visible through translucent slime pelvis wrap
+  // Seamless hip/pelvis seal between back & front legs
   if (!legsId || legsId === 'slime_legs') {
     px(g, rig.torsoX - 3, rig.torsoY + 2, 6, 3, UNDER_DARK);
     px(g, rig.torsoX - 2, rig.torsoY + 2, 5, 2, UNDER_LIGHT);
@@ -828,9 +1699,11 @@ function drawLegs(
       pxAlpha(g, rig.torsoX - 3, rig.torsoY + 2, 6, 3, '#28b8ac', 0.56);
       pxAlpha(g, rig.torsoX - 3, rig.torsoY + 2, 6, 1, '#115e5d', 0.52);
     }
+  } else if (legsId === 'trav_legs') {
+    px(g, rig.torsoX - 3, rig.torsoY + 3, 6, 2, '#232c40');
+    px(g, rig.torsoX - 2, rig.torsoY + 3, 4, 1, '#384866');
   }
   drawOneLeg(rig.frontLeg, true);
-  // Keep front waistband crisp & clean leg gap on idle
   if (!legsId || legsId === 'slime_legs') {
     px(g, rig.torsoX - 2, rig.torsoY + 2, 5, 2, UNDER_LIGHT);
     px(g, rig.torsoX, rig.torsoY + 3, 1, 1, UNDER_DARK);
@@ -881,6 +1754,15 @@ function drawTorso(
       rig.torsoY - 5,
       pose === 'idle' ? VOLC_BODY_MAP : VOLC_BODY_NO_ARMS_MAP
     );
+  } else if (bodyId === 'seraph_body') {
+    // Seraphion evolved armor: cyan crystal shoulder spikes, gold pauldrons, round ice-blue chest crystal core
+    plotMap(
+      g,
+      rig.torsoX - 7,
+      rig.torsoY - 5,
+      pose === 'idle' ? SERAPH_BODY_MAP : SERAPH_BODY_NO_ARMS_MAP,
+      SERAPH_PAL
+    );
   } else if (bodyId === 'sand_body') {
     // Exact transcription from reference image in Desert Eater palette: rounded pauldrons + bold cross solar core
     plotMap(
@@ -899,24 +1781,15 @@ function drawTorso(
       pose === 'idle' ? ELDER_BODY_MAP : ELDER_BODY_NO_ARMS_MAP,
       ELDER_PAL
     );
-    if (pose !== 'idle') {
-      // Subtle flowing robe skirt rim connecting torso to moving legs
-      px(g, rig.torsoX - 3, rig.torsoY + 4, 6, 1, '#184637');
-      px(g, rig.torsoX - 1, rig.torsoY + 4, 2, 1, '#d6b03c');
-    }
   } else if (bodyId === 'ashura_body') {
-    // Obsidian war-god armor with violet-rimmed sode pauldrons & glowing crimson core sigil
+    // 1:1 exact pixel transcription (16x10): exact same height in idle & dynamic poses (no extra stretched skirt rows!)
     plotMap(
       g,
-      rig.torsoX - 7,
-      rig.torsoY - 5,
+      rig.torsoX - 8,
+      rig.torsoY - 9,
       pose === 'idle' ? ASHURA_BODY_MAP : ASHURA_BODY_NO_ARMS_MAP,
       ASHURA_PAL
     );
-    if (pose !== 'idle') {
-      px(g, rig.torsoX - 3, rig.torsoY + 4, 6, 1, '#242138');
-      px(g, rig.torsoX - 1, rig.torsoY + 4, 2, 1, '#b84dff');
-    }
   } else if (bodyId === 'slime_body') {
     // 1. Opaque bare torso underneath so skin subtly shines through the full-coverage translucent slime shell
     px(g, tx, ty, 6, 5, SKIN_MID);
@@ -972,7 +1845,6 @@ function drawArm(
 ) {
   const [x1, y1, x2, y2] = arm;
   if (bodyId === 'slime_body') {
-    // Full-coverage translucent aqua-teal slime sleeves & gloves over bare arms (single alpha pass)
     drawLimb(g, x1, y1, x2, y2, 2, isFront ? SKIN_MID : SKIN_DARK);
     px(g, x2, y2, 2, 2, isFront ? SKIN_LIGHT : SKIN_DARK);
     const painted = new Set<number>();
@@ -986,43 +1858,58 @@ function drawArm(
           const key = (ay + dy) * 64 + (ax + dx);
           if (painted.has(key)) continue;
           painted.add(key);
-          pxAlpha(g, ax + dx, ay + dy, 1, 1, isFront ? '#28b8ac' : '#1a7d79', isFront ? 0.54 : 0.6);
+          pxAlpha(g, ax + dx, ay + dy, 1, 1, isFront ? '#28b8ac' : '#1a7d79', isFront ? 0.56 : 0.62);
         }
       }
     }
-    pxAlpha(g, x2, y2, 2, 2, isFront ? '#4fe0d2' : '#115e5d', 0.58);
+    pxAlpha(g, x2, y2, 2, 2, isFront ? '#4fe0d2' : '#115e5d', 0.64);
     if (isFront) {
-      pxAlpha(g, x1, y1, 1, 1, '#8cfaf0', 0.85);
-      pxAlpha(g, x2 + 1, y2, 1, 1, '#e6ffff', 0.82);
+      pxAlpha(g, x1, y1, 1, 1, '#8cfaf0', 0.88);
+      pxAlpha(g, x2 + 1, y2, 1, 1, '#e6ffff', 0.88);
     }
     return;
   }
   let col = isFront ? SKIN_MID : SKIN_DARK;
+  let shade = isFront ? SKIN_DARK : SKIN_DARK;
   let handCol = isFront ? SKIN_LIGHT : SKIN_DARK;
+  let trimCol: string | null = null;
   if (bodyId === 'trav_body') {
     col = isFront ? '#445e8c' : '#273854';
+    shade = '#23334f';
     handCol = isFront ? '#9c7852' : '#5e4631';
   } else if (bodyId === 'volc_body') {
     col = isFront ? '#38415e' : '#21263c';
+    shade = '#21263c';
     handCol = isFront ? '#556589' : '#38415e';
+    trimCol = '#cc9436';
+  } else if (bodyId === 'seraph_body') {
+    col = isFront ? '#232b45' : '#151929';
+    shade = '#151929';
+    handCol = isFront ? '#3b486e' : '#232b45';
+    trimCol = '#e8b33d';
   } else if (bodyId === 'sand_body') {
     col = isFront ? '#6d4235' : '#442723';
+    shade = '#442723';
     handCol = isFront ? '#a3714f' : '#6d4235';
+    trimCol = '#c4ac88';
   } else if (bodyId === 'elder_body') {
     col = isFront ? '#286e54' : '#184637';
+    shade = '#0b221c';
     handCol = isFront ? '#d6b03c' : '#8c6c1e';
+    trimCol = '#d6b03c';
   } else if (bodyId === 'ashura_body') {
-    col = isFront ? '#242138' : '#141320';
-    handCol = isFront ? '#c2185b' : '#3b3656';
+    col = isFront ? '#26262d' : '#13141b';
+    shade = '#13141b';
+    handCol = isFront ? '#383743' : '#13141b';
+    trimCol = '#e0ae4c';
   }
+  // Thick 2px forearm with shadowed underside + crisp 2x2 armored gauntlet fist & cuff trim
+  drawLimb(g, x1, y1 + 1, x2, y2 + 1, 2, shade);
   drawLimb(g, x1, y1, x2, y2, 2, col);
   px(g, x2, y2, 2, 2, handCol);
-  if (bodyId === 'sand_body' && isFront) {
-    px(g, x1, y1, 2, 1, '#f4e7c5'); // bone shoulder highlight matching reference
-  } else if (bodyId === 'elder_body' && isFront) {
-    px(g, x1, y1, 2, 1, '#ffef8a'); // golden shoulder leaf rim
-  } else if (bodyId === 'ashura_body' && isFront) {
-    px(g, x1, y1, 2, 1, '#b84dff'); // violet lightning sode rim
+  if (isFront && trimCol) {
+    // Subtle gauntlet cuff dot matching each armor's idle trim
+    px(g, x2, y2, 1, 1, trimCol);
   }
 }
 
@@ -1106,12 +1993,15 @@ export function drawStaticScarfTail(
   bodyId: string | null | undefined,
   primaryColor: string,
   accentColor?: string,
-  isMoving = false
+  isMoving = false,
+  legsId?: string | null,
+  pose: PlayerPoseKey = 'idle'
 ) {
   const f = facing >= 0 ? 1 : -1;
   const [rx, ry] = getBodyVisualAnchors(bodyId).scarfTailRoot;
+  const torsoOffY = legsId !== undefined ? getTorsoAttachOffsetY(bodyId, legsId, pose) : 0;
   const baseX = footX + rx * f;
-  const baseY = footY + ry;
+  const baseY = footY + ry + torsoOffY;
   const speed = isMoving ? 0.015 : 0.008;
   const amp = isMoving ? 1.8 : 1.15;
   const nodes: Array<{ x: number; y: number }> = [];
@@ -1314,9 +2204,9 @@ export function drawFloatingElderCore(
 }
 
 /**
- * Dark Asura floating 6-node shura halo ring accessory:
- * Delicate 1px obsidian-gold circular ring echoing Asura's six arms,
- * dotted with 6 softly pulsing violet (#cc55ff) and crimson (#ff3388) rune nodes.
+ * Dark Asura rotating golden spiked halo (光背) backpiece:
+ * Drawn directly behind the warrior's torso/shoulders so the golden ring and
+ * 8 rotating outer spikes frame the silhouette like the reference design.
  */
 export function drawFloatingAshuraRing(
   ctx: CanvasRenderingContext2D,
@@ -1324,61 +2214,51 @@ export function drawFloatingAshuraRing(
   footY: number,
   facing: number,
   nowMs: number,
-  primaryColor = '#cc55ff',
-  accentColor = '#ff3388'
+  primaryColor = '#d4a23a',
+  accentColor = '#f6d468',
+  bodyId: string | null = null,
+  legsId?: string | null,
+  pose: PlayerPoseKey = 'idle'
 ) {
   const f = facing >= 0 ? 1 : -1;
-  const bob = Math.sin(nowMs * 0.0046) * 1.1;
-  // Offset slightly farther back so the halo has crisp breathing room from the helm & sode pauldrons
-  const cx = Math.round(centerX - f * 15);
-  const cy = Math.round(footY - 21 + bob);
-  const rot = nowMs * 0.0018 * f;
-  const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.0085);
+  const [offX, offY] = getBodyVisualAnchors(bodyId).haloOffset;
+  const torsoOffY = legsId !== undefined ? getTorsoAttachOffsetY(bodyId, legsId, pose) : 0;
+  const bob = Math.sin(nowMs * 0.0036) * 0.45;
+  const cx = Math.round(centerX + offX * f);
+  const cy = Math.round(footY + offY + torsoOffY + bob);
+  const rot = nowMs * 0.0012 * f;
 
-  const ringDark = '#2b2640';
-  const ringGold = '#b08e3c';
-  const ringMid = '#61568a';
+  const goldShadow = '#9e7426';
+  const ringRadius = 8.2;
 
-  // Delicate 1px hollow circular halo ring (radius 5px, crisp single-pixel points)
-  const ringPts: Array<[number, number, string]> = [
-    [-2, -5, ringMid], [-1, -5, ringGold], [0, -5, ringGold], [1, -5, ringGold], [2, -5, ringMid],
-    [-4, -4, ringDark], [-3, -4, ringMid], [3, -4, ringMid], [4, -4, ringDark],
-    [-4, -3, ringMid], [4, -3, ringMid],
-    [-5, -2, ringDark], [-5, -1, ringMid], [-5, 0, ringGold], [-5, 1, ringMid], [-5, 2, ringDark],
-    [5, -2, ringDark], [5, -1, ringMid], [5, 0, ringGold], [5, 1, ringMid], [5, 2, ringDark],
-    [-4, 3, ringMid], [4, 3, ringMid],
-    [-4, 4, ringDark], [-3, 4, ringMid], [3, 4, ringMid], [4, 4, ringDark],
-    [-2, 5, ringMid], [-1, 5, ringGold], [0, 5, ringGold], [1, 5, ringGold], [2, 5, ringMid],
-  ];
-  for (const [dx, dy, col] of ringPts) {
-    px(ctx, cx + dx, cy + dy, 1, 1, col);
+  // 1. Hollow golden circular halo ring drawn at crisp 1px resolution
+  ctx.save();
+  ctx.globalAlpha = 0.92;
+  const ringSteps = 48;
+  const drawn = new Set<number>();
+  for (let i = 0; i < ringSteps; i++) {
+    const a = (i / ringSteps) * Math.PI * 2;
+    const rx = Math.round(cx + Math.cos(a) * ringRadius);
+    const ry = Math.round(cy + Math.sin(a) * ringRadius);
+    const key = (ry + 64) * 2048 + (rx + 1024);
+    if (drawn.has(key)) continue;
+    drawn.add(key);
+    const shimmer = Math.cos(a - rot * 2);
+    const col = shimmer > 0.55 ? accentColor : shimmer < -0.45 ? goldShadow : primaryColor;
+    px(ctx, rx, ry, 1, 1, col);
   }
+  ctx.restore();
 
-  // 6 slowly orbiting violet/crimson rune nodes pinned directly along the halo with crisp inner ticks
-  for (let i = 0; i < 6; i++) {
-    const ang = rot + (i * Math.PI) / 3;
-    const nx = Math.round(cx + Math.cos(ang) * 5.2);
-    const ny = Math.round(cy + Math.sin(ang) * 5.2);
-    const tx = Math.round(cx + Math.cos(ang) * 3.8);
-    const ty = Math.round(cy + Math.sin(ang) * 3.8);
-    const isCrimson = i % 2 === 1;
-    px(ctx, tx, ty, 1, 1, ringDark);
-    px(ctx, nx, ny, 1, 1, isCrimson ? accentColor : primaryColor);
-    if ((i + (pulse > 0.5 ? 0 : 1)) % 3 === 0) {
-      px(ctx, nx, ny, 1, 1, isCrimson ? '#ffd6e8' : '#f1d6ff');
-    }
+  // 2. 8 evenly spaced rotating golden spikes radiating outward around the halo
+  for (let i = 0; i < 8; i++) {
+    const ang = rot + (i * Math.PI) / 4;
+    const sx1 = Math.round(cx + Math.cos(ang) * (ringRadius + 0.9));
+    const sy1 = Math.round(cy + Math.sin(ang) * (ringRadius + 0.9));
+    const sx2 = Math.round(cx + Math.cos(ang) * (ringRadius + 2.0));
+    const sy2 = Math.round(cy + Math.sin(ang) * (ringRadius + 2.0));
+    px(ctx, sx1, sy1, 1, 1, primaryColor);
+    px(ctx, sx2, sy2, 1, 1, i % 2 === 0 ? accentColor : primaryColor);
   }
-
-  // Crisp 3x3 central war-god lotus diamond crest (no blocky cross aura)
-  px(ctx, cx, cy - 2, 1, 1, '#090a12');
-  px(ctx, cx, cy + 2, 1, 1, '#090a12');
-  px(ctx, cx - 2, cy, 1, 1, '#090a12');
-  px(ctx, cx + 2, cy, 1, 1, '#090a12');
-  px(ctx, cx, cy - 1, 1, 1, primaryColor);
-  px(ctx, cx, cy + 1, 1, 1, primaryColor);
-  px(ctx, cx - 1, cy, 1, 1, accentColor);
-  px(ctx, cx + 1, cy, 1, 1, accentColor);
-  px(ctx, cx, cy, 1, 1, pulse > 0.45 ? '#ffd6e8' : '#f1d6ff');
 }
 
 export function drawChibiSlime(
@@ -1478,11 +2358,14 @@ export function drawTyrantTail(
   isMoving: boolean,
   primaryColor = '#6d4235',
   accentColor = '#f4e7c5',
-  bodyId: string | null = null
+  bodyId: string | null = null,
+  legsId?: string | null,
+  pose: PlayerPoseKey = 'idle'
 ) {
   // 1:1 pixel-art tail extracted directly from attached reference image (13x8 at x=1..13, y=15..22 relative to anchor 17,23)
   const f = facing >= 0 ? 1 : -1;
   const attachDx = getBodyVisualAnchors(bodyId).backTailOffsetX;
+  const torsoOffY = legsId !== undefined ? getTorsoAttachOffsetY(bodyId, legsId, pose) : 0;
   const speed = 0.015;
   const amp = isMoving ? 1.45 : 0;
   const rows = SAND_TAIL_MAP;
@@ -1501,7 +2384,7 @@ export function drawTyrantTail(
       if (ch === 'm') col = primaryColor;
       else if (ch === 'w') col = accentColor;
       ctx.fillStyle = col;
-      ctx.fillRect(worldX, Math.round(footY + (r - 8) + dy), 1, 1);
+      ctx.fillRect(worldX, Math.round(footY + (r - 8) + torsoOffY + dy), 1, 1);
     }
   }
 }
@@ -1514,10 +2397,11 @@ function drawWeapon(
   bodyId: string | null = null
 ) {
   const { x, y, dir } = rig.sword;
-  // Resolve per-body right-hand anchor for REST_SIDE so every weapon sits cleanly in every torso's hand
+  // Resolve per-body right-hand anchor + per-weapon grip offset so every weapon sits cleanly in every torso's fist
   const [handOffX, handOffY] = getBodyVisualAnchors(bodyId).weaponHandIdle;
-  const hx = rig.torsoX + handOffX;
-  const hy = rig.torsoY + handOffY;
+  const [gripOffX, gripOffY] = getWeaponVisualAnchors(weaponId).gripOffsetIdle;
+  const hx = rig.torsoX + handOffX + gripOffX;
+  const hy = rig.torsoY + handOffY + gripOffY;
   const isBareSword = !weaponId;
   const isVolcSword = weaponId === 'volc_sword';
   const len = isBareSword ? 5 : isVolcSword ? 10 : 8;
@@ -1564,117 +2448,262 @@ function drawWeapon(
         }
       }
     } else if (dir === 'RUN') {
-      // Swept backward: wide gold guard, notched slate-iron blade, cyan center fuller
-      px(g, x, y - 1, 2, 3, '#cc9436');
-      px(g, x - 1, y - 3, 2, 7, '#090a12');
-      px(g, x - 1, y - 2, 1, 5, '#fbd75d');
+      // Swept backward: flared gold wing-guard, 3px notched steel blade, cyan center fuller (no thick black box; applyCrispOutline handles 1px outline)
+      px(g, x, y, 2, 2, '#21263c');
+      plotVolc(x + 1, y + 1, '#fbd75d');
+      px(g, x - 1, y - 2, 1, 5, '#cc9436');
+      plotVolc(x - 1, y - 1, '#fbd75d');
+      plotVolc(x - 1, y + 1, '#fbd75d');
       for (let i = 0; i < 8; i++) {
-        const bx = x - 3 - i;
+        const bx = x - 2 - i;
         const by = y - Math.floor(i * 0.45);
         const notched = i === 2 || i === 5;
-        px(g, bx, by - 1, 1, 5, '#090a12');
-        if (!notched && i < 7) plotVolc(bx, by - 1, '#b8d2f2');
-        plotVolc(bx, by, i >= 6 ? '#ffffff' : '#38415e');
-        plotVolc(bx, by + 1, i >= 6 ? '#d4fafe' : '#4cd5ff');
-        plotVolc(bx, by + 2, i >= 6 ? '#7a92c0' : '#38415e');
-        if (!notched && i < 7) plotVolc(bx, by + 3, '#7a92c0');
+        if (i < 6) {
+          plotVolc(bx, by - 1, notched ? '#38415e' : '#b8d2f2');
+          plotVolc(bx, by, i >= 5 ? '#d4fafe' : '#4cd5ff');
+          plotVolc(bx, by + 1, notched ? '#38415e' : '#7a92c0');
+        } else if (i === 6) {
+          plotVolc(bx, by - 1, '#7a92c0');
+          plotVolc(bx, by, '#d4fafe');
+          plotVolc(bx, by + 1, '#38415e');
+        } else {
+          plotVolc(bx, by, '#ffffff');
+        }
       }
-      plotVolc(x - 11, y - 2, '#ffffff');
     } else if (dir === 'REST_BACK') {
-      px(g, x - 1, y - 2, 2, 5, '#cc9436');
+      px(g, x, y, 2, 2, '#21263c');
+      px(g, x - 1, y - 2, 1, 5, '#cc9436');
+      plotVolc(x - 1, y - 1, '#fbd75d');
+      plotVolc(x - 1, y + 1, '#fbd75d');
       for (let i = 0; i < 8; i++) {
-        const bx = x - 3 - i;
+        const bx = x - 2 - i;
         const by = y - 1 - Math.floor(i * 0.55);
         const notched = i === 2 || i === 5;
-        px(g, bx, by - 1, 1, 5, '#090a12');
-        if (!notched && i < 7) plotVolc(bx, by - 1, '#b8d2f2');
-        plotVolc(bx, by, '#38415e');
-        plotVolc(bx, by + 1, i >= 6 ? '#d4fafe' : '#4cd5ff');
-        plotVolc(bx, by + 2, '#38415e');
-        if (!notched && i < 7) plotVolc(bx, by + 3, '#7a92c0');
+        if (i < 6) {
+          plotVolc(bx, by - 1, notched ? '#38415e' : '#b8d2f2');
+          plotVolc(bx, by, i >= 5 ? '#d4fafe' : '#4cd5ff');
+          plotVolc(bx, by + 1, notched ? '#38415e' : '#7a92c0');
+        } else if (i === 6) {
+          plotVolc(bx, by - 1, '#7a92c0');
+          plotVolc(bx, by, '#d4fafe');
+          plotVolc(bx, by + 1, '#38415e');
+        } else {
+          plotVolc(bx, by, '#ffffff');
+        }
       }
     } else if (dir === 'JUMP') {
-      px(g, x, y - 2, 2, 5, '#cc9436');
+      px(g, x - 1, y, 2, 2, '#21263c');
+      px(g, x + 1, y - 2, 1, 5, '#cc9436');
+      plotVolc(x + 1, y - 1, '#fbd75d');
+      plotVolc(x + 1, y + 1, '#fbd75d');
       for (let i = 0; i < 8; i++) {
         const bx = x + 2 + i;
         const by = y - 1 - Math.floor(i * 0.55);
         const notched = i === 2 || i === 5;
-        px(g, bx, by - 1, 1, 5, '#090a12');
-        if (!notched && i < 7) plotVolc(bx, by - 1, '#b8d2f2');
-        plotVolc(bx, by, '#38415e');
-        plotVolc(bx, by + 1, i >= 6 ? '#d4fafe' : '#4cd5ff');
-        plotVolc(bx, by + 2, '#38415e');
-        if (!notched && i < 7) plotVolc(bx, by + 3, '#7a92c0');
+        if (i < 6) {
+          plotVolc(bx, by - 1, notched ? '#38415e' : '#b8d2f2');
+          plotVolc(bx, by, i >= 5 ? '#d4fafe' : '#4cd5ff');
+          plotVolc(bx, by + 1, notched ? '#38415e' : '#7a92c0');
+        } else if (i === 6) {
+          plotVolc(bx, by - 1, '#7a92c0');
+          plotVolc(bx, by, '#d4fafe');
+          plotVolc(bx, by + 1, '#38415e');
+        } else {
+          plotVolc(bx, by, '#ffffff');
+        }
       }
-      plotVolc(x + 10, y - 5, '#ffffff');
     } else if (dir === 'SLASH') {
-      // Wide horizontal colossal greatsword slash with flared gold guard, edge notches & cyan center fuller
-      px(g, x - 1, y - 4, 2, 9, '#090a12');
-      px(g, x - 1, y - 3, 2, 7, '#cc9436');
-      px(g, x, y - 2, 1, 5, '#fbd75d');
+      // Wide horizontal colossal greatsword slash: crisp 3px notched steel blade + flared gold wing-guard
+      px(g, x - 1, y, 2, 1, '#21263c');
+      plotVolc(x - 1, y, '#fbd75d');
+      px(g, x + 1, y - 3, 1, 7, '#cc9436');
+      px(g, x + 1, y - 2, 1, 5, '#fbd75d');
+      plotVolc(x + 1, y, '#38415e');
       for (let i = 0; i < 9; i++) {
-        const bx = x + 1 + i;
+        const bx = x + 2 + i;
         const notched = i === 2 || i === 5;
-        px(g, bx, y - 3, 1, 7, '#090a12');
         if (i < 7) {
-          if (!notched) plotVolc(bx, y - 2, '#b8d2f2');
-          plotVolc(bx, y - 1, '#38415e');
+          plotVolc(bx, y - 1, notched ? '#38415e' : '#b8d2f2');
           plotVolc(bx, y, i >= 5 ? '#d4fafe' : '#4cd5ff');
-          plotVolc(bx, y + 1, '#38415e');
-          if (!notched) plotVolc(bx, y + 2, '#7a92c0');
+          plotVolc(bx, y + 1, notched ? '#38415e' : '#7a92c0');
         } else if (i === 7) {
-          plotVolc(bx, y - 1, '#b8d2f2');
+          plotVolc(bx, y - 1, '#7a92c0');
           plotVolc(bx, y, '#d4fafe');
-          plotVolc(bx, y + 1, '#7a92c0');
+          plotVolc(bx, y + 1, '#38415e');
         } else {
           plotVolc(bx, y, '#ffffff');
         }
       }
     } else if (dir === 'PARRY') {
-      // Upright colossal greatsword guard stance with wide flared gold wing-guard & notched blade
-      px(g, x - 4, y + 1, 9, 2, '#090a12');
-      px(g, x - 3, y + 1, 7, 1, '#cc9436');
-      px(g, x - 2, y + 1, 5, 1, '#fbd75d');
-      px(g, x, y + 2, 1, 2, '#cc9436');
+      // Upright colossal greatsword guard stance: sleek 3px notched steel blade + 5px flared gold wing-guard (matches icon & idle!)
+      plotVolc(x, y + 3, '#fbd75d');
+      plotVolc(x, y + 2, '#21263c');
+      plotVolc(x, y + 1, '#21263c');
+      px(g, x - 2, y, 5, 1, '#cc9436');
+      plotVolc(x - 1, y, '#fbd75d');
+      plotVolc(x + 1, y, '#fbd75d');
+      plotVolc(x - 3, y - 1, '#fbd75d');
+      plotVolc(x + 3, y - 1, '#cc9436');
       for (let i = 0; i < 9; i++) {
-        const by = y - i;
+        const by = y - 1 - i;
         const notched = i === 2 || i === 5;
-        px(g, x - 3, by, 7, 1, '#090a12');
         if (i < 7) {
-          if (!notched) plotVolc(x - 2, by, '#b8d2f2');
-          plotVolc(x - 1, by, '#38415e');
+          plotVolc(x - 1, by, notched ? '#38415e' : '#b8d2f2');
           plotVolc(x, by, i >= 5 ? '#d4fafe' : '#4cd5ff');
-          plotVolc(x + 1, by, '#38415e');
-          if (!notched) plotVolc(x + 2, by, '#7a92c0');
+          plotVolc(x + 1, by, notched ? '#38415e' : '#7a92c0');
         } else if (i === 7) {
-          plotVolc(x - 1, by, '#b8d2f2');
+          plotVolc(x - 1, by, '#7a92c0');
           plotVolc(x, by, '#d4fafe');
-          plotVolc(x + 1, by, '#7a92c0');
+          plotVolc(x + 1, by, '#38415e');
         } else {
           plotVolc(x, by, '#ffffff');
         }
       }
     } else if (dir === 'PLUNGE') {
-      // Pointed straight down: flared gold guard, notched slate-iron blade, cyan center fuller
-      px(g, x - 4, y - 1, 9, 1, '#090a12');
-      px(g, x - 3, y - 1, 7, 1, '#cc9436');
-      px(g, x - 2, y - 1, 5, 1, '#fbd75d');
+      // Pointed straight down: sleek 3px notched steel blade + flared gold wing-guard
+      plotVolc(x, y - 3, '#fbd75d');
+      plotVolc(x, y - 2, '#21263c');
+      px(g, x - 2, y - 1, 5, 1, '#cc9436');
+      plotVolc(x - 1, y - 1, '#fbd75d');
+      plotVolc(x + 1, y - 1, '#fbd75d');
       for (let i = 0; i < 8; i++) {
         const by = y + i;
         const notched = i === 2 || i === 5;
-        px(g, x - 3, by, 7, 1, '#090a12');
         if (i < 6) {
-          if (!notched) plotVolc(x - 2, by, '#b8d2f2');
-          plotVolc(x - 1, by, '#38415e');
+          plotVolc(x - 1, by, notched ? '#38415e' : '#b8d2f2');
           plotVolc(x, by, i >= 4 ? '#d4fafe' : '#4cd5ff');
-          plotVolc(x + 1, by, '#38415e');
-          if (!notched) plotVolc(x + 2, by, '#7a92c0');
+          plotVolc(x + 1, by, notched ? '#38415e' : '#7a92c0');
         } else if (i === 6) {
-          plotVolc(x - 1, by, '#b8d2f2');
+          plotVolc(x - 1, by, '#7a92c0');
           plotVolc(x, by, '#d4fafe');
-          plotVolc(x + 1, by, '#7a92c0');
+          plotVolc(x + 1, by, '#38415e');
         } else {
           plotVolc(x, by, '#ffffff');
+        }
+      }
+    }
+    return;
+  }
+
+  if (weaponId === 'seraph_sword_right') {
+    // Seraphion Crystal Twin Sword (Right): luminous ice-blue & white faceted crystal blade with antique gold wing crossguard
+    const p = (bx: number, by: number, color: string) => px(g, bx, by, 1, 1, color);
+    if (dir === 'REST_SIDE') {
+      // Gold pommel & dark grip anchored to right hand
+      p(hx + 1, hy + 1, '#c98e26');
+      p(hx + 2, hy + 1, '#ffe066');
+      p(hx + 2, hy, '#151929');
+      // Chunkier gold crossguard matching reference mockup
+      p(hx + 2, hy - 3, '#ffe066');
+      p(hx + 2, hy - 2, '#e8b33d');
+      p(hx + 3, hy - 2, '#ffe066');
+      p(hx + 3, hy - 1, '#e8b33d');
+      p(hx + 4, hy - 1, '#e8b33d');
+      p(hx + 4, hy, '#ffe066');
+      p(hx + 5, hy, '#c98e26');
+      // Diagonal ice-blue/white crystal blade fanning up-right (matching reference mockup!)
+      for (let t = 1; t <= 7; t++) {
+        const cx = hx + 2 + t;
+        const cy = hy - 2 - t;
+        if (t <= 6) {
+          p(cx - 1, cy, t >= 5 ? '#ffffff' : '#b6f6ff');
+          p(cx, cy, t === 6 ? '#ffffff' : t % 2 === 0 ? '#b6f6ff' : '#4cd5ff');
+          p(cx + 1, cy, '#1f8fd8');
+          p(cx, cy + 1, '#4cd5ff');
+        } else {
+          p(cx - 1, cy, '#b6f6ff');
+          p(cx, cy, '#ffffff');
+          p(cx, cy - 1, '#ffffff');
+        }
+      }
+    } else if (dir === 'RUN' || dir === 'REST_BACK') {
+      const slope = dir === 'RUN' ? 0.5 : 0.6;
+      px(g, x, y, 2, 2, '#151929');
+      p(x + 1, y + 1, '#ffe066');
+      px(g, x - 1, y - 2, 1, 5, '#e8b33d');
+      p(x - 1, y - 1, '#ffe066');
+      p(x - 1, y + 1, '#ffe066');
+      for (let i = 0; i < 8; i++) {
+        const bx = x - 2 - i;
+        const by = y - Math.floor(i * slope);
+        if (i < 6) {
+          p(bx, by - 1, i >= 4 ? '#ffffff' : '#b6f6ff');
+          p(bx, by, i >= 5 ? '#ffffff' : i % 2 === 0 ? '#4cd5ff' : '#b6f6ff');
+          p(bx, by + 1, '#1f8fd8');
+        } else if (i === 6) {
+          p(bx, by - 1, '#b6f6ff');
+          p(bx, by, '#ffffff');
+        } else {
+          p(bx, by, '#ffffff');
+        }
+      }
+    } else if (dir === 'JUMP') {
+      px(g, x - 1, y, 2, 2, '#151929');
+      px(g, x + 1, y - 2, 1, 5, '#e8b33d');
+      p(x + 1, y - 1, '#ffe066');
+      p(x + 1, y + 1, '#ffe066');
+      for (let i = 0; i < 8; i++) {
+        const bx = x + 2 + i;
+        const by = y - 1 - Math.floor(i * 0.55);
+        if (i < 6) {
+          p(bx, by - 1, i >= 4 ? '#ffffff' : '#b6f6ff');
+          p(bx, by, i % 2 === 0 ? '#4cd5ff' : '#b6f6ff');
+          p(bx, by + 1, '#1f8fd8');
+        } else {
+          p(bx, by, '#ffffff');
+        }
+      }
+    } else if (dir === 'SLASH') {
+      px(g, x - 1, y, 2, 1, '#151929');
+      p(x - 1, y, '#ffe066');
+      px(g, x + 1, y - 3, 1, 7, '#e8b33d');
+      px(g, x + 1, y - 2, 1, 5, '#ffe066');
+      for (let i = 0; i < 9; i++) {
+        const bx = x + 2 + i;
+        if (i < 7) {
+          p(bx, y - 1, i >= 5 ? '#ffffff' : '#b6f6ff');
+          p(bx, y, i >= 6 ? '#ffffff' : i % 2 === 0 ? '#4cd5ff' : '#b6f6ff');
+          p(bx, y + 1, '#1f8fd8');
+        } else if (i === 7) {
+          p(bx, y - 1, '#b6f6ff');
+          p(bx, y, '#ffffff');
+        } else {
+          p(bx, y, '#ffffff');
+        }
+      }
+    } else if (dir === 'PARRY') {
+      p(x, y + 3, '#ffe066');
+      p(x, y + 1, '#151929');
+      p(x, y + 2, '#151929');
+      px(g, x - 2, y, 5, 1, '#e8b33d');
+      p(x - 1, y, '#ffe066');
+      p(x + 1, y, '#ffe066');
+      p(x - 3, y - 1, '#ffe066');
+      p(x + 3, y - 1, '#c98e26');
+      for (let i = 0; i < 9; i++) {
+        const by = y - 1 - i;
+        if (i < 7) {
+          p(x - 1, by, i >= 5 ? '#ffffff' : '#b6f6ff');
+          p(x, by, i >= 6 ? '#ffffff' : i % 2 === 0 ? '#4cd5ff' : '#b6f6ff');
+          p(x + 1, by, '#1f8fd8');
+        } else {
+          p(x, by, '#ffffff');
+        }
+      }
+    } else if (dir === 'PLUNGE') {
+      p(x, y - 3, '#ffe066');
+      p(x, y - 2, '#151929');
+      px(g, x - 2, y - 1, 5, 1, '#e8b33d');
+      p(x - 1, y - 1, '#ffe066');
+      p(x + 1, y - 1, '#ffe066');
+      for (let i = 0; i < 8; i++) {
+        const by = y + i;
+        if (i < 6) {
+          p(x - 1, by, i >= 4 ? '#ffffff' : '#b6f6ff');
+          p(x, by, i % 2 === 0 ? '#4cd5ff' : '#b6f6ff');
+          p(x + 1, by, '#1f8fd8');
+        } else {
+          p(x, by, '#ffffff');
         }
       }
     }
@@ -1778,7 +2807,9 @@ function drawWeapon(
         }
       }
     } else if (dir === 'PLUNGE') {
-      px(g, x - 2, y - 1, 6, 1, '#3ad4c6');
+      plotSlime(x, y - 3, '#ff9ec2');
+      px(g, x, y - 2, 1, 1, '#115e5d');
+      px(g, x - 2, y - 1, 5, 1, '#3ad4c6');
       plotSlime(x, y - 1, '#e03c7c');
       plotSlime(x + 1, y - 1, '#ff9ec2');
       for (let i = 0; i < 8; i++) {
@@ -1802,83 +2833,133 @@ function drawWeapon(
       // Anchored to right hand (hx, hy): on sand_body (hx=22, hy=14) plots at exact (23, 2)
       plotMap(g, hx + 1, hy - 12, SAND_SWORD_MAP, SAND_PAL);
     } else if (dir === 'RUN') {
+      // Crisp straight-diagonal broad bone cleaver (matches SAND_SWORD_MAP angle & taper, never tail-like)
       px(g, x, y, 2, 2, '#442723');
-      plotSand(x, y, '#feb532');
-      px(g, x - 1, y - 2, 1, 5, '#442723');
-      for (let i = 0; i < 8; i++) {
-        const bx = x - 2 - i;
-        const by = y - Math.floor(i * 0.45);
-        plotSand(bx, by - 2, '#442723');
-        plotSand(bx, by - 1, i % 2 === 0 ? '#a3714f' : '#6d4235');
-        plotSand(bx, by, '#6d4235');
-        plotSand(bx, by + 1, i >= 4 ? '#f4e7c5' : '#c4ac88');
-      }
-      plotSand(x - 10, y - 3, '#f4e7c5');
-    } else if (dir === 'REST_BACK') {
-      px(g, x - 1, y - 1, 2, 2, '#442723');
+      px(g, x - 1, y - 2, 1, 4, '#6d4235');
       plotSand(x - 1, y, '#feb532');
+      plotSand(x - 1, y - 1, '#fe6521');
       for (let i = 0; i < 8; i++) {
         const bx = x - 2 - i;
-        const by = y - 1 - Math.floor(i * 0.6);
-        plotSand(bx, by - 2, '#442723');
-        plotSand(bx, by - 1, i % 2 === 0 ? '#a3714f' : '#6d4235');
-        plotSand(bx, by, '#6d4235');
-        plotSand(bx, by + 1, i >= 4 ? '#f4e7c5' : '#c4ac88');
+        const by = y - Math.floor(i * 0.4);
+        if (i < 6) {
+          plotSand(bx, by - 1, '#6d4235');
+          plotSand(bx, by, i % 2 === 0 ? '#a3714f' : '#6d4235');
+          plotSand(bx, by + 1, i >= 2 ? '#f4e7c5' : '#c4ac88');
+        } else if (i === 6) {
+          plotSand(bx, by, '#a3714f');
+          plotSand(bx, by + 1, '#f4e7c5');
+        } else {
+          plotSand(bx, by, '#f4e7c5');
+        }
+      }
+    } else if (dir === 'REST_BACK') {
+      px(g, x, y, 2, 2, '#442723');
+      px(g, x - 1, y - 2, 1, 4, '#6d4235');
+      plotSand(x - 1, y, '#feb532');
+      plotSand(x - 1, y - 1, '#fe6521');
+      for (let i = 0; i < 8; i++) {
+        const bx = x - 2 - i;
+        const by = y - 1 - Math.floor(i * 0.55);
+        if (i < 6) {
+          plotSand(bx, by - 1, '#6d4235');
+          plotSand(bx, by, i % 2 === 0 ? '#a3714f' : '#6d4235');
+          plotSand(bx, by + 1, i >= 2 ? '#f4e7c5' : '#c4ac88');
+        } else if (i === 6) {
+          plotSand(bx, by, '#a3714f');
+          plotSand(bx, by + 1, '#f4e7c5');
+        } else {
+          plotSand(bx, by, '#f4e7c5');
+        }
       }
     } else if (dir === 'JUMP') {
       px(g, x, y, 2, 2, '#442723');
       plotSand(x + 1, y, '#feb532');
-      for (let i = 0; i < 8; i++) {
+      px(g, x + 1, y - 2, 1, 4, '#6d4235');
+      plotSand(x + 1, y - 1, '#fe6521');
+      for (let i = 0; i < 9; i++) {
         const bx = x + 2 + i;
-        const by = y - 1 - Math.floor(i * 0.55);
-        plotSand(bx, by - 2, '#442723');
-        plotSand(bx, by - 1, i % 2 === 0 ? '#a3714f' : '#6d4235');
-        plotSand(bx, by, '#6d4235');
-        plotSand(bx, by + 1, i >= 4 ? '#f4e7c5' : '#c4ac88');
+        const by = y - 1 - Math.floor(i * 0.6);
+        if (i < 6) {
+          plotSand(bx, by - 1, i % 2 === 0 ? '#a3714f' : '#6d4235');
+          plotSand(bx, by, '#6d4235');
+          plotSand(bx, by + 1, i >= 2 ? '#f4e7c5' : '#c4ac88');
+        } else if (i === 6) {
+          plotSand(bx, by - 1, '#6d4235');
+          plotSand(bx, by, '#a3714f');
+          plotSand(bx, by + 1, '#f4e7c5');
+        } else if (i === 7) {
+          plotSand(bx, by, '#f4e7c5');
+          plotSand(bx, by - 1, '#a3714f');
+        } else {
+          plotSand(bx, by - 1, '#f4e7c5');
+        }
       }
-      plotSand(x + 10, y - 4, '#f4e7c5');
     } else if (dir === 'SLASH') {
-      px(g, x - 1, y - 2, 2, 5, '#442723');
+      // Broad tapered cleaver matching SAND_SWORD_MAP: sunlit bone edge + warm bronze spine + fiery amber hilt gem
+      px(g, x - 1, y, 2, 2, '#442723');
+      px(g, x + 1, y - 2, 1, 5, '#6d4235');
       plotSand(x, y, '#fe6521');
       plotSand(x, y - 1, '#feb532');
-      for (let i = 0; i < 9; i++) {
-        const bx = x + 1 + i;
-        if (i < 8) {
-          plotSand(bx, y - 2, '#442723');
+      plotSand(x + 1, y, '#fe6521');
+      for (let i = 0; i < 10; i++) {
+        const bx = x + 2 + i;
+        if (i < 6) {
+          plotSand(bx, y - 2, '#6d4235');
           plotSand(bx, y - 1, i % 2 === 0 ? '#a3714f' : '#6d4235');
-          plotSand(bx, y, '#6d4235');
-          plotSand(bx, y + 1, i >= 3 ? '#f4e7c5' : '#c4ac88');
+          plotSand(bx, y, '#c4ac88');
+          plotSand(bx, y + 1, i >= 1 ? '#f4e7c5' : '#c4ac88');
+        } else if (i === 6) {
+          plotSand(bx, y - 1, '#a3714f');
+          plotSand(bx, y, '#c4ac88');
+          plotSand(bx, y + 1, '#f4e7c5');
+        } else if (i === 7) {
+          plotSand(bx, y - 1, '#6d4235');
+          plotSand(bx, y, '#f4e7c5');
+        } else if (i === 8) {
+          plotSand(bx, y - 1, '#f4e7c5');
         } else {
           plotSand(bx, y - 1, '#f4e7c5');
-          plotSand(bx, y, '#f4e7c5');
         }
       }
     } else if (dir === 'PARRY') {
-      px(g, x - 2, y + 1, 6, 1, '#442723');
+      plotSand(x, y + 2, '#442723');
+      px(g, x - 2, y + 1, 5, 1, '#6d4235');
       plotSand(x, y + 1, '#feb532');
-      for (let i = 0; i < 8; i++) {
+      plotSand(x - 1, y + 1, '#fe6521');
+      for (let i = 0; i < 9; i++) {
         const by = y - i;
-        if (i < 7) {
-          plotSand(x - 1, by, '#442723');
-          plotSand(x, by, i % 2 === 0 ? '#a3714f' : '#6d4235');
-          plotSand(x + 1, by, '#6d4235');
-          plotSand(x + 2, by, i >= 3 ? '#f4e7c5' : '#c4ac88');
-        } else {
+        if (i < 6) {
+          plotSand(x - 1, by, i % 2 === 0 ? '#a3714f' : '#6d4235');
+          plotSand(x, by, '#6d4235');
+          plotSand(x + 1, by, i >= 2 ? '#f4e7c5' : '#c4ac88');
+        } else if (i === 6) {
+          plotSand(x - 1, by, '#6d4235');
+          plotSand(x, by, '#a3714f');
           plotSand(x + 1, by, '#f4e7c5');
+        } else if (i === 7) {
+          plotSand(x, by, '#f4e7c5');
+        } else {
+          plotSand(x, by, '#f4e7c5');
         }
       }
     } else if (dir === 'PLUNGE') {
-      px(g, x - 2, y - 1, 6, 1, '#442723');
+      plotSand(x, y - 2, '#442723');
+      px(g, x - 2, y - 1, 5, 1, '#6d4235');
       plotSand(x, y - 1, '#feb532');
-      for (let i = 0; i < 7; i++) {
+      plotSand(x - 1, y - 1, '#fe6521');
+      for (let i = 0; i < 8; i++) {
         const by = y + i;
-        if (i < 6) {
-          plotSand(x - 1, by, '#442723');
-          plotSand(x, by, i % 2 === 0 ? '#a3714f' : '#6d4235');
-          plotSand(x + 1, by, '#6d4235');
-          plotSand(x + 2, by, i >= 2 ? '#f4e7c5' : '#c4ac88');
-        } else {
+        if (i < 5) {
+          plotSand(x - 1, by, i % 2 === 0 ? '#a3714f' : '#6d4235');
+          plotSand(x, by, '#6d4235');
+          plotSand(x + 1, by, i >= 1 ? '#f4e7c5' : '#c4ac88');
+        } else if (i === 5) {
+          plotSand(x, by, '#a3714f');
           plotSand(x + 1, by, '#f4e7c5');
+        } else if (i === 6) {
+          plotSand(x, by, '#f4e7c5');
+        } else {
+          plotSand(x, by, '#f4e7c5');
         }
       }
     }
@@ -1930,13 +3011,14 @@ function drawWeapon(
         plotStaff(bx, by, isRing ? '#d6b03c' : '#286e54');
         plotStaff(bx, by + 1, isRing ? '#8c6c1e' : '#184637');
       }
-      // Swept-back golden crescent-lotus cradle
+      // Symmetric swept-back golden crescent-lotus cradle
       const tx = x - 10;
       const ty = y - 4;
       plotStaff(tx + 2, ty + 1, '#d6b03c');
       plotStaff(tx + 1, ty - 1, '#d6b03c');
       plotStaff(tx + 1, ty + 2, '#8c6c1e');
       plotStaff(tx, ty - 2, '#ffef8a');
+      plotStaff(tx - 1, ty - 2, '#d6b03c');
       plotStaff(tx, ty + 2, '#d6b03c');
       plotStaff(tx - 1, ty + 2, '#ffef8a');
       drawDiamondGem(tx - 1, ty);
@@ -1948,13 +3030,18 @@ function drawWeapon(
         plotStaff(bx, by, isRing ? '#d6b03c' : '#286e54');
         plotStaff(bx, by + 1, isRing ? '#8c6c1e' : '#184637');
       }
+      // Symmetric angled golden crescent-lotus cradle
       const tx = x - 10;
       const ty = y - 5;
       plotStaff(tx + 2, ty + 1, '#d6b03c');
+      plotStaff(tx + 2, ty - 1, '#d6b03c');
+      plotStaff(tx + 1, ty + 2, '#8c6c1e');
       plotStaff(tx + 1, ty - 2, '#ffef8a');
-      plotStaff(tx + 1, ty + 2, '#d6b03c');
+      plotStaff(tx, ty + 2, '#d6b03c');
+      plotStaff(tx, ty - 2, '#d6b03c');
+      plotStaff(tx - 1, ty + 2, '#ffef8a');
       plotStaff(tx - 1, ty - 2, '#ffef8a');
-      drawDiamondGem(tx, ty);
+      drawDiamondGem(tx - 1, ty);
     } else if (dir === 'JUMP') {
       for (let i = -1; i < 8; i++) {
         const bx = x + 1 + i;
@@ -1990,7 +3077,7 @@ function drawWeapon(
       plotStaff(tx, y + 3, '#8c6c1e');
       plotStaff(tx + 1, y - 2, '#ffef8a');
       plotStaff(tx + 1, y + 2, '#ffef8a');
-      drawDiamondGem(tx + 1, y + 1);
+      drawDiamondGem(tx + 1, y);
     } else if (dir === 'PARRY') {
       for (let i = -2; i < 8; i++) {
         const by = y - i;
@@ -2032,151 +3119,296 @@ function drawWeapon(
   }
 
   if (weaponId === 'ashura_blade') {
-    // Slightly longer sleek obsidian odachi crackling with violet lightning edge & crimson hilt wrap
+    // Curved matte-obsidian katana with vivid glowing crimson cutting edge & warm gold tsuba guard
     const p = (bx: number, by: number, color: string) => px(g, bx, by, 1, 1, color);
     if (dir === 'REST_SIDE') {
-      // Pommel + crimson grip anchored cleanly to right hand (hx, hy) + gold tsuba guard
-      p(hx - 1, hy + 2, '#d4b157');
-      p(hx, hy + 1, '#c2185b');
-      p(hx + 1, hy, '#ff3388');
-      p(hx + 1, hy - 1, '#d4b157');
-      p(hx + 2, hy, '#8a6f2e');
-      p(hx + 2, hy - 1, '#d4b157');
-      // Gently curved sleek katana blade with unbroken luminous violet cutting edge over steel/obsidian spine
-      for (let i = 0; i < 10; i++) {
-        const bx = hx + 2 + i;
-        const by = hy - 2 - i + (i >= 6 ? 1 : 0);
-        p(bx, by, i >= 8 ? '#ffffff' : i >= 6 ? '#ebbdff' : '#c45cff');
-        if (i < 9) {
-          p(bx, by + 1, i >= 7 ? '#c45cff' : '#9ba3c7');
-        }
-        if (i < 8) {
-          p(bx + 1, by + 1, '#312c4d');
+      // Dark hilt + gold tsuba guard anchored cleanly to the right hand (hx, hy)
+      p(hx - 1, hy + 1, '#1d1418');
+      p(hx, hy, '#2e1d24');
+      p(hx, hy - 1, '#d8a63c');
+      p(hx + 1, hy, '#9e7426');
+      p(hx + 1, hy - 1, '#f6d468');
+      // Gently curved katana: dark obsidian spine on upper-left, vivid glowing crimson edge on lower-right
+      const curve: Array<[number, number]> = [
+        [2, -2],
+        [3, -3],
+        [4, -4],
+        [5, -5],
+        [6, -6],
+        [7, -7],
+        [7, -8],
+        [8, -9],
+        [8, -10],
+      ];
+      for (let i = 0; i < curve.length; i++) {
+        const [dx, dy] = curve[i];
+        const bx = hx + dx;
+        const by = hy + dy;
+        p(bx - 1, by, i >= 7 ? '#232132' : '#15141f');
+        p(bx, by, i >= 7 ? '#ff5584' : i === 0 ? '#b81742' : '#ff245b');
+        if (i >= 1 && i <= 6) {
+          p(bx + 1, by, i >= 5 ? '#b81742' : '#ff245b');
         }
       }
-      // Subtle violet lightning fleck near upper blade tip
-      p(hx + 11, hy - 10, '#e3a8ff');
+      // Crisp crimson katana tip glint
+      p(hx + 8, hy - 11, '#ff245b');
     } else if (dir === 'RUN') {
-      p(x + 1, y, '#c2185b');
-      p(x, y, '#ff3388');
-      p(x - 1, y - 1, '#d4b157');
-      p(x - 1, y + 1, '#8a6f2e');
-      for (let i = 0; i < 10; i++) {
-        const bx = x - 2 - i;
-        const by = y - Math.floor(i * 0.45);
-        p(bx, by, i >= 8 ? '#f1d6ff' : i % 2 === 0 ? '#cc55ff' : '#7d85a6');
-        p(bx, by + 1, '#242138');
+      // Swept-back CURVED katana matching idle obsidian spine + vivid crimson edge + gold tsuba
+      p(x + 1, y + 1, '#1d1418');
+      p(x, y, '#2e1d24');
+      p(x - 1, y - 1, '#d8a63c');
+      p(x - 1, y, '#f6d468');
+      p(x - 1, y + 1, '#9e7426');
+      const runCurve: Array<[number, number]> = [
+        [-2, 0],
+        [-3, 0],
+        [-4, -1],
+        [-5, -1],
+        [-6, -2],
+        [-7, -2],
+        [-8, -3],
+        [-9, -4],
+        [-10, -5],
+        [-11, -6],
+      ];
+      for (let i = 0; i < runCurve.length; i++) {
+        const [dx, dy] = runCurve[i];
+        const bx = x + dx;
+        const by = y + dy;
+        p(bx, by, i >= 8 ? '#232132' : '#15141f');
+        p(bx, by + 1, i >= 8 ? '#ff5584' : i === 0 ? '#b81742' : '#ff245b');
+        if (i >= 1 && i <= 5) {
+          p(bx, by + 2, '#b81742');
+        }
       }
+      p(x - 11, y - 5, '#ff5584');
     } else if (dir === 'REST_BACK') {
-      p(x, y - 1, '#c2185b');
-      p(x - 1, y, '#d4b157');
-      for (let i = 0; i < 10; i++) {
-        const bx = x - 2 - i;
-        const by = y - 1 - Math.floor(i * 0.6);
-        p(bx, by, i >= 8 ? '#f1d6ff' : i % 2 === 0 ? '#cc55ff' : '#7d85a6');
-        p(bx, by + 1, '#242138');
+      // Raised diagonally back with graceful katana curve
+      p(x + 1, y + 1, '#1d1418');
+      p(x, y, '#2e1d24');
+      p(x - 1, y - 1, '#d8a63c');
+      p(x - 1, y, '#f6d468');
+      p(x - 1, y + 1, '#9e7426');
+      const backCurve: Array<[number, number]> = [
+        [-2, -1],
+        [-3, -2],
+        [-4, -2],
+        [-5, -3],
+        [-6, -4],
+        [-7, -5],
+        [-8, -6],
+        [-8, -7],
+        [-9, -8],
+        [-9, -9],
+      ];
+      for (let i = 0; i < backCurve.length; i++) {
+        const [dx, dy] = backCurve[i];
+        const bx = x + dx;
+        const by = y + dy;
+        p(bx, by, i >= 8 ? '#232132' : '#15141f');
+        p(bx - 1, by + 1, i >= 8 ? '#ff5584' : '#ff245b');
       }
+      p(x - 10, y - 9, '#ff5584');
     } else if (dir === 'JUMP') {
-      p(x, y + 1, '#c2185b');
-      p(x + 1, y, '#d4b157');
-      for (let i = 0; i < 10; i++) {
-        const bx = x + 2 + i;
-        const by = y - 1 - Math.floor(i * 0.6);
-        p(bx, by, i >= 8 ? '#f1d6ff' : i % 2 === 0 ? '#cc55ff' : '#7d85a6');
-        p(bx, by + 1, '#242138');
+      // Swept forward-up with crisp curved katana blade
+      p(x - 1, y + 1, '#1d1418');
+      p(x, y, '#2e1d24');
+      p(x + 1, y - 1, '#d8a63c');
+      p(x + 1, y, '#f6d468');
+      p(x + 1, y + 1, '#9e7426');
+      const jumpCurve: Array<[number, number]> = [
+        [2, -1],
+        [3, -2],
+        [4, -3],
+        [5, -4],
+        [6, -5],
+        [7, -6],
+        [8, -7],
+        [8, -8],
+        [9, -9],
+        [9, -10],
+      ];
+      for (let i = 0; i < jumpCurve.length; i++) {
+        const [dx, dy] = jumpCurve[i];
+        const bx = x + dx;
+        const by = y + dy;
+        p(bx - 1, by, i >= 8 ? '#232132' : '#15141f');
+        p(bx, by, i >= 8 ? '#ff5584' : i === 0 ? '#b81742' : '#ff245b');
+        if (i >= 1 && i <= 6) {
+          p(bx + 1, by, '#b81742');
+        }
       }
+      p(x + 9, y - 11, '#ff5584');
     } else if (dir === 'SLASH') {
-      // Sweeping long horizontal crimson/violet odachi slash
-      p(x - 1, y, '#c2185b');
-      p(x, y, '#ff3388');
-      px(g, x + 1, y - 2, 1, 5, '#d4b157');
-      for (let i = 0; i < 12; i++) {
-        const bx = x + 2 + i;
-        p(bx, y - 1, i >= 9 ? '#f1d6ff' : i % 2 === 0 ? '#cc55ff' : '#e3a8ff');
-        p(bx, y, i >= 10 ? '#ff99c2' : '#7d85a6');
-        if (i < 10) p(bx, y + 1, '#242138');
+      // Sweeping long horizontal CURVED obsidian-and-crimson katana slash
+      p(x - 1, y, '#1d1418');
+      p(x, y, '#2e1d24');
+      px(g, x + 1, y - 2, 1, 5, '#d8a63c');
+      p(x + 1, y - 1, '#f6d468');
+      p(x + 1, y + 1, '#9e7426');
+      const slashCurve: Array<[number, number]> = [
+        [2, 0],
+        [3, 0],
+        [4, 0],
+        [5, 0],
+        [6, 0],
+        [7, 0],
+        [8, -1],
+        [9, -1],
+        [10, -2],
+        [11, -2],
+        [12, -3],
+      ];
+      for (let i = 0; i < slashCurve.length; i++) {
+        const [dx, dy] = slashCurve[i];
+        const bx = x + dx;
+        const by = y + dy;
+        p(bx, by - 1, i >= 9 ? '#232132' : '#15141f');
+        p(bx, by, i >= 9 ? '#ff5584' : i === 0 ? '#b81742' : '#ff245b');
+        if (i >= 1 && i <= 7) {
+          p(bx, by + 1, '#b81742');
+        }
       }
+      p(x + 13, y - 3, '#ff89a8');
     } else if (dir === 'PARRY') {
-      p(x, y + 1, '#c2185b');
-      p(x, y + 2, '#ff3388');
-      px(g, x - 2, y, 5, 1, '#d4b157');
-      for (let i = 0; i < 10; i++) {
-        p(x, y - 1 - i, '#242138');
-        p(x + 1, y - 1 - i, i >= 8 ? '#f1d6ff' : i % 2 === 0 ? '#cc55ff' : '#7d85a6');
+      // Upright curved katana guard stance with graceful tip curve
+      p(x, y + 1, '#1d1418');
+      p(x, y + 2, '#2e1d24');
+      px(g, x - 2, y, 5, 1, '#d8a63c');
+      p(x - 1, y, '#f6d468');
+      p(x + 1, y, '#9e7426');
+      const parryCurve: Array<[number, number]> = [
+        [0, -1],
+        [0, -2],
+        [0, -3],
+        [0, -4],
+        [0, -5],
+        [1, -6],
+        [1, -7],
+        [1, -8],
+        [2, -9],
+        [2, -10],
+      ];
+      for (let i = 0; i < parryCurve.length; i++) {
+        const [dx, dy] = parryCurve[i];
+        const bx = x + dx;
+        const by = y + dy;
+        p(bx - 1, by, i >= 8 ? '#232132' : '#15141f');
+        p(bx, by, i >= 8 ? '#ff5584' : i === 0 ? '#b81742' : '#ff245b');
+        if (i >= 1 && i <= 6) {
+          p(bx + 1, by, '#b81742');
+        }
       }
+      p(x + 2, y - 11, '#ff89a8');
     } else if (dir === 'PLUNGE') {
-      // Raised tightly so blade tip & outline remain inside 38x26 canvas
-      p(x, y - 4, '#c2185b');
-      px(g, x - 1, y - 3, 4, 1, '#d4b157');
-      for (let i = 0; i < 9; i++) {
-        const by = y - 2 + i;
-        p(x, by, '#242138');
-        p(x + 1, by, i >= 7 ? '#f1d6ff' : i % 2 === 0 ? '#cc55ff' : '#7d85a6');
+      // Downward curved katana plunge keeping sharp tip cleanly above canvas edge
+      p(x, y - 4, '#1d1418');
+      px(g, x - 1, y - 3, 4, 1, '#d8a63c');
+      p(x, y - 3, '#f6d468');
+      const plungeCurve: Array<[number, number]> = [
+        [0, -2],
+        [0, -1],
+        [0, 0],
+        [0, 1],
+        [0, 2],
+        [0, 3],
+        [1, 4],
+        [1, 5],
+        [1, 6],
+      ];
+      for (let i = 0; i < plungeCurve.length; i++) {
+        const [dx, dy] = plungeCurve[i];
+        const bx = x + dx;
+        const by = y + dy;
+        p(bx - 1, by, i >= 7 ? '#232132' : '#15141f');
+        p(bx, by, i >= 7 ? '#ff5584' : '#ff245b');
+        if (i >= 1 && i <= 5) {
+          p(bx + 1, by, '#b81742');
+        }
       }
-      p(x + 1, y + 6, '#e3a8ff');
+      p(x + 1, y + 7, '#ff89a8');
     }
     return;
   }
 
+  // Default / Traveler Sword (and bare shortblade): crisp crossguard + consistent steel blade across all 7 poses
   if (dir === 'REST_SIDE') {
-    // Angled greatsword held casually forward-up anchored to right hand (hx, hy)
-    px(g, hx, hy - 1, 2, 2, pal.hilt);
+    // Angled sword held forward-up anchored to right hand (hx, hy)
+    px(g, hx, hy, 1, 2, pal.hilt);
+    if (!isBareSword) {
+      px(g, hx - 1, hy - 1, 3, 1, pal.hilt);
+      px(g, hx + 1, hy - 1, 1, 1, pal.bladeLight);
+    }
     for (let i = 0; i < len; i++) {
       const bx = hx + 1 + Math.floor(i * 0.7);
-      const by = hy - 1 - i;
+      const by = hy - 2 - i;
       px(g, bx, by, 2, 1, i === len - 1 ? pal.edgeGlow : i % 2 === 0 ? pal.bladeMid : pal.bladeLight);
       if (!isBareSword && i >= 1 && i < len - 1) px(g, bx, by + 1, 1, 1, pal.bladeDark);
     }
   } else if (dir === 'RUN') {
     // Swept backward while running
     px(g, x, y, 2, 2, pal.hilt);
+    if (!isBareSword) px(g, x - 1, y - 1, 1, 4, pal.hilt);
     for (let i = 0; i < len; i++) {
-      const bx = x - 1 - i;
+      const bx = x - 2 - i;
       const by = y - Math.floor(i * 0.55);
-      px(g, bx, by, 2, 2, i === len - 1 ? pal.edgeGlow : i < 2 ? pal.bladeDark : pal.bladeMid);
-      if (i >= 2 && i < len - 1) px(g, bx, by, 1, 1, pal.bladeLight);
+      px(g, bx, by, 1, 2, i === len - 1 ? pal.edgeGlow : i < 2 ? pal.bladeDark : pal.bladeMid);
+      if (i >= 1 && i < len - 1) px(g, bx, by, 1, 1, pal.bladeLight);
     }
   } else if (dir === 'REST_BACK') {
     px(g, x - 1, y - 1, 2, 2, pal.hilt);
+    if (!isBareSword) px(g, x - 2, y - 2, 1, 4, pal.hilt);
     for (let i = 0; i < len; i++) {
-      const bx = x - 2 - i;
+      const bx = x - 3 - i;
       const by = y - 1 - Math.floor(i * 0.7);
       px(g, bx, by, 2, 1, i === len - 1 ? pal.edgeGlow : pal.bladeLight);
-      px(g, bx, by + 1, 1, 1, pal.bladeDark);
+      if (!isBareSword && i < len - 1) px(g, bx, by + 1, 1, 1, pal.bladeDark);
     }
   } else if (dir === 'JUMP') {
     px(g, x, y, 2, 2, pal.hilt);
+    if (!isBareSword) px(g, x + 1, y - 2, 1, 4, pal.hilt);
     for (let i = 0; i < len; i++) {
-      const bx = x + 1 + Math.floor(i * 0.9);
+      const bx = x + 2 + Math.floor(i * 0.9);
       const by = y - Math.floor(i * 0.7);
       px(g, bx, by, 2, 2, i === len - 1 ? pal.edgeGlow : i % 2 === 0 ? pal.bladeLight : pal.bladeMid);
       if (!isBareSword && i < len - 2) px(g, bx, by + 1, 1, 1, pal.bladeDark);
     }
   } else if (dir === 'SLASH') {
     // Wide horizontal swing right
-    px(g, x - 1, y, 2, 2, pal.hilt);
+    px(g, x - 1, y, 2, 1, pal.hilt);
+    if (!isBareSword) px(g, x + 1, y - 2, 1, 5, pal.hilt);
     for (let i = 0; i < len + 1; i++) {
-      const bx = x + 1 + i;
+      const bx = x + 2 + i;
       px(g, bx, y - 1, 1, 1, i >= len - 2 ? pal.edgeGlow : pal.bladeLight);
-      px(g, bx, y, 1, 1, pal.bladeMid);
-      if (!isBareSword && i < len) px(g, bx, y + 1, 1, 1, pal.bladeDark);
+      px(g, bx, y, 1, 1, i >= len - 1 ? pal.edgeGlow : pal.bladeMid);
+      if (!isBareSword && i < len - 1) px(g, bx, y + 1, 1, 1, pal.bladeDark);
     }
   } else if (dir === 'PARRY') {
-    // Vertical guard stance directly in front
-    px(g, x, y + 1, 2, 2, pal.hilt);
-    px(g, x - 1, y, 4, 1, pal.hilt);
+    // Vertical guard stance matching slash/idle blade thickness
+    px(g, x, y + 1, 1, 2, pal.hilt);
+    px(g, x - 2, y, 5, 1, pal.hilt);
     for (let i = 0; i < len; i++) {
-      px(g, x, y - 1 - i, 1, 1, pal.bladeDark);
-      px(g, x + 1, y - 1 - i, 1, 1, i >= len - 2 ? pal.edgeGlow : pal.bladeLight);
+      if (!isBareSword && i < len - 1) {
+        px(g, x - 1, y - 1 - i, 1, 1, pal.bladeDark);
+        px(g, x, y - 1 - i, 1, 1, i >= len - 2 ? pal.edgeGlow : pal.bladeMid);
+        px(g, x + 1, y - 1 - i, 1, 1, i >= len - 2 ? pal.edgeGlow : pal.bladeLight);
+      } else {
+        px(g, x, y - 1 - i, 1, 1, pal.edgeGlow);
+      }
     }
   } else if (dir === 'PLUNGE') {
-    // Blade pointed straight down
-    px(g, x, y - 1, 3, 1, pal.hilt);
+    // Blade pointed straight down matching slash/parry thickness
+    px(g, x, y - 2, 1, 1, pal.hilt);
+    px(g, x - 2, y - 1, 5, 1, pal.hilt);
     for (let i = 0; i < len; i++) {
-      px(g, x, y + i, 1, 1, pal.bladeDark);
-      px(g, x + 1, y + i, 1, 1, i >= len - 2 ? pal.edgeGlow : pal.bladeLight);
+      if (!isBareSword && i < len - 1) {
+        px(g, x - 1, y + i, 1, 1, pal.bladeDark);
+        px(g, x, y + i, 1, 1, i >= len - 2 ? pal.edgeGlow : pal.bladeMid);
+        px(g, x + 1, y + i, 1, 1, i >= len - 2 ? pal.edgeGlow : pal.bladeLight);
+      } else {
+        px(g, x, y + i, 1, 1, pal.edgeGlow);
+      }
     }
-    px(g, x + 1, y + len - 1, 1, 1, pal.edgeGlow);
   }
 }
 
@@ -2247,41 +3479,121 @@ function buildPoseCanvas(pose: PlayerPoseKey, sel: PlayerVisualSelection): HTMLC
   g.imageSmoothingEnabled = false;
 
   const anchors = getBodyVisualAnchors(sel.bodyId);
-  const rig = shiftRig(POSE_RIGS[pose], ANCHOR_X - BASE_ANCHOR_X, ANCHOR_Y - BASE_ANCHOR_Y);
+  const baseRig = shiftRig(POSE_RIGS[pose], ANCHOR_X - BASE_ANCHOR_X, ANCHOR_Y - BASE_ANCHOR_Y);
+  // Keep legs strictly anchored to the floor line during the 4-frame run cycle (torso/head bob up 1px on run2/run4, feet NEVER float!)
+  const isRunPassing = pose === 'run2' || pose === 'run4';
+  const legsRig = isRunPassing ? shiftRig(baseRig, 0, 1) : baseRig;
+  // Universal waist snap: ALWAYS uses the exact idle height formula across ALL poses & mixed combos
+  const torsoYOff = getTorsoAttachOffsetY(sel.bodyId, sel.legsId, pose);
+  const torsoRig = shiftRig(baseRig, 0, torsoYOff);
+  // Universal shoulder snap: keep dynamic-pose arms and weapon hands attached to each torso's shoulders
+  const armRig = shiftRig(baseRig, 0, torsoYOff + anchors.armOffsetY);
   const isCustomIdleBody = anchors.hasCustomIdleArms && pose === 'idle';
   const usesHighCollar = anchors.usesHighCollar;
+  const isRunPose = pose === 'run1' || pose === 'run2' || pose === 'run3' || pose === 'run4';
 
+  // Draw Seraphion left crystal sword behind torso (symmetrical twin greatsword silhouette matching mockup!)
+  if (sel.accessoryStyle === 'seraph_twin_left') {
+    const lx = pose === 'idle' ? torsoRig.torsoX - 5 : armRig.backArm[2] - 1;
+    const ly = pose === 'idle' ? torsoRig.torsoY + 1 : armRig.backArm[3];
+    const lp = (bx: number, by: number, color: string) => px(g, bx, by, 1, 1, color);
+    if (pose === 'idle') {
+      // Gold pommel & diagonal left crystal sword fanning up-left symmetrically
+      lp(lx - 1, ly + 1, '#c98e26');
+      lp(lx - 2, ly + 1, '#ffe066');
+      lp(lx - 2, ly, '#151929');
+      // Chunkier gold crossguard matching right sword
+      lp(lx - 2, ly - 3, '#ffe066');
+      lp(lx - 2, ly - 2, '#e8b33d');
+      lp(lx - 3, ly - 2, '#ffe066');
+      lp(lx - 3, ly - 1, '#e8b33d');
+      lp(lx - 4, ly - 1, '#e8b33d');
+      lp(lx - 4, ly, '#ffe066');
+      lp(lx - 5, ly, '#c98e26');
+      for (let t = 1; t <= 7; t++) {
+        const cx = lx - 2 - t;
+        const cy = ly - 2 - t;
+        if (t <= 6) {
+          lp(cx + 1, cy, t >= 5 ? '#ffffff' : '#b6f6ff');
+          lp(cx, cy, t === 6 ? '#ffffff' : t % 2 === 0 ? '#b6f6ff' : '#4cd5ff');
+          lp(cx - 1, cy, '#1f8fd8');
+          lp(cx, cy + 1, '#4cd5ff');
+        } else {
+          lp(cx + 1, cy, '#b6f6ff');
+          lp(cx, cy, '#ffffff');
+          lp(cx, cy - 1, '#ffffff');
+        }
+      }
+    } else if (pose === 'parry') {
+      // Guarded angled up-left behind shield arm
+      lp(lx, ly + 1, '#151929');
+      px(g, lx - 2, ly, 4, 1, '#e8b33d');
+      for (let t = 1; t <= 7; t++) {
+        const cx = lx - Math.floor(t * 0.55);
+        const cy = ly - t;
+        lp(cx, cy, t >= 6 ? '#ffffff' : t % 2 === 0 ? '#b6f6ff' : '#4cd5ff');
+        lp(cx - 1, cy, '#1f8fd8');
+      }
+    } else if (pose === 'plunge') {
+      // Twin diagonal wing-like grip fanned up-left above the diving right sword
+      lp(lx - 1, ly, '#e8b33d');
+      lp(lx - 2, ly - 1, '#ffe066');
+      for (let t = 1; t <= 6; t++) {
+        const cx = lx - 1 - t;
+        const cy = ly - 1 - Math.floor(t * 0.85);
+        lp(cx, cy, t >= 5 ? '#ffffff' : t % 2 === 0 ? '#b6f6ff' : '#4cd5ff');
+        lp(cx, cy + 1, '#1f8fd8');
+      }
+    } else {
+      // Fanned clearly above-left on run1..4 so both twin crystal swords read distinctly
+      const ox = isRunPose ? lx : lx;
+      const oy = isRunPose ? ly - 2 : ly;
+      lp(ox, oy + 1, '#ffe066');
+      px(g, ox - 2, oy - 2, 1, 4, '#e8b33d');
+      for (let t = 1; t <= 7; t++) {
+        const cx = ox - 2 - t;
+        const cy = oy - 1 - Math.floor(t * (isRunPose ? 0.92 : 0.72));
+        if (t < 6) {
+          lp(cx, cy - 1, t >= 4 ? '#ffffff' : '#b6f6ff');
+          lp(cx, cy, t % 2 === 0 ? '#4cd5ff' : '#b6f6ff');
+          lp(cx, cy + 1, '#1f8fd8');
+        } else {
+          lp(cx, cy, '#ffffff');
+        }
+      }
+    }
+  }
   // Back arm behind torso (skipped on custom idle body maps that draw exact arms with black creases)
   if (!isCustomIdleBody) {
-    drawArm(g, rig.backArm, sel.bodyId, false);
+    drawArm(g, armRig.backArm, sel.bodyId, false);
   }
-  // Sword behind body only on RUN / REST_BACK
-  if (pose === 'run1' || pose === 'run2') {
-    drawWeapon(g, rig, sel.weaponPalette, sel.weaponId, sel.bodyId);
+  // Sword behind body on all 4 run frames
+  if (isRunPose) {
+    drawWeapon(g, armRig, sel.weaponPalette, sel.weaponId, sel.bodyId);
   }
-  // Legs & bare white briefs (bodyId passed so volc_legs seals 1px hip gap on light torsos)
-  drawLegs(g, rig, sel.legsId, pose, sel.bodyId);
+  // Legs & bare white briefs (planted strictly on ground line during run1-run4, idle, attack, parry)
+  drawLegs(g, legsRig, sel.legsId, pose, sel.bodyId);
   // Accessory collar behind armor so it never erases chestplate details
-  drawAccessoryOnBody(g, rig, sel.accessoryStyle, sel.accessoryPrimary, sel.accessoryAccent, sel.bodyId);
-  // Torso armor / bare skin
-  drawTorso(g, rig, sel.bodyId, sel.legsId, pose);
+  drawAccessoryOnBody(g, torsoRig, sel.accessoryStyle, sel.accessoryPrimary, sel.accessoryAccent, sel.bodyId);
+  // Torso armor / bare skin snapped flush onto active legs
+  drawTorso(g, torsoRig, sel.bodyId, sel.legsId, pose);
   // Red scarf collar sits nicely on top of tunic collar (high-collar armors draw thin neck band after drawHead)
   if (sel.accessoryStyle === 'cloak' && !usesHighCollar) {
-    drawAccessoryOnBody(g, rig, sel.accessoryStyle, sel.accessoryPrimary, sel.accessoryAccent, sel.bodyId);
+    drawAccessoryOnBody(g, torsoRig, sel.accessoryStyle, sel.accessoryPrimary, sel.accessoryAccent, sel.bodyId);
   }
-  // Head / hood / horned helm (bodyId passed so taller/shorter helms meet collar flush)
-  drawHead(g, rig, sel.headId, sel.bodyId);
+  // Head / hood / horned helm snapped flush onto snapped torso collar
+  drawHead(g, torsoRig, sel.headId, sel.bodyId);
   // For high-collar armors, draw thin 1px neck scarf right on top of the black neck seam under the visor
   if (sel.accessoryStyle === 'cloak' && usesHighCollar) {
-    drawAccessoryOnBody(g, rig, sel.accessoryStyle, sel.accessoryPrimary, sel.accessoryAccent, sel.bodyId);
+    drawAccessoryOnBody(g, torsoRig, sel.accessoryStyle, sel.accessoryPrimary, sel.accessoryAccent, sel.bodyId);
   }
   // Front arm (skipped on custom idle body maps so exact chest/pauldron/sword hand stays crisp)
   if (!isCustomIdleBody) {
-    drawArm(g, rig.frontArm, sel.bodyId, true);
+    drawArm(g, armRig.frontArm, sel.bodyId, true);
   }
-  // Foreground weapon
-  if (pose !== 'run1' && pose !== 'run2') {
-    drawWeapon(g, rig, sel.weaponPalette, sel.weaponId, sel.bodyId);
+  // Foreground weapon (REST_SIDE uses torsoRig hand anchor; dynamic poses follow armRig hand)
+  if (!isRunPose) {
+    drawWeapon(g, pose === 'idle' ? torsoRig : armRig, sel.weaponPalette, sel.weaponId, sel.bodyId);
   }
 
   // Always run smart 1px outline so mixed #090a12 / #0b0c10 parts never double-thicken outlines
@@ -2305,6 +3617,8 @@ export function getPlayerSpriteSet(sel: PlayerVisualSelection): PlayerSpriteSet 
     idle: buildPoseCanvas('idle', sel),
     run1: buildPoseCanvas('run1', sel),
     run2: buildPoseCanvas('run2', sel),
+    run3: buildPoseCanvas('run3', sel),
+    run4: buildPoseCanvas('run4', sel),
     jump: buildPoseCanvas('jump', sel),
     attack: buildPoseCanvas('attack', sel),
     parry: buildPoseCanvas('parry', sel),
@@ -2321,14 +3635,47 @@ export function visualSelectionFromEquipped(
   weaponPalette: PlayerWeaponVisualPalette,
   accessoryStyle: AccessoryVisualStyle,
   accessoryPrimary: string,
-  accessoryAccent: string
+  accessoryAccent: string,
+  evolvedIds: string[] = []
 ): PlayerVisualSelection {
+  const evo = new Set(evolvedIds);
+  const headId =
+    equipped.head && EQUIPMENT_MAP[equipped.head]
+      ? equipped.head === 'volc_head' && evo.has('volc_head')
+        ? 'seraph_head'
+        : equipped.head
+      : null;
+  const bodyId =
+    equipped.body && EQUIPMENT_MAP[equipped.body]
+      ? equipped.body === 'volc_body' && evo.has('volc_body')
+        ? 'seraph_body'
+        : equipped.body
+      : null;
+  const legsId =
+    equipped.legs && EQUIPMENT_MAP[equipped.legs]
+      ? equipped.legs === 'volc_legs' && evo.has('volc_legs')
+        ? 'seraph_legs'
+        : equipped.legs
+      : null;
+  const accessoryId =
+    equipped.accessory && EQUIPMENT_MAP[equipped.accessory]
+      ? equipped.accessory === 'volc_emblem' && evo.has('volc_emblem')
+        ? 'seraph_sword_left'
+        : equipped.accessory
+      : null;
+  const weaponId =
+    equipped.weapon && EQUIPMENT_MAP[equipped.weapon]
+      ? equipped.weapon === 'volc_sword' && evo.has('volc_sword')
+        ? 'seraph_sword_right'
+        : equipped.weapon
+      : null;
+
   return {
-    headId: equipped.head && EQUIPMENT_MAP[equipped.head] ? equipped.head : null,
-    bodyId: equipped.body && EQUIPMENT_MAP[equipped.body] ? equipped.body : null,
-    legsId: equipped.legs && EQUIPMENT_MAP[equipped.legs] ? equipped.legs : null,
-    accessoryId: equipped.accessory && EQUIPMENT_MAP[equipped.accessory] ? equipped.accessory : null,
-    weaponId: equipped.weapon && EQUIPMENT_MAP[equipped.weapon] ? equipped.weapon : null,
+    headId,
+    bodyId,
+    legsId,
+    accessoryId,
+    weaponId,
     weaponPalette,
     accessoryStyle,
     accessoryPrimary,

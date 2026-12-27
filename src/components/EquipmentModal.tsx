@@ -421,7 +421,7 @@ export function EquipmentModal({
                             <span className="text-[#50ffc4]">持てる聖杯瓶 +{def.flaskBonus}</span>
                           ) : null}
                           {def.freeWireStamina ? (
-                            <span className="text-[#e3a8ff]">ワイヤー移動のスタミナ消費 0</span>
+                            <span className="text-[#f6d468]">ワイヤー移動のスタミナ消費 0</span>
                           ) : null}
                           {def.rangedChargeMagic ? (
                             <span className="text-[#fff08c]">溜め魔法弾（スタミナ消費大・体幹削り低）</span>

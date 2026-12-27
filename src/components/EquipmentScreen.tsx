@@ -6,6 +6,8 @@ import {
   EQUIPMENT_LIST,
   EQUIPMENT_MAP,
   EQUIPMENT_SET_MAP,
+  getEffectiveItemValues,
+  getEquipmentEvolutionDef,
   SLOT_LABELS,
 } from '../game/equipmentData';
 import {
@@ -22,7 +24,7 @@ import {
 import { EquipmentSlot, EquipmentSnapshot, PlayerComputedStats } from '../game/types';
 import { EquipmentIcon } from './EquipmentIcon';
 
-type PreviewPose = 'IDLE' | 'RUN' | 'ATTACK' | 'PARRY';
+export type PreviewPose = 'IDLE' | 'RUN' | 'ATTACK' | 'PARRY';
 
 interface EquipmentScreenProps {
   isOpen: boolean;
@@ -44,17 +46,19 @@ const TAB_ORDER: Array<{ slot: EquipmentSlot; label: string }> = [
 const GRID_COLS = 5;
 const MIN_GRID_CELLS = 15; // 5 x 3
 
-const STAGE_W = 54;
-const STAGE_H = 30;
+const STAGE_W = 62;
+const STAGE_H = 38;
 
-function CharacterStageCanvas({
+export function CharacterStageCanvas({
   equipped,
   stats,
   pose,
+  className,
 }: {
   equipped: Record<EquipmentSlot, string | null>;
   stats: PlayerComputedStats;
   pose: PreviewPose;
+  className?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -71,13 +75,14 @@ function CharacterStageCanvas({
         stats.weaponPalette,
         stats.accessoryVisualStyle,
         stats.accessoryPrimaryColor,
-        stats.accessoryAccentColor
+        stats.accessoryAccentColor,
+        stats.evolvedIds
       )
     );
 
     let rafId = 0;
-    const footX = 28;
-    const footY = 26;
+    const footX = 31;
+    const footY = 34;
 
     const render = (now: number) => {
       ctx.clearRect(0, 0, STAGE_W, STAGE_H);
@@ -98,6 +103,9 @@ function CharacterStageCanvas({
       ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
       ctx.fillRect(footX - 8, footY - 1, 16, 1);
 
+      const spritePose =
+        pose === 'RUN' ? 'run1' : pose === 'ATTACK' ? 'attack' : pose === 'PARRY' ? 'parry' : 'idle';
+
       if (stats.accessoryVisualStyle === 'cloak') {
         drawStaticScarfTail(
           ctx,
@@ -108,7 +116,9 @@ function CharacterStageCanvas({
           stats.equippedBodyId,
           stats.accessoryPrimaryColor,
           stats.accessoryAccentColor,
-          pose === 'RUN'
+          pose === 'RUN',
+          stats.equippedLegsId,
+          spritePose
         );
       } else if (stats.accessoryVisualStyle === 'abyss_cloak') {
         drawAbyssCloakPreview(
@@ -150,7 +160,9 @@ function CharacterStageCanvas({
           pose === 'RUN',
           stats.accessoryPrimaryColor,
           stats.accessoryAccentColor,
-          stats.equippedBodyId
+          stats.equippedBodyId,
+          stats.equippedLegsId,
+          spritePose
         );
       } else if (stats.accessoryVisualStyle === 'elder_core') {
         drawFloatingElderCore(
@@ -170,13 +182,17 @@ function CharacterStageCanvas({
           1,
           now,
           stats.accessoryPrimaryColor,
-          stats.accessoryAccentColor
+          stats.accessoryAccentColor,
+          stats.equippedBodyId,
+          stats.equippedLegsId,
+          spritePose
         );
       }
 
       let spr = sprites.idle;
       if (pose === 'RUN') {
-        spr = Math.floor(now / 140) % 2 === 0 ? sprites.run1 : sprites.run2;
+        const runFrames = [sprites.run1, sprites.run2, sprites.run3, sprites.run4];
+        spr = runFrames[Math.floor(now / 115) % 4];
       } else if (pose === 'ATTACK') {
         spr = sprites.attack;
       } else if (pose === 'PARRY') {
@@ -206,13 +222,18 @@ function CharacterStageCanvas({
       ref={canvasRef}
       width={STAGE_W}
       height={STAGE_H}
-      className="h-full max-w-full max-h-full w-auto aspect-[54/30] block pixel-canvas"
+      className={className ?? 'h-full max-w-full max-h-full w-auto aspect-[62/38] block pixel-canvas'}
       style={{ imageRendering: 'pixelated' }}
     />
   );
 }
 
-function getEffectLines(slot: EquipmentSlot, itemId: string | null): string[] {
+function getEffectLines(
+  slot: EquipmentSlot,
+  itemId: string | null,
+  upgradeLevel = 0,
+  evolved = false
+): string[] {
   if (itemId === null) {
     if (slot === 'accessory') return ['なし'];
     if (slot === 'weapon') return ['攻撃力 ×0.90（低め）', '三段切り · 間隔 ふつう'];
@@ -220,26 +241,33 @@ function getEffectLines(slot: EquipmentSlot, itemId: string | null): string[] {
   }
   const def = EQUIPMENT_MAP[itemId];
   if (!def) return ['なし'];
+  const eff = getEffectiveItemValues(def, upgradeLevel, evolved);
 
   const lines: string[] = [];
-  if (def.hpBonus) {
-    lines.push(`最大HP +${def.hpBonus}`);
+  if (eff.hpBonus) {
+    lines.push(`最大HP +${eff.hpBonus}`);
   }
-  if (def.dashDistanceMult && Math.abs(def.dashDistanceMult - 1) > 0.001) {
-    lines.push(`回避距離 ×${def.dashDistanceMult.toFixed(2)}`);
+  if (eff.dashDistanceMult && Math.abs(eff.dashDistanceMult - 1) > 0.001) {
+    lines.push(`回避距離 ×${eff.dashDistanceMult.toFixed(2)}`);
   }
-  if (def.moveSpeedMult && Math.abs(def.moveSpeedMult - 1) > 0.001) {
-    const pct = Math.round((def.moveSpeedMult - 1) * 100);
+  if (eff.moveSpeedMult && Math.abs(eff.moveSpeedMult - 1) > 0.001) {
+    const pct = Math.round((eff.moveSpeedMult - 1) * 100);
     lines.push(`移動速度 ${pct >= 0 ? '+' : ''}${pct}%`);
   }
-  if (def.yellowDamageMult !== undefined && def.yellowDamageMult < 0.999) {
-    lines.push(`黄色攻撃被ダメ -${Math.round((1 - def.yellowDamageMult) * 100)}%`);
+  if (eff.yellowDamageMult !== undefined && eff.yellowDamageMult < 0.999) {
+    lines.push(`黄色攻撃被ダメ -${Math.round((1 - eff.yellowDamageMult) * 100)}%`);
   }
-  if (def.flaskBonus) {
-    lines.push(`持てる聖杯瓶 +${def.flaskBonus}`);
+  if (eff.healBonus > 0) {
+    lines.push(`聖杯瓶の回復量 +${eff.healBonus}`);
+  }
+  if (eff.flaskBonus) {
+    lines.push(`持てる聖杯瓶 +${eff.flaskBonus}`);
   }
   if (def.freeWireStamina) {
     lines.push('ワイヤー移動のスタミナ消費 0');
+  }
+  if (eff.staminaRegenMult && eff.staminaRegenMult > 1.001) {
+    lines.push(`スタミナ回復速度 +${Math.round((eff.staminaRegenMult - 1) * 100)}%`);
   }
   if (def.gaugeGainBonus) {
     lines.push(`奥義ゲージ +${def.gaugeGainBonus.toFixed(2)}`);
@@ -250,15 +278,22 @@ function getEffectLines(slot: EquipmentSlot, itemId: string | null): string[] {
     );
   }
   if (def.slot === 'weapon') {
-    lines.push(`攻撃力 ×${(def.attackMult ?? 1).toFixed(2)}（${def.powerLabel ?? 'ふつう'}）`);
-    lines.push(`${def.comboLabel ?? '三段切り'} · 間隔 ${def.intervalLabel ?? 'ふつう'}`);
+    const evo = evolved ? getEquipmentEvolutionDef(def) : null;
+    lines.push(`攻撃力 ×${(eff.attackMult ?? 1).toFixed(2)}（${evo?.powerLabel ?? def.powerLabel ?? 'ふつう'}）`);
+    lines.push(`${evo?.comboLabel ?? def.comboLabel ?? '三段切り'} · 間隔 ${evo?.intervalLabel ?? def.intervalLabel ?? 'ふつう'}`);
+    if (eff.weaponPostureMult && eff.weaponPostureMult > 1.001) {
+      lines.push(`近接の体幹削り +${Math.round((eff.weaponPostureMult - 1) * 100)}%`);
+    }
     if (def.rangedChargeMagic) {
-      lines.push('溜め魔法弾（スタミナ消費大・体幹削り低）');
+      lines.push('溜め魔法弾（強化・攻撃バフ連動）');
     }
     if (def.damageTakenMult && Math.abs(def.damageTakenMult - 1) > 0.001) {
       const pct = Math.round((def.damageTakenMult - 1) * 100);
       lines.push(`被ダメージ ${pct >= 0 ? '+' : ''}${pct}%`);
     }
+  }
+  if (eff.extraEffectLabel) {
+    lines.push(eff.extraEffectLabel);
   }
   return lines.length > 0 ? lines : ['なし'];
 }
@@ -283,7 +318,7 @@ export function EquipmentScreen({
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [pose, setPose] = useState<PreviewPose>('IDLE');
 
-  const { equipped, ownedIds, upgradeLevels, stats: currentStats } = equipment;
+  const { equipped, ownedIds, upgradeLevels, evolvedIds, stats: currentStats } = equipment;
 
   // Grid tiles: index 0 is ALWAYS null ("外す"), followed by owned items
   const gridItems = useMemo<Array<string | null>>(() => {
@@ -319,8 +354,8 @@ export function EquipmentScreen({
   }, [equipped, activeSlot, activeItemId]);
 
   const previewStats = useMemo<PlayerComputedStats>(() => {
-    return computePlayerStats(previewEquipped, upgradeLevels);
-  }, [previewEquipped, upgradeLevels]);
+    return computePlayerStats(previewEquipped, upgradeLevels, evolvedIds);
+  }, [previewEquipped, upgradeLevels, evolvedIds]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -395,14 +430,18 @@ export function EquipmentScreen({
   const dashChanged = Math.abs(previewStats.dashDistanceMult - currentStats.dashDistanceMult) > 0.001;
   const moveSpeedChanged = Math.abs(previewStats.moveSpeedMult - currentStats.moveSpeedMult) > 0.001;
   const atkChanged = Math.abs(previewStats.attackMult - currentStats.attackMult) > 0.001;
-  const postureChanged = Math.abs(previewStats.postureParryMult - currentStats.postureParryMult) > 0.001;
+  const postureChanged =
+    Math.abs(previewStats.postureParryMult - currentStats.postureParryMult) > 0.001 ||
+    Math.abs(previewStats.weaponPostureMult - currentStats.weaponPostureMult) > 0.001;
   const yellowDefChanged =
     Math.abs(previewStats.yellowDamageMult - currentStats.yellowDamageMult) > 0.001;
   const takenDefChanged =
     Math.abs(previewStats.damageTakenMult - currentStats.damageTakenMult) > 0.001;
   const healChanged = previewStats.healBonus !== currentStats.healBonus;
   const flaskChanged = previewStats.flaskBonus !== currentStats.flaskBonus;
-  const setChanged = previewStats.activeSetId !== currentStats.activeSetId;
+  const setChanged =
+    previewStats.activeSetId !== currentStats.activeSetId ||
+    previewStats.activeSetMinLevel !== currentStats.activeSetMinLevel;
 
   const previewEquipHpBonus = previewStats.maxHp - previewStats.baseHp;
   const isVolcanos = activeDef?.id.startsWith('volc_');
@@ -410,7 +449,12 @@ export function EquipmentScreen({
   const isSand = activeDef?.id.startsWith('sand_');
   const isElder = activeDef?.id.startsWith('elder_');
   const isAshura = activeDef?.id.startsWith('ashura_');
-  const effectLines = getEffectLines(activeSlot, activeItemId);
+  const activeLevel = activeItemId ? upgradeLevels[activeItemId] ?? 0 : 0;
+  const activeEvolved = activeItemId ? evolvedIds.includes(activeItemId) : false;
+  const activeEff = activeDef
+    ? getEffectiveItemValues(activeDef, activeLevel, activeEvolved)
+    : null;
+  const effectLines = getEffectLines(activeSlot, activeItemId, activeLevel, activeEvolved);
   const seriesLabel = activeDef?.setId
     ? `${EQUIPMENT_SET_MAP[activeDef.setId]?.name.replace(/一式$/, '') ?? ''}シリーズ`
     : null;
@@ -520,6 +564,10 @@ export function EquipmentScreen({
                 const itemIsVolc = Boolean(itemId?.startsWith('volc_'));
                 const itemIsSlime = Boolean(itemId?.startsWith('slime_'));
                 const itemIsSand = Boolean(itemId?.startsWith('sand_'));
+                const itemIsElder = Boolean(itemId?.startsWith('elder_'));
+                const itemIsAshura = Boolean(itemId?.startsWith('ashura_'));
+                const itemLv = itemId ? upgradeLevels[itemId] ?? 0 : 0;
+                const itemEvolved = itemId ? evolvedIds.includes(itemId) : false;
 
                 return (
                   <button
@@ -539,7 +587,9 @@ export function EquipmentScreen({
                         ? 'p-[3px] bg-[#0b0f1a] border-2 border-[#f5d88a]'
                         : isHovered
                           ? 'bg-[#1b2742] border border-[#dbb054]/80'
-                          : 'bg-[#0f1729] border border-[#2b3957] hover:border-[#dbb054]/60'
+                          : itemEvolved
+                            ? 'bg-[#1f1a0d] border border-[#e0b248] hover:border-[#fff0a6]'
+                            : 'bg-[#0f1729] border border-[#2b3957] hover:border-[#dbb054]/60'
                     }`}
                   >
                     <div
@@ -549,6 +599,7 @@ export function EquipmentScreen({
                     >
                       <EquipmentIcon
                         itemId={itemId}
+                        evolved={itemEvolved}
                         size={64}
                         alt={isUnequip ? '外す' : def?.name}
                       />
@@ -559,17 +610,36 @@ export function EquipmentScreen({
                         </span>
                       )}
 
-                      {!isUnequip && (itemIsVolc || itemIsSlime || itemIsSand) && (
+                      {!isUnequip &&
+                        (itemIsVolc ||
+                          itemIsSlime ||
+                          itemIsSand ||
+                          itemIsElder ||
+                          itemIsAshura) && (
+                          <span
+                            aria-hidden="true"
+                            className={`absolute bottom-1.5 left-1.5 w-1.5 h-1.5 ${
+                              itemIsSlime
+                                ? 'bg-[#30baa8]'
+                                : itemIsSand
+                                  ? 'bg-[#e8a84b]'
+                                  : itemIsElder
+                                    ? 'bg-[#3cf2a6]'
+                                    : itemIsAshura
+                                      ? 'bg-[#ff245b]'
+                                      : 'bg-[#5db8f0]'
+                            }`}
+                          />
+                        )}
+
+                      {!isUnequip && itemLv > 0 && (
                         <span
-                          aria-hidden="true"
-                          className={`absolute bottom-1.5 left-1.5 w-1.5 h-1.5 ${
-                            itemIsSlime
-                              ? 'bg-[#30baa8]'
-                              : itemIsSand
-                                ? 'bg-[#e8a84b]'
-                                : 'bg-[#5db8f0]'
+                          className={`absolute bottom-1 right-1.5 text-[10px] font-mono-tech leading-none ${
+                            itemEvolved ? 'text-[#fff0a6] font-bold' : 'text-[#f5c85b]'
                           }`}
-                        />
+                        >
+                          {'★'.repeat(itemLv)}
+                        </span>
                       )}
 
                       {(isEquippedHere || isBareEquipped) && (
@@ -600,12 +670,13 @@ export function EquipmentScreen({
                           : isElder
                             ? 'border-[#3cf2a6]/65'
                             : isAshura
-                              ? 'border-[#cc55ff]/70'
+                              ? 'border-[#ff245b]/70'
                               : 'border-[#dbb054]/45'
                   }`}
                 >
                   <EquipmentIcon
                     itemId={activeItemId}
+                    evolved={activeEvolved}
                     size={38}
                     alt={activeDef ? activeDef.name : '外す'}
                   />
@@ -622,11 +693,13 @@ export function EquipmentScreen({
                             : isElder
                               ? 'text-[#dcfff4]'
                               : isAshura
-                                ? 'text-[#f0d8ff]'
+                                ? 'text-[#ffd9e3]'
                                 : 'text-[#f2ede0]'
                     }`}
                   >
-                    {activeDef ? activeDef.name : '外す'}
+                    {activeEff
+                      ? `${activeEff.displayName}${activeLevel > 0 ? ` ★${activeLevel}` : ''}`
+                      : '外す'}
                   </h2>
                   <div className="mt-0.5 flex items-center gap-2.5 text-xs tracking-wider whitespace-nowrap">
                     <span className="text-[#8b97ae]">{SLOT_LABELS[activeSlot]}</span>
@@ -642,7 +715,7 @@ export function EquipmentScreen({
                                 : isElder
                                   ? 'text-[#50ffc4]'
                                   : isAshura
-                                    ? 'text-[#cc55ff]'
+                                    ? 'text-[#ff5c87]'
                                     : 'text-[#f5d88a]'
                         }`}
                       >
@@ -654,7 +727,7 @@ export function EquipmentScreen({
               </div>
 
               <p className="mt-3 text-[15px] leading-[1.6] text-[#d7ddea] overflow-hidden">
-                {activeDef ? activeDef.description : getUnequipLore(activeSlot)}
+                {activeEff ? activeEff.description : getUnequipLore(activeSlot)}
               </p>
             </div>
 
@@ -685,7 +758,7 @@ export function EquipmentScreen({
                                 : isElder
                                   ? 'text-[#6cf8c8]'
                                   : isAshura
-                                    ? 'text-[#e3a8ff]'
+                                    ? 'text-[#ff89a8]'
                                     : 'text-[#f5d88a]'
                       }`}
                     >
@@ -889,20 +962,37 @@ export function EquipmentScreen({
                 <dd
                   className={`text-right text-xs font-mono-tech tabular-nums whitespace-nowrap ${
                     postureChanged
-                      ? previewStats.postureParryMult > currentStats.postureParryMult
+                      ? previewStats.postureParryMult * previewStats.weaponPostureMult >
+                        currentStats.postureParryMult * currentStats.weaponPostureMult
                         ? 'text-[#7fdca0] font-semibold'
                         : 'text-[#ee8a92] font-semibold'
-                      : previewStats.postureParryMult > 1.001
+                      : previewStats.postureParryMult > 1.001 ||
+                          previewStats.weaponPostureMult > 1.001
                         ? 'text-[#7cc8f5] font-semibold'
                         : 'text-[#e6dfc8]'
                   }`}
                 >
-                  ×{previewStats.postureParryMult.toFixed(2)}
-                  {previewStats.postureParryMult > 1.001 && (
-                    <span className="ml-1.5 text-[11px]">
-                      (+{Math.round((previewStats.postureParryMult - 1) * 100)}%)
-                    </span>
-                  )}
+                  {(() => {
+                    const setPct = Math.round((previewStats.postureParryMult - 1) * 100);
+                    const wepPct = Math.round((previewStats.weaponPostureMult - 1) * 100);
+                    if (setPct > 0 && wepPct > 0) {
+                      return `一式+${setPct}% · 近接+${wepPct}%`;
+                    }
+                    if (wepPct > 0) {
+                      return (
+                        <>
+                          近接 ×{previewStats.weaponPostureMult.toFixed(2)}
+                          <span className="ml-1.5 text-[11px]">(+{wepPct}%)</span>
+                        </>
+                      );
+                    }
+                    return (
+                      <>
+                        ×{previewStats.postureParryMult.toFixed(2)}
+                        {setPct > 0 && <span className="ml-1.5 text-[11px]">(+{setPct}%)</span>}
+                      </>
+                    );
+                  })()}
                 </dd>
               </div>
 
@@ -983,16 +1073,21 @@ export function EquipmentScreen({
                   className={`text-xs font-semibold ${
                     setChanged
                       ? 'text-[#7fdca0]'
-                      : previewStats.activeSetId === 'volcanos'
-                        ? 'text-[#7cc8f5]'
-                        : previewStats.activeSetId === 'slime'
-                          ? 'text-[#6ce8d6]'
-                          : previewStats.activeSetId === 'sandworm'
-                            ? 'text-[#f2b85e]'
-                            : 'text-[#f5d88a]'
+                      : previewStats.activeSetId === 'seraphion'
+                        ? 'text-[#66eeff]'
+                        : previewStats.activeSetId === 'volcanos'
+                          ? 'text-[#7cc8f5]'
+                          : previewStats.activeSetId === 'slime'
+                            ? 'text-[#6ce8d6]'
+                            : previewStats.activeSetId === 'sandworm'
+                              ? 'text-[#f2b85e]'
+                              : 'text-[#f5d88a]'
                   }`}
                 >
                   {previewStats.activeSetName}
+                  <span className="ml-1.5 text-[10px] font-mono-tech opacity-85">
+                    （オール{previewStats.activeSetMinLevel <= 0 ? '無印' : `★${previewStats.activeSetMinLevel}`}）
+                  </span>
                 </span>
               )}
             </div>
@@ -1003,13 +1098,15 @@ export function EquipmentScreen({
                   className={`text-[13px] font-medium leading-snug ${
                     setChanged
                       ? 'text-[#7fdca0]'
-                      : previewStats.activeSetId === 'volcanos'
-                        ? 'text-[#d8f1ff]'
-                        : previewStats.activeSetId === 'slime'
-                          ? 'text-[#d8fff8]'
-                          : previewStats.activeSetId === 'sandworm'
-                            ? 'text-[#ffe4b5]'
-                            : 'text-[#f2ede0]'
+                      : previewStats.activeSetId === 'seraphion'
+                        ? 'text-[#dff8ff]'
+                        : previewStats.activeSetId === 'volcanos'
+                          ? 'text-[#d8f1ff]'
+                          : previewStats.activeSetId === 'slime'
+                            ? 'text-[#d8fff8]'
+                            : previewStats.activeSetId === 'sandworm'
+                              ? 'text-[#ffe4b5]'
+                              : 'text-[#f2ede0]'
                   }`}
                 >
                   {previewStats.activeSetBonusLabel}
