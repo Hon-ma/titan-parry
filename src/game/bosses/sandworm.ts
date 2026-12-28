@@ -2138,6 +2138,7 @@ export const SandwormBoss: BossEntity & {
           this.surfMode = true;
           this.state = 'ATTACK';
           this.stateTimer = 0;
+          if (!this.isUnblockable) BossUtil.recordYellowAttack();
           const surfSpd = p2 ? 11.0 : 8.6;
           this.vx = this.facing * surfSpd;
           Sound.bossRoar();
@@ -2163,6 +2164,7 @@ export const SandwormBoss: BossEntity & {
           this.targetJawOpen = 0.85;
           this.state = 'ATTACK';
           this.stateTimer = 0;
+          if (!this.isUnblockable) BossUtil.recordYellowAttack();
           const dir = player.x < this.burrowX ? -1 : 1;
           this.facing = dir;
           const dist = clamp(Math.abs(player.x - this.burrowX), 110, 290);
@@ -2277,6 +2279,7 @@ export const SandwormBoss: BossEntity & {
             this.underground = false;
             this.state = 'ATTACK';
             this.stateTimer = 0;
+            if (!this.isUnblockable) BossUtil.recordYellowAttack();
             this.hitPlayerThisAttack = false;
             this.biteSnapDone = false;
             this.tailSlamDone = false;
@@ -2329,6 +2332,7 @@ export const SandwormBoss: BossEntity & {
               reflected: false,
               life: 175,
             });
+            BossUtil.recordYellowAttack();
           }
         }
       } else if (pat === 'TAIL_OVERHEAD_SLAM') {
@@ -2367,6 +2371,7 @@ export const SandwormBoss: BossEntity & {
             this.underground = false;
             this.state = 'ATTACK';
             this.stateTimer = 0;
+            if (!this.isUnblockable) BossUtil.recordYellowAttack();
             this.spinPhase = 2;
             this.hitPlayerThisAttack = false;
             this.tailSlamDone = false;

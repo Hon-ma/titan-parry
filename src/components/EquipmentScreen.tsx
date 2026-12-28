@@ -445,6 +445,7 @@ export function EquipmentScreen({
 
   const previewEquipHpBonus = previewStats.maxHp - previewStats.baseHp;
   const isVolcanos = activeDef?.id.startsWith('volc_');
+  const isSeraph = activeDef?.id.startsWith('seraph_') || activeDef?.setId === 'seraphion';
   const isSlime = activeDef?.id.startsWith('slime_');
   const isSand = activeDef?.id.startsWith('sand_');
   const isElder = activeDef?.id.startsWith('elder_');
@@ -457,7 +458,9 @@ export function EquipmentScreen({
   const effectLines = getEffectLines(activeSlot, activeItemId, activeLevel, activeEvolved);
   const seriesLabel = activeDef?.setId
     ? `${EQUIPMENT_SET_MAP[activeDef.setId]?.name.replace(/一式$/, '') ?? ''}シリーズ`
-    : null;
+    : isSeraph
+      ? '双晶シリーズ'
+      : null;
 
   return (
     <div
@@ -562,6 +565,7 @@ export function EquipmentScreen({
                 const isSelected = idx === cursorIndex;
                 const isHovered = idx === hoveredIndex;
                 const itemIsVolc = Boolean(itemId?.startsWith('volc_'));
+                const itemIsSeraph = Boolean(itemId?.startsWith('seraph_'));
                 const itemIsSlime = Boolean(itemId?.startsWith('slime_'));
                 const itemIsSand = Boolean(itemId?.startsWith('sand_'));
                 const itemIsElder = Boolean(itemId?.startsWith('elder_'));
@@ -612,6 +616,7 @@ export function EquipmentScreen({
 
                       {!isUnequip &&
                         (itemIsVolc ||
+                          itemIsSeraph ||
                           itemIsSlime ||
                           itemIsSand ||
                           itemIsElder ||
@@ -619,15 +624,17 @@ export function EquipmentScreen({
                           <span
                             aria-hidden="true"
                             className={`absolute bottom-1.5 left-1.5 w-1.5 h-1.5 ${
-                              itemIsSlime
-                                ? 'bg-[#30baa8]'
-                                : itemIsSand
-                                  ? 'bg-[#e8a84b]'
-                                  : itemIsElder
-                                    ? 'bg-[#3cf2a6]'
-                                    : itemIsAshura
-                                      ? 'bg-[#ff245b]'
-                                      : 'bg-[#5db8f0]'
+                              itemIsSeraph
+                                ? 'bg-[#66eeff]'
+                                : itemIsSlime
+                                  ? 'bg-[#30baa8]'
+                                  : itemIsSand
+                                    ? 'bg-[#e8a84b]'
+                                    : itemIsElder
+                                      ? 'bg-[#3cf2a6]'
+                                      : itemIsAshura
+                                        ? 'bg-[#ff245b]'
+                                        : 'bg-[#5db8f0]'
                             }`}
                           />
                         )}
@@ -661,17 +668,19 @@ export function EquipmentScreen({
               <div className="flex items-center gap-3 shrink-0">
                 <div
                   className={`w-12 h-12 shrink-0 flex items-center justify-center border bg-[#0e1526] ${
-                    isVolcanos
-                      ? 'border-[#5db8f0]/60'
-                      : isSlime
-                        ? 'border-[#30baa8]/60'
-                        : isSand
-                          ? 'border-[#e8a84b]/65'
-                          : isElder
-                            ? 'border-[#3cf2a6]/65'
-                            : isAshura
-                              ? 'border-[#ff245b]/70'
-                              : 'border-[#dbb054]/45'
+                    isSeraph
+                      ? 'border-[#66eeff]/75'
+                      : isVolcanos
+                        ? 'border-[#5db8f0]/60'
+                        : isSlime
+                          ? 'border-[#30baa8]/60'
+                          : isSand
+                            ? 'border-[#e8a84b]/65'
+                            : isElder
+                              ? 'border-[#3cf2a6]/65'
+                              : isAshura
+                                ? 'border-[#ff245b]/70'
+                                : 'border-[#dbb054]/45'
                   }`}
                 >
                   <EquipmentIcon
@@ -684,17 +693,19 @@ export function EquipmentScreen({
                 <div className="min-w-0">
                   <h2
                     className={`text-2xl font-bold tracking-wide leading-tight truncate ${
-                      isVolcanos
-                        ? 'text-[#c9ecff]'
-                        : isSlime
-                          ? 'text-[#b5fff4]'
-                          : isSand
-                            ? 'text-[#ffdca0]'
-                            : isElder
-                              ? 'text-[#dcfff4]'
-                              : isAshura
-                                ? 'text-[#ffd9e3]'
-                                : 'text-[#f2ede0]'
+                      isSeraph
+                        ? 'text-[#dff8ff]'
+                        : isVolcanos
+                          ? 'text-[#c9ecff]'
+                          : isSlime
+                            ? 'text-[#b5fff4]'
+                            : isSand
+                              ? 'text-[#ffdca0]'
+                              : isElder
+                                ? 'text-[#dcfff4]'
+                                : isAshura
+                                  ? 'text-[#ffd9e3]'
+                                  : 'text-[#f2ede0]'
                     }`}
                   >
                     {activeEff
@@ -706,17 +717,19 @@ export function EquipmentScreen({
                     {seriesLabel && (
                       <span
                         className={`font-semibold ${
-                          isVolcanos
-                            ? 'text-[#7cc8f5]'
-                            : isSlime
-                              ? 'text-[#6ce8d6]'
-                              : isSand
-                                ? 'text-[#f2b85e]'
-                                : isElder
-                                  ? 'text-[#50ffc4]'
-                                  : isAshura
-                                    ? 'text-[#ff5c87]'
-                                    : 'text-[#f5d88a]'
+                          isSeraph
+                            ? 'text-[#66eeff]'
+                            : isVolcanos
+                              ? 'text-[#7cc8f5]'
+                              : isSlime
+                                ? 'text-[#6ce8d6]'
+                                : isSand
+                                  ? 'text-[#f2b85e]'
+                                  : isElder
+                                    ? 'text-[#50ffc4]'
+                                    : isAshura
+                                      ? 'text-[#ff5c87]'
+                                      : 'text-[#f5d88a]'
                         }`}
                       >
                         {seriesLabel}
@@ -749,17 +762,19 @@ export function EquipmentScreen({
                       } ${
                         isDrawback
                           ? 'text-[#ff8b8b]'
-                          : isVolcanos
-                            ? 'text-[#e0f4ff]'
-                            : isSlime
-                              ? 'text-[#8af8e8]'
-                              : isSand
-                                ? 'text-[#ffcf7a]'
-                                : isElder
-                                  ? 'text-[#6cf8c8]'
-                                  : isAshura
-                                    ? 'text-[#ff89a8]'
-                                    : 'text-[#f5d88a]'
+                          : isSeraph
+                            ? 'text-[#b6f6ff]'
+                            : isVolcanos
+                              ? 'text-[#e0f4ff]'
+                              : isSlime
+                                ? 'text-[#8af8e8]'
+                                : isSand
+                                  ? 'text-[#ffcf7a]'
+                                  : isElder
+                                    ? 'text-[#6cf8c8]'
+                                    : isAshura
+                                      ? 'text-[#ff89a8]'
+                                      : 'text-[#f5d88a]'
                       }`}
                     >
                       {line}

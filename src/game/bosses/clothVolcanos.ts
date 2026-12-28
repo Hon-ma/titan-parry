@@ -1005,7 +1005,9 @@ export const ClothVolcanosBoss: BossEntity & {
     this.flinchTimer = 20;
     this.bodyScaleX = 1.12;
     this.bodyScaleY = 0.88;
-    this.stateTimer = Math.max(this.stateTimer ?? 0, 118);
+    if (this.state === 'STAGGER') {
+      this.stateTimer = Math.max(this.stateTimer ?? 0, 118);
+    }
   },
 
   getStaggerRatio() {

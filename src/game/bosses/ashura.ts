@@ -2778,12 +2778,14 @@ export const AshuraBoss: BossEntity & {
   onFatalHit() {
     this._fatalTaken = true;
     this._posture = 0;
-    if (this.phase === 2) {
-      this.p2StaggerEngaged = true;
-      this.p2StaggerEngageTimer = Math.max(this.p2StaggerEngageTimer, 150);
-      this.stateTimer = Math.min(this.stateTimer ?? 0, 297);
-    } else {
-      this.stateTimer = Math.max(this.stateTimer ?? 0, 255);
+    if (this.state === 'STAGGER') {
+      if (this.phase === 2) {
+        this.p2StaggerEngaged = true;
+        this.p2StaggerEngageTimer = Math.max(this.p2StaggerEngageTimer, 150);
+        this.stateTimer = Math.min(this.stateTimer ?? 0, 297);
+      } else {
+        this.stateTimer = Math.max(this.stateTimer ?? 0, 255);
+      }
     }
   },
 
@@ -3232,6 +3234,7 @@ export const AshuraBoss: BossEntity & {
           ang: 0,
           armIdx: cmdArms[i],
         });
+        BossUtil.recordYellowAttack();
       }
       this.swordCmdArm = -1;
       this.swordCmdTimer = 0;
@@ -3243,6 +3246,7 @@ export const AshuraBoss: BossEntity & {
         { ox: -82, oy: -94, delay: 62, arm: 4 },
       ];
       offsets.forEach((cfg, idx) => {
+        const isRed = this.p2Enraged && idx === 0;
         this.floatingSwords.push({
           x: clamp(this.x + cfg.ox, 44, WW() - 44),
           y: GY() + cfg.oy,
@@ -3255,8 +3259,9 @@ export const AshuraBoss: BossEntity & {
           life: 240,
           ang: 0,
           armIdx: cfg.arm,
-          isRed: this.p2Enraged && idx === 0,
+          isRed,
         });
+        if (!isRed) BossUtil.recordYellowAttack();
       });
       Sound.magicCast();
     } else if (pick === 'P2_SPACE_REND') {
@@ -4003,6 +4008,16 @@ export const AshuraBoss: BossEntity & {
           this.state = 'ATTACK';
           this.stateTimer = 0;
           this.hitPlayerThisAttack = false;
+          if (
+            this.currentTone === 'YELLOW' &&
+            pat !== 'P1_GROUND_WAVE' &&
+            pat !== 'P1_BLADE_BARRAGE' &&
+            pat !== 'P1_RETREAT_LEAP' &&
+            pat !== 'P2_SORCERY_BARRAGE' &&
+            pat !== 'P2_SHURA_EXECUTION'
+          ) {
+            BossUtil.recordYellowAttack();
+          }
           this.onEnterAttack(pat, player);
         }
       }
@@ -4301,6 +4316,7 @@ export const AshuraBoss: BossEntity & {
             tone: 'YELLOW',
             isFlameAura: this.flameSwordAura,
           });
+          BossUtil.recordYellowAttack();
         }
       }
       if (t >= 25) {
@@ -4368,6 +4384,7 @@ export const AshuraBoss: BossEntity & {
           isFlameAura: this.flameSwordAura,
           hitDone: false,
         });
+        BossUtil.recordYellowAttack();
       }
       if (t >= 40) {
         this.state = 'RECOVER';
@@ -4535,6 +4552,7 @@ export const AshuraBoss: BossEntity & {
           tone: 'YELLOW',
           isFlameAura: this.flameSwordAura,
         });
+        BossUtil.recordYellowAttack();
       }
       if (t >= 24) {
         this.jumpY = 0;
@@ -4603,6 +4621,7 @@ export const AshuraBoss: BossEntity & {
             life: 90,
             tone: 'YELLOW',
           });
+          BossUtil.recordYellowAttack();
         }
       }
       if (t >= 18) {

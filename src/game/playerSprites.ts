@@ -3636,39 +3636,14 @@ export function visualSelectionFromEquipped(
   accessoryStyle: AccessoryVisualStyle,
   accessoryPrimary: string,
   accessoryAccent: string,
-  evolvedIds: string[] = []
+  _evolvedIds: string[] = []
 ): PlayerVisualSelection {
-  const evo = new Set(evolvedIds);
-  const headId =
-    equipped.head && EQUIPMENT_MAP[equipped.head]
-      ? equipped.head === 'volc_head' && evo.has('volc_head')
-        ? 'seraph_head'
-        : equipped.head
-      : null;
-  const bodyId =
-    equipped.body && EQUIPMENT_MAP[equipped.body]
-      ? equipped.body === 'volc_body' && evo.has('volc_body')
-        ? 'seraph_body'
-        : equipped.body
-      : null;
-  const legsId =
-    equipped.legs && EQUIPMENT_MAP[equipped.legs]
-      ? equipped.legs === 'volc_legs' && evo.has('volc_legs')
-        ? 'seraph_legs'
-        : equipped.legs
-      : null;
+  const headId = equipped.head && EQUIPMENT_MAP[equipped.head] ? equipped.head : null;
+  const bodyId = equipped.body && EQUIPMENT_MAP[equipped.body] ? equipped.body : null;
+  const legsId = equipped.legs && EQUIPMENT_MAP[equipped.legs] ? equipped.legs : null;
   const accessoryId =
-    equipped.accessory && EQUIPMENT_MAP[equipped.accessory]
-      ? equipped.accessory === 'volc_emblem' && evo.has('volc_emblem')
-        ? 'seraph_sword_left'
-        : equipped.accessory
-      : null;
-  const weaponId =
-    equipped.weapon && EQUIPMENT_MAP[equipped.weapon]
-      ? equipped.weapon === 'volc_sword' && evo.has('volc_sword')
-        ? 'seraph_sword_right'
-        : equipped.weapon
-      : null;
+    equipped.accessory && EQUIPMENT_MAP[equipped.accessory] ? equipped.accessory : null;
+  const weaponId = equipped.weapon && EQUIPMENT_MAP[equipped.weapon] ? equipped.weapon : null;
 
   return {
     headId,

@@ -1746,6 +1746,7 @@ export const NatureBoss: NatureBossEntity = {
       hitPlayer: false,
       trail: [],
     });
+    BossUtil.recordYellowAttack();
     Sound.magicCast();
     Effects.addShockwave(sx, sy, '#ffe055', isLarge ? 56 : 36, 2);
     Effects.spawnParticles(sx, sy, '#ffe055', isLarge ? 20 : 12, 3.4, 2.2);
@@ -2485,6 +2486,7 @@ triggerPetalResetPulse(player: PlayerInterface) {
             }
             if (this.patternStep === 1 && t >= 38) {
               this.patternStep = 2;
+              BossUtil.recordYellowAttack();
               Sound.swordSwing();
               Effects.shakeMag = Math.max(Effects.shakeMag, 4.2);
               this.addWhipRibbon(this.x - dir * 32, gy - 72, this.x + dir * 132, gy - 16, '#55ffbb');
@@ -2518,6 +2520,7 @@ triggerPetalResetPulse(player: PlayerInterface) {
             }
             if (this.patternStep === 3 && t >= 76) {
               this.patternStep = 4;
+              BossUtil.recordYellowAttack();
               Sound.swordSwing();
               Effects.shakeMag = Math.max(Effects.shakeMag, 5.2);
               this.addWhipRibbon(this.x - dir * 24, gy - 80, this.x + dir * 144, gy - 14, '#ffe066');
@@ -2669,6 +2672,7 @@ triggerPetalResetPulse(player: PlayerInterface) {
                 limb.tipY = lerp(limb.anchorY, lock.y, p);
                 if (this.patternStep === b + 1 && t >= bt + 6) {
                   this.patternStep = b + 2;
+                  BossUtil.recordYellowAttack();
                   Sound.slash(3);
                   this.addWhipRibbon(limb.anchorX, limb.anchorY, limb.tipX, limb.tipY, '#ffe055');
                   Effects.addShockwave(lock.x, lock.y, '#ffe055', 40, 2);
@@ -2718,6 +2722,7 @@ triggerPetalResetPulse(player: PlayerInterface) {
           } else if (t < 90) {
             if (this.patternStep === 2) {
               this.patternStep = 3;
+              BossUtil.recordYellowAttack();
               Sound.swordSwing();
               Sound.bossSlam();
               Effects.shakeMag = Math.max(Effects.shakeMag, 6.5);
@@ -2963,6 +2968,7 @@ triggerPetalResetPulse(player: PlayerInterface) {
               hitPlayer: false,
               trail: [],
             });
+            if (isParryFinal) BossUtil.recordYellowAttack();
           }
           if (t >= 132) {
             this.coreExposed = false;
@@ -3197,6 +3203,7 @@ triggerPetalResetPulse(player: PlayerInterface) {
                 reflected: false,
                 rot: dx > 0 ? 0.4 : -0.4,
               });
+              BossUtil.recordYellowAttack();
             }
           }
           if (t >= 126) {
@@ -3320,6 +3327,7 @@ triggerPetalResetPulse(player: PlayerInterface) {
                   gy - 16,
                   b === 2 ? '#ffe066' : '#66ffbb'
                 );
+                BossUtil.recordYellowAttack();
                 Effects.addSlash(
                   this.flora.x + dir * 58,
                   gy - 36,
@@ -3385,6 +3393,7 @@ triggerPetalResetPulse(player: PlayerInterface) {
             }
             if (this.flora.patternStep === 1) {
               this.flora.patternStep = 2;
+              BossUtil.recordYellowAttack();
               Sound.slash(3);
               Effects.addShockwave(this.flora.x, gy - 36, '#ffe055', 66, 2);
             }
@@ -3450,6 +3459,7 @@ triggerPetalResetPulse(player: PlayerInterface) {
             }
             if (this.flora.patternStep === 1 && t >= 38) {
               this.flora.patternStep = 2;
+              BossUtil.recordYellowAttack();
               Sound.swordSwing();
               Sound.bossSlam();
               Effects.shakeMag = Math.max(Effects.shakeMag, 5.0);
@@ -3611,6 +3621,7 @@ triggerPetalResetPulse(player: PlayerInterface) {
             bladeA.tipY = lerp(gy - 44, gy - 18, p);
             if (this.flora.patternStep === 1 && t >= 26) {
               this.flora.patternStep = 2;
+              BossUtil.recordYellowAttack();
               Sound.swordSwing();
               this.addWhipRibbon(this.flora.x - dir * 24, gy - 60, this.flora.x + dir * 124, gy - 18, '#66ffbb');
               Effects.addSlash(this.flora.x + dir * 52, gy - 32, dir > 0 ? 0 : Math.PI, 72, 2.1, '#66ffbb', true);
@@ -3642,6 +3653,7 @@ triggerPetalResetPulse(player: PlayerInterface) {
             bladeB.tipY = lerp(gy - 48, gy - 16, p);
             if (this.flora.patternStep === 3 && t >= 64) {
               this.flora.patternStep = 4;
+              BossUtil.recordYellowAttack();
               Sound.swordSwing();
               Effects.shakeMag = Math.max(Effects.shakeMag, 4.2);
               this.addWhipRibbon(this.flora.x - dir * 24, gy - 64, this.flora.x + dir * 134, gy - 16, '#ffe066');
@@ -3911,6 +3923,7 @@ triggerPetalResetPulse(player: PlayerInterface) {
               reflected: false,
               rot: 0.3,
             });
+            BossUtil.recordYellowAttack();
           }
           if (t >= 122) {
             this.astral.state = 'RECOVER';
@@ -3989,6 +4002,7 @@ triggerPetalResetPulse(player: PlayerInterface) {
               hitPlayer: false,
               trail: [],
             });
+            BossUtil.recordYellowAttack();
           }
           if (t >= 106) {
             this.astral.state = 'RECOVER';
@@ -4329,6 +4343,7 @@ triggerPetalResetPulse(player: PlayerInterface) {
         bladeA.tipY = lerp(gy - 44, gy - 18, p);
         if (this.p2ComboStep === 2 && ct >= 68) {
           this.p2ComboStep = 3;
+          BossUtil.recordYellowAttack();
           Sound.swordSwing();
           this.addWhipRibbon(this.flora.x - dir * 24, gy - 60, this.flora.x + dir * 124, gy - 18, '#66ffbb');
           Effects.addSlash(this.flora.x + dir * 54, gy - 32, dir > 0 ? 0 : Math.PI, 74, 2.1, '#66ffbb', true);
@@ -4358,6 +4373,7 @@ triggerPetalResetPulse(player: PlayerInterface) {
         bladeB.tipY = lerp(gy - 48, gy - 16, p);
         if (this.p2ComboStep === 4 && ct >= 90) {
           this.p2ComboStep = 5;
+          BossUtil.recordYellowAttack();
           Sound.swordSwing();
           Effects.shakeMag = Math.max(Effects.shakeMag, 4.4);
           this.addWhipRibbon(this.flora.x - dir * 24, gy - 64, this.flora.x + dir * 134, gy - 16, '#ffe066');

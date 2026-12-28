@@ -48,6 +48,7 @@ import {
   EQUIPMENT_MAP,
   getEnhanceRecipe,
   getEquipmentEvolutionDef,
+  getEvolvedStarLevel,
   MAX_ENHANCE_LEVEL,
   PersistedEquipmentState,
   rollBossDrops,
@@ -56,6 +57,12 @@ import { Input } from './input';
 import { PixelArt } from './pixelArt';
 import { Player } from './player';
 import { evaluateBossRank } from './rankEvaluator';
+import {
+  cloneEquipmentState,
+  cloneRecords,
+  loadNormalSaveData,
+  saveNormalSaveData,
+} from './saveStorage';
 import { Sound } from './sound';
 import { TrainingManager } from './trainingManager';
 import {
@@ -70,9 +77,6 @@ import {
   TrainingSandboxOptions,
   VictorySummary,
 } from './types';
-
-const RECORDS_STORAGE_KEY = 'titan_parry_records';
-const ENTERED_BRANCHES_STORAGE_KEY = 'titan_parry_entered_branches';
 
 export class GameEngine {
   private dispCanvas: HTMLCanvasElement;
@@ -130,6 +134,7 @@ export class GameEngine {
   private devMode = false;
   private normalRecordsBackup: Record<string, BossRecord> | null = null;
   private normalEnteredBranchesBackup: Set<number> | null = null;
+  private normalEquipmentBackup: PersistedEquipmentState | null = null;
   private enteredBranchNodes = new Set<number>();
   private equipmentState: PersistedEquipmentState = createStarterEquipmentState();
   private lastVictorySummary: VictorySummary | null = null;
@@ -224,12 +229,9 @@ export class GameEngine {
       return false;
     }
     if (!this.devMode) {
-      const backup: Record<string, BossRecord> = {};
-      for (const [k, v] of Object.entries(this.records)) {
-        backup[k] = { ...v };
-      }
-      this.normalRecordsBackup = backup;
+      this.normalRecordsBackup = cloneRecords(this.records);
       this.normalEnteredBranchesBackup = new Set(this.enteredBranchNodes);
+      this.normalEquipmentBackup = cloneEquipmentState(this.equipmentState);
     }
 
     this.devMode = true;
@@ -278,10 +280,13 @@ export class GameEngine {
     this.training.setReadOnly(false);
     this.records = this.normalRecordsBackup ?? {};
     this.enteredBranchNodes = this.normalEnteredBranchesBackup ?? new Set<number>();
-    this.equipmentState = createStarterEquipmentState();
+    this.equipmentState = this.normalEquipmentBackup
+      ? cloneEquipmentState(this.normalEquipmentBackup)
+      : createStarterEquipmentState();
     this.lastVictorySummary = null;
     this.normalRecordsBackup = null;
     this.normalEnteredBranchesBackup = null;
+    this.normalEquipmentBackup = null;
     this.syncPlayerEquipmentStats();
     this.devBattleConfig = null;
     this.pendingUnlockQueue = [];
@@ -331,8 +336,12 @@ export class GameEngine {
     });
     Player.setTrainingCallback((ev) => this.training.handlePlayerEvent(ev));
 
-    // Equipment & drops are strictly DEV-mode only; always boot Normal Mode on starter baseline without reading localStorage.
-    this.equipmentState = createStarterEquipmentState();
+    const loadedSave = loadNormalSaveData(
+      typeof localStorage !== 'undefined' ? localStorage : null
+    );
+    this.records = loadedSave.records;
+    this.enteredBranchNodes = new Set(loadedSave.enteredBranchNodes);
+    this.equipmentState = loadedSave.equipment;
     this.syncPlayerEquipmentStats();
 
     this.boss = this.bossList[0];
@@ -342,52 +351,6 @@ export class GameEngine {
     Player.y = Const.GROUND_Y;
     Player.facing = 1;
     Player.state = 'IDLE';
-
-    try {
-      const saved = localStorage.getItem(RECORDS_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as unknown;
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          const recMap = parsed as Record<string, BossRecord>;
-          for (const key of Object.keys(recMap)) {
-            const r = recMap[key];
-            if (r && r.cleared) {
-              r.encountered = true;
-              if (r.attempts === undefined || r.attempts < 4) {
-                r.attempts = 4;
-              }
-            }
-          }
-          this.records = recMap;
-        }
-      }
-    } catch {
-      // Ignore storage errors
-    }
-
-    try {
-      const savedBranches = localStorage.getItem(ENTERED_BRANCHES_STORAGE_KEY);
-      if (savedBranches) {
-        const parsedBranches = JSON.parse(savedBranches) as unknown;
-        if (Array.isArray(parsedBranches)) {
-          for (const n of parsedBranches) {
-            if (typeof n === 'number') this.enteredBranchNodes.add(n);
-          }
-        }
-      }
-      // Preserve access for existing saves that have already fought or cleared a branch boss
-      for (const d of MAP_NODE_DOSSIERS) {
-        if (
-          d.isBranch &&
-          d.bossId &&
-          (this.records[d.bossId]?.cleared || (this.records[d.bossId]?.attempts ?? 0) > 0)
-        ) {
-          this.enteredBranchNodes.add(d.nodeIndex);
-        }
-      }
-    } catch {
-      // Ignore storage errors
-    }
 
     this.lastMuted = Sound.muted;
     this.emitUiSnapshot();
@@ -424,43 +387,37 @@ export class GameEngine {
     }
   }
 
-  private persistRecords() {
+  private persistNormalSave() {
     if (this.devMode) return;
-    try {
-      localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(this.records));
-    } catch {
-      // Ignore storage errors
-    }
+    saveNormalSaveData(typeof localStorage !== 'undefined' ? localStorage : null, {
+      records: this.records,
+      enteredBranchNodes: Array.from(this.enteredBranchNodes),
+      equipment: this.equipmentState,
+    });
+  }
+
+  private persistRecords() {
+    this.persistNormalSave();
   }
 
   private persistEnteredBranches() {
-    if (this.devMode) return;
-    try {
-      localStorage.setItem(
-        ENTERED_BRANCHES_STORAGE_KEY,
-        JSON.stringify(Array.from(this.enteredBranchNodes))
-      );
-    } catch {
-      // Ignore storage errors
-    }
+    this.persistNormalSave();
   }
 
   private persistEquipment() {
-    // DEV-only feature: never write equipment data to localStorage while gated to Developer Mode.
+    this.persistNormalSave();
   }
 
   private syncPlayerEquipmentStats() {
-    const equipped = this.devMode
-      ? this.equipmentState.equipped
-      : createStarterEquipmentState().equipped;
-    const upgradeLevels = this.devMode ? this.equipmentState.upgradeLevels : {};
-    const evolvedIds = this.devMode ? this.equipmentState.evolvedIds : [];
-    const stats = computePlayerStats(equipped, upgradeLevels, evolvedIds);
+    const stats = computePlayerStats(
+      this.equipmentState.equipped,
+      this.equipmentState.upgradeLevels,
+      this.equipmentState.evolvedIds
+    );
     Player.applyEquipmentStats(stats);
   }
 
   equipItem(slot: EquipmentSlot, itemId: string | null) {
-    if (!this.devMode) return;
     Sound.init();
     if (itemId !== null) {
       const def = EQUIPMENT_MAP[itemId];
@@ -481,7 +438,6 @@ export class GameEngine {
   }
 
   craftItem(itemId: string): boolean {
-    if (!this.devMode) return false;
     Sound.init();
     const def = EQUIPMENT_MAP[itemId];
     if (!def) return false;
@@ -510,7 +466,6 @@ export class GameEngine {
   }
 
   enhanceItem(itemId: string): boolean {
-    if (!this.devMode) return false;
     Sound.init();
     const def = EQUIPMENT_MAP[itemId];
     if (!def) return false;
@@ -549,7 +504,6 @@ export class GameEngine {
   }
 
   evolveItem(itemId: string): boolean {
-    if (!this.devMode) return false;
     Sound.init();
     const def = EQUIPMENT_MAP[itemId];
     if (!def) return false;
@@ -571,10 +525,30 @@ export class GameEngine {
     for (const ing of evo.recipe) {
       nextMaterials[ing.materialId] = Math.max(0, (nextMaterials[ing.materialId] ?? 0) - ing.count);
     }
+    const srcLv = this.equipmentState.upgradeLevels[def.id] ?? 0;
+    const nextLv = getEvolvedStarLevel(srcLv, evo);
+    const nextOwnedIds = this.equipmentState.ownedIds.filter((id) => id !== def.id);
+    if (!nextOwnedIds.includes(evo.targetItemId)) {
+      nextOwnedIds.push(evo.targetItemId);
+    }
+    const nextUpgradeLevels = { ...this.equipmentState.upgradeLevels };
+    delete nextUpgradeLevels[def.id];
+    if (nextLv > 0) {
+      nextUpgradeLevels[evo.targetItemId] = nextLv;
+    } else {
+      delete nextUpgradeLevels[evo.targetItemId];
+    }
+    const nextEquipped = { ...this.equipmentState.equipped };
+    if (nextEquipped[def.slot] === def.id) {
+      nextEquipped[def.slot] = evo.targetItemId;
+    }
     this.equipmentState = {
       ...this.equipmentState,
       materials: nextMaterials,
-      evolvedIds: [...this.equipmentState.evolvedIds, def.id],
+      ownedIds: nextOwnedIds,
+      upgradeLevels: nextUpgradeLevels,
+      equipped: nextEquipped,
+      evolvedIds: this.equipmentState.evolvedIds.filter((id) => id !== def.id),
     };
     this.syncPlayerEquipmentStats();
     this.persistEquipment();
@@ -1046,6 +1020,7 @@ export class GameEngine {
     this.battleTime = 0;
     this.playerDeathTimer = 0;
     this.endOverlayTimer = 0;
+    BossUtil.resetYellowAttacks();
 
     AshuraBoss.setupPhase2?.(withTransition);
     Effects.camX = Math.max(
@@ -1093,6 +1068,7 @@ export class GameEngine {
     this.damageTakenThisRun = false;
     this.prevPlayerHp = Player.maxHp;
     this.newlyUnlockedBranchNotice = null;
+    BossUtil.resetYellowAttacks();
 
     if (playMovie && b.setupMovie) {
       this.state = 'MOVIE';
@@ -1506,61 +1482,55 @@ export class GameEngine {
         E.slowMoTimer = 0;
         E.zoom = 1.0;
         E.targetZoom = 1.0;
-        if (!this.devMode) {
-          let classicRank: 'S' | 'A' | 'B' = 'B';
-          if (this.battleTime < 90 && Player.hp >= 60) classicRank = 'S';
-          else if (this.battleTime < 130) classicRank = 'A';
-          if (!this.devBattleConfig) {
-            this.saveRecord(classicRank);
-          }
-          this.lastVictorySummary = null;
-        } else {
-          const rankEval = evaluateBossRank({
-            bossId: this.boss.id,
-            battleTime: this.battleTime,
-            parryCount: Player.parryCount,
-            maxCombo: Player.maxCombo,
-            hpLeft: Player.hp,
-            maxHp: Player.maxHp,
-            flasksLeft: Player.flasks,
-            noDamage: !this.damageTakenThisRun,
-          });
+        const yellowAttackCount = BossUtil.getYellowAttacks();
+        const rankEval = evaluateBossRank({
+          bossId: this.boss.id,
+          battleTime: this.battleTime,
+          parryCount: Player.parryCount,
+          yellowAttackCount,
+          maxCombo: Player.maxCombo,
+          hpLeft: Player.hp,
+          maxHp: Player.maxHp,
+          flasksLeft: Player.flasks,
+          noDamage: !this.damageTakenThisRun,
+        });
 
-          let drops: VictorySummary['drops'] = [];
-          if (!this.devBattleConfig) {
-            this.saveRecord(rankEval.rank, rankEval.score);
-            const rolled = rollBossDrops(this.boss.id, rankEval.rank, this.equipmentState.rarePity);
-            drops = rolled.drops;
-            const nextMaterials = { ...this.equipmentState.materials };
-            for (const d of drops) {
-              nextMaterials[d.materialId] = (nextMaterials[d.materialId] ?? 0) + d.count;
-            }
-            this.equipmentState = {
-              ...this.equipmentState,
-              materials: nextMaterials,
-              rarePity: {
-                ...this.equipmentState.rarePity,
-                [this.boss.id]: rolled.nextPity,
-              },
-            };
+        let drops: VictorySummary['drops'] = [];
+        if (!this.devBattleConfig) {
+          this.saveRecord(rankEval.rank, rankEval.score);
+          const rolled = rollBossDrops(this.boss.id, rankEval.rank, this.equipmentState.rarePity);
+          drops = rolled.drops;
+          const nextMaterials = { ...this.equipmentState.materials };
+          for (const d of drops) {
+            nextMaterials[d.materialId] = (nextMaterials[d.materialId] ?? 0) + d.count;
           }
-
-          this.lastVictorySummary = {
-            bossId: this.boss.id,
-            bossName: this.boss.name,
-            rankEval,
-            drops,
-            battleTime: this.battleTime,
-            parryCount: Player.parryCount,
-            maxCombo: Player.maxCombo,
-            flasksLeft: Player.flasks,
-            maxFlasks: Player.maxFlasks,
-            hpLeft: Player.hp,
-            maxHp: Player.maxHp,
-            noDamage: !this.damageTakenThisRun,
-            isDevTest: Boolean(this.devBattleConfig),
+          this.equipmentState = {
+            ...this.equipmentState,
+            materials: nextMaterials,
+            rarePity: {
+              ...this.equipmentState.rarePity,
+              [this.boss.id]: rolled.nextPity,
+            },
           };
+          this.persistEquipment();
         }
+
+        this.lastVictorySummary = {
+          bossId: this.boss.id,
+          bossName: this.boss.name,
+          rankEval,
+          drops,
+          battleTime: this.battleTime,
+          parryCount: Player.parryCount,
+          yellowAttackCount,
+          maxCombo: Player.maxCombo,
+          flasksLeft: Player.flasks,
+          maxFlasks: Player.maxFlasks,
+          hpLeft: Player.hp,
+          maxHp: Player.maxHp,
+          noDamage: !this.damageTakenThisRun,
+          isDevTest: Boolean(this.devBattleConfig),
+        };
 
         I.clearAll();
         this.endOverlayTimer = 0;
@@ -1772,7 +1742,7 @@ export class GameEngine {
         this.hoveredMapNode,
         performance.now(),
         this.devMode,
-        this.devMode && Player.spriteSet
+        Player.spriteSet
           ? { sprites: Player.spriteSet, stats: Player.equipStats }
           : undefined
       );
@@ -1997,7 +1967,7 @@ export class GameEngine {
         dCtx.fillStyle = `rgba(18, 2, 6, ${prog * 0.42})`;
         dCtx.fillRect(0, 0, W, H);
       } else if (this.state === 'VICTORY') {
-        if (!this.devMode || !this.lastVictorySummary) {
+        if (!this.lastVictorySummary) {
           this.drawEndOverlay(true);
         }
       } else if (this.state === 'GAMEOVER') this.drawEndOverlay(false);

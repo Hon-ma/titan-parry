@@ -1922,7 +1922,7 @@ export const Player: PlayerInterface & {
       Effects.spawnFloatingText(this.x, this.y - 26, 'JUST PARRY!', '#ffe055', 26);
       this._onTrainingEvent?.({ type: 'JUST_PARRY' });
 
-      const prevPosture = boss?._posture ?? 0;
+      const prevPosture = boss?.getHudInfo?.().posture ?? boss?._posture ?? 0;
       const wasStaggered = boss ? BossUtil.isBossStaggered(boss) : true;
       if (onParryCallback) {
         onParryCallback();
@@ -1930,8 +1930,9 @@ export const Player: PlayerInterface & {
         boss.onParried(knockDir);
       }
       if (boss && this.equipStats.postureParryMult > 1 && !wasStaggered && !BossUtil.isBossStaggered(boss)) {
-        const gained = Math.max(0, (boss._posture ?? 0) - prevPosture);
-        const bonusBase = gained > 0 ? gained : 45;
+        const nextPosture = boss.getHudInfo?.().posture ?? boss._posture ?? 0;
+        const gained = Math.max(0, nextPosture - prevPosture);
+        const bonusBase = gained > 0 ? gained : boss.addPosture ? 0 : 45;
         const extraPosture = Math.round(bonusBase * (this.equipStats.postureParryMult - 1));
         if (extraPosture > 0) {
           BossUtil.applyPosture(boss, extraPosture, this);

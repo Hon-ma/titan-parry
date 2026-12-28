@@ -99,15 +99,21 @@ export interface EquipmentDef {
   weaponPalette?: PlayerWeaponVisualPalette;
   // Future material enhancement support
   maxUpgradeLevel?: number;
-  // Crafting recipe (empty/undefined means non-craftable starter)
+  // Extra passive description shown in UI detail boxes
+  extraEffectLabel?: string;
+  // If set, this item is exclusively obtained by evolving the referenced base item ID
+  obtainedViaEvolutionFrom?: string;
+  // Crafting recipe (empty/undefined means non-craftable starter or evolution-only item)
   recipe?: CraftIngredient[];
   accentColor: string;
 }
 
 export interface EquipmentEvolutionDef {
+  targetItemId: string;
   name: string;
   description: string;
   skillLabel: string;
+  starPenalty?: number; // default 1 => Math.max(0, srcLevel - 1)
   hpBonusDelta?: number;
   attackMultDelta?: number;
   attackSpeedMultDelta?: number;
@@ -166,6 +172,7 @@ export const SERIES_ENHANCE_HP_MULTS: Record<string, readonly [number, number, n
   traveler: [1, 1.7, 2.89, 5.0],
   elder: [1, 1.47, 2.16, 3.2],
   ashura: [1, 1.45, 2.1, 3.05],
+  seraphion: [1, 1.36, 1.86, 2.55],
   volcanos: [1, 1.38, 1.9, 2.6],
   slime: [1, 1.36, 1.85, 2.5],
   sandworm: [1, 1.26, 1.59, 2.0],
@@ -176,6 +183,7 @@ export function getItemHpEnhanceMults(def: EquipmentDef): readonly [number, numb
   if (def.id.startsWith('trav_') || def.setId === 'traveler') return SERIES_ENHANCE_HP_MULTS.traveler;
   if (def.id.startsWith('elder_') || def.setId === 'elder') return SERIES_ENHANCE_HP_MULTS.elder;
   if (def.id.startsWith('ashura_') || def.setId === 'ashura') return SERIES_ENHANCE_HP_MULTS.ashura;
+  if (def.id.startsWith('seraph_') || def.setId === 'seraphion') return SERIES_ENHANCE_HP_MULTS.seraphion;
   if (def.id.startsWith('volc_') || def.setId === 'volcanos') return SERIES_ENHANCE_HP_MULTS.volcanos;
   if (def.id.startsWith('slime_') || def.setId === 'slime') return SERIES_ENHANCE_HP_MULTS.slime;
   if (def.id.startsWith('sand_') || def.setId === 'sandworm') return SERIES_ENHANCE_HP_MULTS.sandworm;
@@ -468,9 +476,8 @@ export const EQUIPMENT_SETS: EquipmentSetDef[] = [
   },
   {
     id: 'seraphion',
-    name: 'セラフィオン一式',
-    armorIds: ['volc_head', 'volc_body', 'volc_legs'],
-    requiresAllEvolved: true,
+    name: '双晶一式',
+    armorIds: ['seraph_head', 'seraph_body', 'seraph_legs'],
     bonusLabel: '溜め攻撃のチャージ速度 +30%',
     bonusLabelByLevel: [
       '溜め攻撃のチャージ速度 +30%',
@@ -728,6 +735,95 @@ export const EQUIPMENT_LIST: EquipmentDef[] = [
       { materialId: 'volc_ancient_core', count: 1 },
     ],
     accentColor: '#4cd4ff',
+  },
+
+  // === セラフィオン装備（双晶シリーズ） ===
+  {
+    id: 'seraph_head',
+    slot: 'head',
+    name: '双晶の冠兜',
+    setId: 'seraphion',
+    description: '黄金の三尖冠を戴いた双刃機神の兜。黒鉄の角兜を双晶の力で鍛え直すことで顕現する。',
+    hpBonus: 18,
+    maxUpgradeLevel: 3,
+    obtainedViaEvolutionFrom: 'volc_head',
+    accentColor: '#66eeff',
+  },
+  {
+    id: 'seraph_body',
+    slot: 'body',
+    name: '双晶の晶鎧',
+    setId: 'seraphion',
+    description: '両肩に蒼晶の棘を備えた黄金縁の重鎧。胸の結晶炉が溜め斬りの闘気を急速に練り上げる。',
+    hpBonus: 22,
+    maxUpgradeLevel: 3,
+    obtainedViaEvolutionFrom: 'volc_body',
+    accentColor: '#66eeff',
+  },
+  {
+    id: 'seraph_legs',
+    slot: 'legs',
+    name: '双晶の晶具足',
+    setId: 'seraphion',
+    description: '蒼光の膝晶と黄金の爪先を備えた機神の具足。黒鉄の脛当てより軽く、双剣の連撃を支える。',
+    hpBonus: 16,
+    maxUpgradeLevel: 3,
+    obtainedViaEvolutionFrom: 'volc_legs',
+    accentColor: '#66eeff',
+  },
+  {
+    id: 'seraph_sword_left',
+    slot: 'accessory',
+    name: '結晶の双剣左',
+    setId: null,
+    description: '左手に携える蒼輝の結晶大剣。回避や回復の利便を割り切る代わりに、右剣と揃えた時だけ真の四段斬りを解き放つ。',
+    hpBonus: 8,
+    maxUpgradeLevel: 3,
+    accessoryVisualStyle: 'seraph_twin_left',
+    accessoryPrimaryColor: '#4cd5ff',
+    accessoryAccentColor: '#ffdc6a',
+    extraEffectLabel: '武器に「結晶の双剣右」を装備している時、攻撃が４段斬りに変化',
+    recipe: [
+      { materialId: 'seraph_crystal_shard', count: 3 },
+      { materialId: 'seraph_alloy_plate', count: 2 },
+      { materialId: 'seraph_twin_core', count: 1 },
+    ],
+    accentColor: '#66eeff',
+  },
+  {
+    id: 'seraph_sword_right',
+    slot: 'weapon',
+    name: '結晶の双剣右',
+    setId: null,
+    description: '黄金の鍔と澄んだ氷晶の刃を持つ双刃機神の右剣。単体では軽快だが体幹削りは並み。「結晶の双剣左」と併せ持つと四段斬りへ変化する。',
+    attackMult: 1.15,
+    attackSpeedMult: 1.15,
+    comboCount: 3,
+    comboReachSteps: [30, 32, 38],
+    powerLabel: '高め',
+    intervalLabel: 'やや速い',
+    comboLabel: '三段切り（双剣で四段斬り）',
+    extraEffectLabel: '装飾に「結晶の双剣左」を装備すると双剣四段斬りに変化',
+    maxUpgradeLevel: 3,
+    weaponPalette: {
+      bladeDark: '#2688c9',
+      bladeMid: '#58d2ff',
+      bladeLight: '#b8f6ff',
+      edgeGlow: '#ffffff',
+      hilt: '#e5a93b',
+      slashLight: '#66e8ff',
+      slashHeavy: '#e0fbff',
+      slashUlt: '#ffe073',
+      charge1: '#58d2ff',
+      charge2: '#c8f8ff',
+      charge3: '#ffe073',
+    },
+    recipe: [
+      { materialId: 'seraph_crystal_shard', count: 4 },
+      { materialId: 'seraph_alloy_plate', count: 3 },
+      { materialId: 'seraph_twin_core', count: 1 },
+    ],
+    accentColor: '#66eeff',
   },
 
   // === ゲル・アビス装備（スライムシリーズ） ===
@@ -1402,20 +1498,20 @@ export const FORGE_BOSS_SERIES: ForgeBossSeriesDef[] = [
     bossId: 'seraphion',
     regionId: 'region_1',
     isSubBoss: true,
-    seriesName: 'セラフィオン装備',
+    seriesName: '双晶シリーズ',
     bossDisplayName: '遺構の双刃機神 セラフィオン',
     setId: 'seraphion',
     accentColor: '#66eeff',
     materialIds: ['seraph_crystal_shard', 'seraph_alloy_plate', 'seraph_twin_core'],
     itemIds: {
-      weapon: 'volc_sword',
-      head: 'volc_head',
-      body: 'volc_body',
-      legs: 'volc_legs',
-      accessory: 'volc_emblem',
+      weapon: 'seraph_sword_right',
+      head: 'seraph_head',
+      body: 'seraph_body',
+      legs: 'seraph_legs',
+      accessory: 'seraph_sword_left',
     },
     bonusTiers: [
-      { count: 3, label: '黒鉄3部位進化: 溜め攻撃のチャージ速度 +30%〜+65%' },
+      { count: 3, label: '防具3部位: 溜め攻撃のチャージ速度 +30%〜+65%' },
     ],
   },
   {
@@ -1547,10 +1643,11 @@ export const FORGE_BOSS_SERIES_BY_ITEM_ID: Record<string, ForgeBossSeriesDef> = 
  */
 export const IMPLEMENTED_EVOLUTIONS: Record<string, EquipmentEvolutionDef> = {
   volc_head: {
-    name: 'セラフィオンの冠兜',
-    description: '黄金の三尖冠を戴いた双刃機神の兜。濃紺の面甲から氷晶の機光が鋭く覗く。',
-    skillLabel: 'セラフィオン進化',
-    hpBonusDelta: 12,
+    targetItemId: 'seraph_head',
+    name: '双晶の冠兜',
+    description: '黄金の三尖冠を戴いた双刃機神の兜。黒鉄の角兜を双晶の力で鍛え直すことで顕現する。',
+    skillLabel: '双晶シリーズ進化（★-1継承）',
+    starPenalty: 1,
     recipe: [
       { materialId: 'seraph_crystal_shard', count: 3 },
       { materialId: 'seraph_alloy_plate', count: 2 },
@@ -1558,10 +1655,11 @@ export const IMPLEMENTED_EVOLUTIONS: Record<string, EquipmentEvolutionDef> = {
     accentColor: '#66eeff',
   },
   volc_body: {
-    name: 'セラフィオンの晶鎧',
-    description: '肩に蒼晶の棘を宿した黄金縁の重鎧。胸奥の結晶炉が溜め斬りの闘気を急速に練り上げる。',
-    skillLabel: 'セラフィオン進化',
-    hpBonusDelta: 16,
+    targetItemId: 'seraph_body',
+    name: '双晶の晶鎧',
+    description: '両肩に蒼晶の棘を備えた黄金縁の重鎧。胸の結晶炉が溜め斬りの闘気を急速に練り上げる。',
+    skillLabel: '双晶シリーズ進化（★-1継承）',
+    starPenalty: 1,
     recipe: [
       { materialId: 'seraph_crystal_shard', count: 4 },
       { materialId: 'seraph_alloy_plate', count: 3 },
@@ -1570,60 +1668,14 @@ export const IMPLEMENTED_EVOLUTIONS: Record<string, EquipmentEvolutionDef> = {
     accentColor: '#66eeff',
   },
   volc_legs: {
-    name: 'セラフィオンの晶具足',
-    description: '蒼光の膝晶と黄金の爪先を備えた双刃機神の具足。双剣の連撃を支える揺るぎない踏力を持つ。',
-    skillLabel: 'セラフィオン進化',
-    hpBonusDelta: 10,
+    targetItemId: 'seraph_legs',
+    name: '双晶の晶具足',
+    description: '蒼光の膝晶と黄金の爪先を備えた機神の具足。黒鉄の脛当てより軽く、双剣の連撃を支える。',
+    skillLabel: '双晶シリーズ進化（★-1継承）',
+    starPenalty: 1,
     recipe: [
       { materialId: 'seraph_crystal_shard', count: 2 },
       { materialId: 'seraph_alloy_plate', count: 2 },
-    ],
-    accentColor: '#66eeff',
-  },
-  volc_emblem: {
-    name: '結晶の双剣左',
-    description: '左手に携える蒼輝の結晶大剣。武器に「結晶の双剣右」を装備している時、攻撃が４段斬りに変化する。',
-    skillLabel: '双剣共鳴（4段斬り）',
-    hpBonusDelta: 12,
-    dashDistanceMultDelta: 0.15,
-    accessoryVisualStyle: 'seraph_twin_left',
-    accessoryPrimaryColor: '#4cd5ff',
-    accessoryAccentColor: '#ffdc6a',
-    extraEffectLabel: '武器が「結晶の双剣右」の時、攻撃が4段斬りに変化',
-    recipe: [
-      { materialId: 'seraph_crystal_shard', count: 3 },
-      { materialId: 'seraph_alloy_plate', count: 2 },
-      { materialId: 'seraph_twin_core', count: 1 },
-    ],
-    accentColor: '#66eeff',
-  },
-  volc_sword: {
-    name: '結晶の双剣右',
-    description: '黄金の鍔と澄んだ氷晶の刃を持つ双刃機神の右剣。「結晶の双剣左」と併せ持つことで真の四段斬りが解き放たれる。',
-    skillLabel: '双剣共鳴・高威力',
-    attackMultDelta: 0.25,
-    attackSpeedMultDelta: 0.26,
-    weaponPostureMultDelta: 0.1,
-    powerLabel: 'とても高め',
-    intervalLabel: 'やや速い',
-    comboLabel: '三段切り（双剣で四段斬り）',
-    weaponPalette: {
-      bladeDark: '#2688c9',
-      bladeMid: '#58d2ff',
-      bladeLight: '#b8f6ff',
-      edgeGlow: '#ffffff',
-      hilt: '#e5a93b',
-      slashLight: '#66e8ff',
-      slashHeavy: '#e0fbff',
-      slashUlt: '#ffe073',
-      charge1: '#58d2ff',
-      charge2: '#c8f8ff',
-      charge3: '#ffe073',
-    },
-    recipe: [
-      { materialId: 'seraph_crystal_shard', count: 4 },
-      { materialId: 'seraph_alloy_plate', count: 3 },
-      { materialId: 'seraph_twin_core', count: 1 },
     ],
     accentColor: '#66eeff',
   },
@@ -1639,6 +1691,11 @@ export function getEquipmentEvolutionDef(def: EquipmentDef): EquipmentEvolutionD
   if (!evo) return null;
   const overrideRecipe = EVOLUTION_RECIPE_OVERRIDES[def.id];
   return overrideRecipe ? { ...evo, recipe: overrideRecipe } : evo;
+}
+
+export function getEvolvedStarLevel(sourceLevel: number, evo: EquipmentEvolutionDef): number {
+  const penalty = evo.starPenalty ?? 1;
+  return Math.max(0, Math.min(MAX_ENHANCE_LEVEL, Math.floor(sourceLevel) - penalty));
 }
 
 export function getEnhanceRecipe(def: EquipmentDef, currentLevel: number): CraftIngredient[] {
@@ -1773,7 +1830,7 @@ export function getEffectiveItemValues(
     healBonus,
     flaskBonus,
     staminaRegenMult,
-    extraEffectLabel: evo?.extraEffectLabel,
+    extraEffectLabel: def.extraEffectLabel ?? evo?.extraEffectLabel,
   };
 }
 
@@ -1803,7 +1860,9 @@ export function createDevCompleteEquipmentState(): PersistedEquipmentState {
     materials[m.id] = 99;
   }
 
-  const ownedIds = EQUIPMENT_LIST.map((e) => e.id);
+  // Include all craftable & starter items; leave evolution-only Seraphion armor unowned
+  // so players can immediately test Volcanos -> Seraphion evolution (with -1 star carryover).
+  const ownedIds = EQUIPMENT_LIST.filter((e) => !e.obtainedViaEvolutionFrom).map((e) => e.id);
 
   return {
     equipped: { ...STARTER_EQUIPPED },
@@ -1819,6 +1878,14 @@ export function createDevCompleteEquipmentState(): PersistedEquipmentState {
     rarePity: {},
   };
 }
+
+const LEGACY_VOLC_TO_SERAPH_MAP: Record<string, { targetId: string; consumesBase: boolean; slot: EquipmentSlot }> = {
+  volc_head: { targetId: 'seraph_head', consumesBase: true, slot: 'head' },
+  volc_body: { targetId: 'seraph_body', consumesBase: true, slot: 'body' },
+  volc_legs: { targetId: 'seraph_legs', consumesBase: true, slot: 'legs' },
+  volc_emblem: { targetId: 'seraph_sword_left', consumesBase: false, slot: 'accessory' },
+  volc_sword: { targetId: 'seraph_sword_right', consumesBase: false, slot: 'weapon' },
+};
 
 export function sanitizeEquipmentState(raw: unknown): PersistedEquipmentState {
   const base = createStarterEquipmentState();
@@ -1855,10 +1922,30 @@ export function sanitizeEquipmentState(raw: unknown): PersistedEquipmentState {
     }
   }
 
+  // Safely migrate legacy evolvedIds onto independent Seraphion item IDs
   const evolvedSet = new Set<string>();
   if (Array.isArray(obj.evolvedIds)) {
     for (const id of obj.evolvedIds) {
-      if (typeof id === 'string' && ownedSet.has(id) && EQUIPMENT_MAP[id]) {
+      if (typeof id !== 'string') continue;
+      const legacy = LEGACY_VOLC_TO_SERAPH_MAP[id];
+      if (legacy && EQUIPMENT_MAP[legacy.targetId]) {
+        const srcLv = upgradeLevels[id] ?? 0;
+        ownedSet.add(legacy.targetId);
+        if (legacy.consumesBase) {
+          const nextLv = Math.max(0, srcLv - 1);
+          if (nextLv > 0) upgradeLevels[legacy.targetId] = nextLv;
+          ownedSet.delete(id);
+          delete upgradeLevels[id];
+          if (equipped[legacy.slot] === id) equipped[legacy.slot] = legacy.targetId;
+        } else {
+          if (srcLv > 0 && !upgradeLevels[legacy.targetId]) {
+            upgradeLevels[legacy.targetId] = srcLv;
+          }
+          if (equipped[legacy.slot] === id) equipped[legacy.slot] = legacy.targetId;
+        }
+        continue;
+      }
+      if (ownedSet.has(id) && EQUIPMENT_MAP[id]) {
         evolvedSet.add(id);
       }
     }
@@ -1913,34 +2000,16 @@ export function computePlayerStats(
   const armorHpBonus = (headEff?.hpBonus ?? 0) + (bodyEff?.hpBonus ?? 0) + (legsEff?.hpBonus ?? 0);
   const accessoryHpBonus = accEff?.hpBonus ?? 0;
 
-  // Detect active 3-piece armor set bonus (strictly one bonus effect per set).
-  // Check evolved sets first (e.g. Seraphion overrides Volcanos when all 3 pieces are evolved).
+  // Detect active 3-piece armor set bonus (strictly one bonus effect per set)
   let activeSet: EquipmentSetDef | null = null;
   for (const s of EQUIPMENT_SETS) {
-    if (!s.requiresAllEvolved) continue;
     if (
       equipped.head === s.armorIds[0] &&
       equipped.body === s.armorIds[1] &&
-      equipped.legs === s.armorIds[2] &&
-      evolvedSet.has(s.armorIds[0]) &&
-      evolvedSet.has(s.armorIds[1]) &&
-      evolvedSet.has(s.armorIds[2])
+      equipped.legs === s.armorIds[2]
     ) {
       activeSet = s;
       break;
-    }
-  }
-  if (!activeSet) {
-    for (const s of EQUIPMENT_SETS) {
-      if (s.requiresAllEvolved) continue;
-      if (
-        equipped.head === s.armorIds[0] &&
-        equipped.body === s.armorIds[1] &&
-        equipped.legs === s.armorIds[2]
-      ) {
-        activeSet = s;
-        break;
-      }
     }
   }
 
@@ -2005,21 +2074,15 @@ export function computePlayerStats(
   const freeWireStamina = Boolean(accessory?.freeWireStamina);
   const staminaRegenMult = accEff?.staminaRegenMult ?? 1.0;
   const rangedChargeMagic = Boolean(weapon?.rangedChargeMagic);
-  const wepEvo = weapon && evolvedSet.has(weapon.id) ? getEquipmentEvolutionDef(weapon) : null;
-  const accEvo = accessory && evolvedSet.has(accessory.id) ? getEquipmentEvolutionDef(accessory) : null;
-  const attackSpeedMult = Number(
-    ((weapon?.attackSpeedMult ?? 1.0) + (wepEvo?.attackSpeedMultDelta ?? 0)).toFixed(2)
-  );
+  const attackSpeedMult = Number((weapon?.attackSpeedMult ?? 1.0).toFixed(2));
   const chargeSpeedMult = activeSet
     ? activeSet.chargeSpeedMultByLevel
       ? activeSet.chargeSpeedMultByLevel[activeSetMinLevel]
       : (activeSet.chargeSpeedMult ?? 1.0)
     : 1.0;
   const dualBladeCombo4 =
-    equipped.weapon === 'volc_sword' &&
-    evolvedSet.has('volc_sword') &&
-    equipped.accessory === 'volc_emblem' &&
-    evolvedSet.has('volc_emblem');
+    equipped.weapon === 'seraph_sword_right' &&
+    equipped.accessory === 'seraph_sword_left';
   const comboCount = dualBladeCombo4 ? 4 : (weapon?.comboCount ?? 3);
   const comboReachSteps = dualBladeCombo4
     ? ([34, 36, 40, 46] as unknown as [number, number, number])
@@ -2062,15 +2125,15 @@ export function computePlayerStats(
     dualBladeCombo4,
     evolvedIds: [...evolvedIds],
     weaponName: wepEff?.displayName ?? '錆びた短剣（未装備）',
-    weaponPowerLabel: wepEvo?.powerLabel ?? weapon?.powerLabel ?? '低め',
-    weaponIntervalLabel: wepEvo?.intervalLabel ?? weapon?.intervalLabel ?? 'ふつう',
+    weaponPowerLabel: weapon?.powerLabel ?? '低め',
+    weaponIntervalLabel: weapon?.intervalLabel ?? 'ふつう',
     weaponComboLabel: dualBladeCombo4
       ? '双剣四段斬り'
-      : (wepEvo?.comboLabel ?? weapon?.comboLabel ?? '三段切り'),
-    weaponPalette: wepEvo?.weaponPalette ?? weapon?.weaponPalette ?? BARE_WEAPON_PALETTE,
-    accessoryVisualStyle: accEvo?.accessoryVisualStyle ?? accessory?.accessoryVisualStyle ?? 'none',
-    accessoryPrimaryColor: accEvo?.accessoryPrimaryColor ?? accessory?.accessoryPrimaryColor ?? '#ff3355',
-    accessoryAccentColor: accEvo?.accessoryAccentColor ?? accessory?.accessoryAccentColor ?? '#ff7799',
+      : (weapon?.comboLabel ?? '三段切り'),
+    weaponPalette: weapon?.weaponPalette ?? BARE_WEAPON_PALETTE,
+    accessoryVisualStyle: accessory?.accessoryVisualStyle ?? 'none',
+    accessoryPrimaryColor: accessory?.accessoryPrimaryColor ?? '#ff3355',
+    accessoryAccentColor: accessory?.accessoryAccentColor ?? '#ff7799',
     equippedHeadId: equipped.head,
     equippedBodyId: equipped.body,
     equippedLegsId: equipped.legs,
@@ -2119,13 +2182,13 @@ export function canEvolveEquipment(
   def: EquipmentDef,
   ownedIds: string[],
   _upgradeLevels: Record<string, number>,
-  evolvedIds: string[],
+  _evolvedIds: string[],
   materials: Record<string, number>
 ): boolean {
   if (!ownedIds.includes(def.id)) return false;
-  if (evolvedIds.includes(def.id)) return false;
   const evo = getEquipmentEvolutionDef(def);
   if (!evo) return false;
+  if (ownedIds.includes(evo.targetItemId)) return false;
   return evo.recipe.every((ing) => ing.count <= 0 || (materials[ing.materialId] ?? 0) >= ing.count);
 }
 
@@ -2247,7 +2310,7 @@ export interface MaterialUsageEntry {
   slot: EquipmentSlot;
   bossId: string;
   seriesName: string;
-  kind: 'CRAFT' | 'ENHANCE';
+  kind: 'CRAFT' | 'ENHANCE' | 'EVOLVE';
   enhanceTargetLevel?: number; // 1 | 2 | 3
   count: number;
 }
@@ -2273,6 +2336,22 @@ export function getMaterialUsages(materialId: string): MaterialUsageEntry[] {
             bossId: series.bossId,
             seriesName: series.seriesName,
             kind: 'CRAFT',
+            count: match.count,
+          });
+        }
+      }
+
+      const evo = getEquipmentEvolutionDef(def);
+      if (evo) {
+        const match = evo.recipe.find((r) => r.materialId === materialId && r.count > 0);
+        if (match) {
+          out.push({
+            itemId,
+            itemName: `${def.name}→${evo.name}`,
+            slot,
+            bossId: series.bossId,
+            seriesName: series.seriesName,
+            kind: 'EVOLVE',
             count: match.count,
           });
         }

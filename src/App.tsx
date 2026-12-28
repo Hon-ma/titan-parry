@@ -89,28 +89,25 @@ export default function App() {
   }, [controlsOpen, equipScreenOpen, forgeModalOpen]);
 
   const openEquipOnly = useCallback(() => {
-    if (!snapshot.devMode) return;
     engineRef.current?.setUiModalOpen(true);
     setForgeModalOpen(false);
     setEquipOpenedFromForge(false);
     setEquipScreenOpen(true);
-  }, [snapshot.devMode]);
+  }, []);
 
   const switchForgeToEquip = useCallback(() => {
-    if (!snapshot.devMode) return;
     engineRef.current?.setUiModalOpen(true);
     setForgeModalOpen(false);
     setEquipOpenedFromForge(true);
     setEquipScreenOpen(true);
-  }, [snapshot.devMode]);
+  }, []);
 
   const returnEquipToForge = useCallback(() => {
-    if (!snapshot.devMode) return;
     engineRef.current?.setUiModalOpen(true);
     setEquipScreenOpen(false);
     setEquipOpenedFromForge(false);
     setForgeModalOpen(true);
-  }, [snapshot.devMode]);
+  }, []);
 
   const closeEquipScreen = useCallback(() => {
     setEquipScreenOpen(false);
@@ -120,27 +117,17 @@ export default function App() {
   }, [controlsOpen, devModeOpen, forgeModalOpen]);
 
   const openForge = useCallback(() => {
-    if (!snapshot.devMode) return;
     engineRef.current?.setUiModalOpen(true);
     setEquipScreenOpen(false);
     setEquipOpenedFromForge(false);
     setForgeModalOpen(true);
-  }, [snapshot.devMode]);
+  }, []);
 
   const closeForgeModal = useCallback(() => {
     setForgeModalOpen(false);
     engineRef.current?.setUiModalOpen(controlsOpen || devModeOpen || equipScreenOpen);
     canvasRef.current?.focus();
   }, [controlsOpen, devModeOpen, equipScreenOpen]);
-
-  useEffect(() => {
-    if (!snapshot.devMode && (equipScreenOpen || forgeModalOpen)) {
-      setEquipScreenOpen(false);
-      setEquipOpenedFromForge(false);
-      setForgeModalOpen(false);
-      engineRef.current?.setUiModalOpen(controlsOpen || devModeOpen);
-    }
-  }, [snapshot.devMode, equipScreenOpen, forgeModalOpen, controlsOpen, devModeOpen]);
 
   const handleEquipItem = useCallback((slot: EquipmentSlot, itemId: string | null) => {
     engineRef.current?.equipItem(slot, itemId);
@@ -369,7 +356,7 @@ export default function App() {
             />
           )}
 
-        {snapshot.devMode && snapshot.state === 'VICTORY' && snapshot.lastVictorySummary && (
+        {snapshot.state === 'VICTORY' && snapshot.lastVictorySummary && (
           <VictoryOverlay
             summary={snapshot.lastVictorySummary}
             newlyUnlockedBranchNotice={snapshot.newlyUnlockedBranchNotice}
@@ -379,7 +366,7 @@ export default function App() {
         )}
 
         <EquipmentScreen
-          isOpen={snapshot.devMode && equipScreenOpen}
+          isOpen={equipScreenOpen}
           equipment={snapshot.equipment}
           onEquip={handleEquipItem}
           onReturnToForge={equipOpenedFromForge ? returnEquipToForge : undefined}
@@ -387,7 +374,7 @@ export default function App() {
         />
 
         <ForgeWorkshopScreen
-          isOpen={snapshot.devMode && forgeModalOpen}
+          isOpen={forgeModalOpen}
           equipment={snapshot.equipment}
           records={snapshot.records}
           onCraft={handleCraftItem}

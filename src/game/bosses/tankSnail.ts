@@ -2808,6 +2808,7 @@ export const TankSnailBoss: BossEntity & {
           life: 0,
           trail: [{ x: c.muzzleX, y: c.muzzleY }],
         });
+        if (this.cannonTone === 'YELLOW') BossUtil.recordYellowAttack();
 
         // EXTREME heavy recoil & tank shell kickback!
         this.cannonRecoil = CANNON_MAX_RECOIL;

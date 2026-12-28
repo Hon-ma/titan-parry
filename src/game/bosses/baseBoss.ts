@@ -267,6 +267,20 @@ export const BossUtil = {
     }
   },
 
+  _yellowAttackCount: 0,
+
+  resetYellowAttacks() {
+    this._yellowAttackCount = 0;
+  },
+
+  recordYellowAttack(count = 1) {
+    if (count > 0) this._yellowAttackCount += count;
+  },
+
+  getYellowAttacks(): number {
+    return this._yellowAttackCount;
+  },
+
   /**
    * Returns a cached offscreen tinted/flashed copy of a sprite canvas using source-atop
    * compositing so hit flashes & status tints avoid costly per-frame ctx.filter passes.

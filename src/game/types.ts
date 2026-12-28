@@ -98,6 +98,8 @@ export interface RankScoreBreakdown {
   timeTarget: number;
   withinTimeTarget: boolean;
   noDamage: boolean;
+  parryAccuracy: number | null;
+  yellowAttackCount: number;
 }
 
 export interface RankEvaluation {
@@ -123,6 +125,7 @@ export interface VictorySummary {
   drops: LootDropItem[];
   battleTime: number;
   parryCount: number;
+  yellowAttackCount: number;
   maxCombo: number;
   flasksLeft: number;
   maxFlasks: number;

@@ -9,48 +9,48 @@ export interface BossRankTargetConfig {
 }
 
 const DEFAULT_RANK_TARGET: BossRankTargetConfig = {
-  fastTime: 65,
-  midTime: 85,
-  sTimeTarget: 105,
-  slowTime: 140,
+  fastTime: 32.5,
+  midTime: 42.5,
+  sTimeTarget: 52.5,
+  slowTime: 70,
 };
 
 const BOSS_RANK_TARGETS: Record<string, BossRankTargetConfig> = {
   volcanos: {
-    fastTime: 60,
-    midTime: 75,
-    sTimeTarget: 95,
-    slowTime: 125,
+    fastTime: 30,
+    midTime: 37.5,
+    sTimeTarget: 47.5,
+    slowTime: 62.5,
   },
   slime: {
-    fastTime: 60,
-    midTime: 80,
-    sTimeTarget: 100,
-    slowTime: 135,
+    fastTime: 30,
+    midTime: 40,
+    sTimeTarget: 50,
+    slowTime: 67.5,
   },
   sandworm: {
-    fastTime: 75,
-    midTime: 95,
-    sTimeTarget: 118,
-    slowTime: 155,
+    fastTime: 37.5,
+    midTime: 47.5,
+    sTimeTarget: 59,
+    slowTime: 77.5,
   },
   nature: {
-    fastTime: 80,
-    midTime: 105,
-    sTimeTarget: 130,
-    slowTime: 170,
+    fastTime: 40,
+    midTime: 52.5,
+    sTimeTarget: 65,
+    slowTime: 85,
   },
   ashura: {
-    fastTime: 95,
-    midTime: 125,
-    sTimeTarget: 155,
-    slowTime: 205,
+    fastTime: 47.5,
+    midTime: 62.5,
+    sTimeTarget: 77.5,
+    slowTime: 102.5,
   },
   seraphion: {
-    fastTime: 75,
-    midTime: 95,
-    sTimeTarget: 120,
-    slowTime: 160,
+    fastTime: 37.5,
+    midTime: 47.5,
+    sTimeTarget: 60,
+    slowTime: 80,
   },
 };
 
@@ -58,6 +58,7 @@ export interface EvaluateRankInput {
   bossId: string;
   battleTime: number;
   parryCount: number;
+  yellowAttackCount: number;
   maxCombo: number;
   hpLeft: number;
   maxHp: number;
@@ -75,12 +76,24 @@ export function evaluateBossRank(input: EvaluateRankInput): RankEvaluation {
   else if (input.battleTime <= cfg.sTimeTarget) timeScore = 20;
   else if (input.battleTime <= cfg.slowTime) timeScore = 12;
 
-  // 2. Parry mastery (max 25 pts)
+  // 2. Parry accuracy (max 25 pts) — parries relative to yellow/parryable attacks launched
+  const yellowCount = Math.max(0, Math.floor(input.yellowAttackCount));
+  const parryAccuracy =
+    yellowCount > 0 ? Math.min(100, Math.round((Math.max(0, input.parryCount) / yellowCount) * 100)) : null;
   let parryScore = 0;
-  if (input.parryCount >= 6) parryScore = 25;
-  else if (input.parryCount >= 4) parryScore = 20;
-  else if (input.parryCount >= 2) parryScore = 12;
-  else if (input.parryCount >= 1) parryScore = 6;
+  if (parryAccuracy === null) {
+    parryScore = 25;
+  } else if (parryAccuracy >= 80) {
+    parryScore = 25;
+  } else if (parryAccuracy >= 60) {
+    parryScore = 20;
+  } else if (parryAccuracy >= 40) {
+    parryScore = 14;
+  } else if (parryAccuracy >= 20) {
+    parryScore = 8;
+  } else if (parryAccuracy > 0) {
+    parryScore = 4;
+  }
 
   // 3. Survival & flask discipline (max 25 pts)
   const hpRatio = Math.max(0, Math.min(1, input.maxHp > 0 ? input.hpLeft / input.maxHp : 0));
@@ -118,6 +131,8 @@ export function evaluateBossRank(input: EvaluateRankInput): RankEvaluation {
       timeTarget: cfg.sTimeTarget,
       withinTimeTarget,
       noDamage: input.noDamage,
+      parryAccuracy,
+      yellowAttackCount: yellowCount,
     },
   };
 }

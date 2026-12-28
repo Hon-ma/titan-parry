@@ -25,6 +25,7 @@ import {
   getEffectiveSetBonusLabel,
   getEnhanceRecipe,
   getEquipmentEvolutionDef,
+  getEvolvedStarLevel,
   getMaterialDropInfo,
   getMaterialUsages,
   getRecipeSourceLabels,
@@ -52,6 +53,8 @@ interface ItemForgeStatus {
   owned: boolean;
   level: number;
   evolved: boolean;
+  evoTargetOwned: boolean;
+  obtainedViaEvolutionFrom?: string;
   equipped: boolean;
   craftable: boolean;
   enhanceable: boolean;
@@ -133,12 +136,14 @@ function buildCompareRows(
   fromLv: number,
   fromEvo: boolean,
   toLv: number,
-  toEvo: boolean
+  toEvo: boolean,
+  toItemId?: string
 ): CompareRow[] {
   const def = EQUIPMENT_MAP[itemId];
-  if (!def) return [];
+  const targetDef = EQUIPMENT_MAP[toItemId ?? itemId];
+  if (!def || !targetDef) return [];
   const b = getEffectiveItemValues(def, fromLv, fromEvo);
-  const a = getEffectiveItemValues(def, toLv, toEvo);
+  const a = getEffectiveItemValues(targetDef, toLv, toEvo);
   const rows: CompareRow[] = [];
 
   if (a.hpBonus > 0 || b.hpBonus > 0) {
@@ -482,13 +487,17 @@ const ForgeMatrixRow = memo(function ForgeMatrixRow({
               className={`relative w-[56px] h-[56px] rounded-[4px] flex items-center justify-center transition-colors duration-150 ${
                 isSelected
                   ? 'bg-[#2a2519] border-2 border-[#f2cc74] shadow-[0_0_12px_rgba(242,204,116,0.28)]'
-                  : st.evolved
-                    ? 'bg-[#231d10] border-2 border-[#cfa242] group-hover:border-[#ffe88a]'
-                    : st.owned
-                      ? 'bg-[#171c26] border border-[#8f7438]/80 group-hover:border-[#f2cc74]'
-                      : st.craftable
-                        ? 'bg-[#151a24] border border-[#5f6b82] group-hover:border-[#c9a04c]'
-                        : 'bg-[#0e1118] border border-[#282e3d] group-hover:border-[#4b5569]'
+                  : st.owned && itemId.startsWith('seraph_')
+                    ? 'bg-[#10212b] border-2 border-[#4dc8e8] group-hover:border-[#9aefff]'
+                    : st.evolved
+                      ? 'bg-[#231d10] border-2 border-[#cfa242] group-hover:border-[#ffe88a]'
+                      : st.owned
+                        ? 'bg-[#171c26] border border-[#8f7438]/80 group-hover:border-[#f2cc74]'
+                        : st.obtainedViaEvolutionFrom
+                          ? 'bg-[#0c161d] border border-dashed border-[#3ab4d6]/65 group-hover:border-[#66eeff]'
+                          : st.craftable
+                            ? 'bg-[#151a24] border border-[#5f6b82] group-hover:border-[#c9a04c]'
+                            : 'bg-[#0e1118] border border-[#282e3d] group-hover:border-[#4b5569]'
               }`}
             >
               <div className={!st.owned ? 'opacity-30 grayscale' : ''}>
@@ -524,19 +533,33 @@ const ForgeMatrixRow = memo(function ForgeMatrixRow({
                         : 'text-[#626b7c]'
                 }`}
               >
-                {st.owned ? def?.name ?? '' : st.craftable ? '作成可能' : def?.name ?? ''}
+                {st.owned
+                  ? def?.name ?? ''
+                  : st.obtainedViaEvolutionFrom
+                    ? def?.name ?? ''
+                    : st.craftable
+                      ? '作成可能'
+                      : def?.name ?? ''}
               </span>
 
               <div className="h-[11px] flex items-center justify-center mt-0.5">
                 {st.owned ? (
                   <StarRow
                     level={st.level}
-                    evolved={st.evolved}
+                    evolved={st.evolved || itemId.startsWith('seraph_')}
                     animateLast={starPopItemId === itemId}
                   />
                 ) : (
-                  <span className="text-[9px] text-[#5e687a] leading-none">
-                    {st.craftable ? '未作成' : '素材不足'}
+                  <span
+                    className={`text-[9px] leading-none ${
+                      st.obtainedViaEvolutionFrom ? 'text-[#72e6ff]' : 'text-[#5e687a]'
+                    }`}
+                  >
+                    {st.obtainedViaEvolutionFrom
+                      ? '進化で入手'
+                      : st.craftable
+                        ? '未作成'
+                        : '素材不足'}
                   </span>
                 )}
               </div>
@@ -595,6 +618,7 @@ export function ForgeWorkshopScreen({
             owned: false,
             level: 0,
             evolved: false,
+            evoTargetOwned: false,
             equipped: false,
             craftable: false,
             enhanceable: false,
@@ -606,7 +630,9 @@ export function ForgeWorkshopScreen({
         const def = EQUIPMENT_MAP[id];
         const owned = ownedIds.includes(id);
         const level = upgradeLevels[id] ?? 0;
-        const evolved = evolvedIds.includes(id);
+        const evolved = false;
+        const evoDefLocal = def ? getEquipmentEvolutionDef(def) : null;
+        const evoTargetOwned = evoDefLocal ? ownedIds.includes(evoDefLocal.targetItemId) : false;
         const craftable = def ? canCraftEquipment(def, ownedIds, materials) : false;
         const enhanceable = def
           ? canEnhanceEquipment(def, ownedIds, upgradeLevels, materials)
@@ -618,6 +644,8 @@ export function ForgeWorkshopScreen({
           owned,
           level,
           evolved,
+          evoTargetOwned,
+          obtainedViaEvolutionFrom: def?.obtainedViaEvolutionFrom,
           equipped: equipped[slot] === id,
           craftable,
           enhanceable,
@@ -738,32 +766,38 @@ export function ForgeWorkshopScreen({
   const isOwned = activeStatus?.owned ?? false;
   const curEnhanceLv = activeStatus?.level ?? 0;
   const isEvolved = activeStatus?.evolved ?? false;
+  const evoTargetOwned = activeStatus?.evoTargetOwned ?? false;
   const isEquipped = activeStatus?.equipped ?? false;
   const canDoCraft = activeStatus?.craftable ?? false;
   const canDoEnhance = activeStatus?.enhanceable ?? false;
   const canDoEvolve = activeStatus?.evolvable ?? false;
   const evoDef = activeDef ? getEquipmentEvolutionDef(activeDef) : null;
-  const effCurrent = activeDef ? getEffectiveItemValues(activeDef, curEnhanceLv, isEvolved) : null;
+  const evoTargetLv = evoDef ? getEvolvedStarLevel(curEnhanceLv, evoDef) : 0;
+  const effCurrent = activeDef ? getEffectiveItemValues(activeDef, curEnhanceLv, false) : null;
 
   const previewEquipped = useMemo<Record<EquipmentSlot, string | null>>(() => {
     if (!activeItemId) return equipped;
+    if (mode === 'EVOLVE' && evoDef) {
+      return {
+        ...equipped,
+        [selectedSlot]: evoDef.targetItemId,
+      };
+    }
     return {
       ...equipped,
       [selectedSlot]: activeItemId,
     };
-  }, [equipped, selectedSlot, activeItemId]);
+  }, [equipped, selectedSlot, activeItemId, mode, evoDef]);
 
   const previewStats = useMemo<PlayerComputedStats>(() => {
-    const nextLv =
-      activeItemId && mode === 'ENHANCE' && isOwned && curEnhanceLv < MAX_ENHANCE_LEVEL
-        ? { ...upgradeLevels, [activeItemId]: curEnhanceLv + 1 }
-        : upgradeLevels;
-    const nextEvolved =
-      activeItemId && mode === 'EVOLVE' && evoDef && !isEvolved
-        ? [...evolvedIds, activeItemId]
-        : evolvedIds;
-    return computePlayerStats(previewEquipped, nextLv, nextEvolved);
-  }, [previewEquipped, upgradeLevels, evolvedIds, activeItemId, mode, isOwned, curEnhanceLv, isEvolved, evoDef]);
+    const nextLv = { ...upgradeLevels };
+    if (activeItemId && mode === 'ENHANCE' && isOwned && curEnhanceLv < MAX_ENHANCE_LEVEL) {
+      nextLv[activeItemId] = curEnhanceLv + 1;
+    } else if (mode === 'EVOLVE' && evoDef) {
+      nextLv[evoDef.targetItemId] = getEvolvedStarLevel(curEnhanceLv, evoDef);
+    }
+    return computePlayerStats(previewEquipped, nextLv, evolvedIds);
+  }, [previewEquipped, upgradeLevels, evolvedIds, activeItemId, mode, isOwned, curEnhanceLv, evoDef]);
 
   if (!isOpen) return null;
 
@@ -832,14 +866,29 @@ export function ForgeWorkshopScreen({
   let materialDoneMessage: string | null = null;
   let buttonVariant: 'gold' | 'evolve' | 'muted' = 'muted';
 
+  const evolutionSourceDef = activeDef?.obtainedViaEvolutionFrom
+    ? EQUIPMENT_MAP[activeDef.obtainedViaEvolutionFrom]
+    : undefined;
+
   if (mode === 'CRAFT') {
     if (isOwned) {
       buttonLabel = '強化タブへ';
       buttonDisabled = false;
-      buttonReason = 'すでに生産済みの装備です';
+      buttonReason = evolutionSourceDef
+        ? '進化で獲得済みの装備です（強化のみ可能）'
+        : 'すでに生産済みの装備です';
       showMaterialRows = false;
-      materialDoneMessage = 'この装備は生産済みです。強化タブから強化できます。';
+      materialDoneMessage = evolutionSourceDef
+        ? 'この装備は所持済みです。強化タブから強化できます。'
+        : 'この装備は生産済みです。強化タブから強化できます。';
       buttonVariant = 'muted';
+    } else if (evolutionSourceDef) {
+      buttonLabel = `黒鉄の進化へ移動`;
+      buttonDisabled = false;
+      buttonReason = `「${evolutionSourceDef.name}」の進化で入手できます`;
+      showMaterialRows = false;
+      materialDoneMessage = `この防具は黒鉄タブの「進化」から、${evolutionSourceDef.name}を消費して作成します（進化時 ★-1）。`;
+      buttonVariant = 'evolve';
     } else if (canDoCraft) {
       buttonLabel = '装備を生産する';
       buttonDisabled = false;
@@ -851,17 +900,27 @@ export function ForgeWorkshopScreen({
     }
   } else if (mode === 'ENHANCE') {
     if (!isOwned) {
-      buttonLabel = '先に生産してください';
-      buttonDisabled = true;
-      buttonReason = '未生産の装備は強化できません';
+      if (evolutionSourceDef) {
+        buttonLabel = `黒鉄の進化へ移動`;
+        buttonDisabled = false;
+        buttonReason = `先に「${evolutionSourceDef.name}」から進化して入手してください`;
+        showMaterialRows = false;
+        materialDoneMessage = `未所持のため強化できません。黒鉄タブの「進化」で作成すると強化できるようになります。`;
+        buttonVariant = 'evolve';
+      } else {
+        buttonLabel = '先に生産してください';
+        buttonDisabled = true;
+        buttonReason = '未生産の装備は強化できません';
+      }
     } else if (curEnhanceLv >= MAX_ENHANCE_LEVEL) {
       buttonLabel = '最大強化済み（★3）';
       buttonDisabled = true;
       buttonReason = '強化段階が上限 ★3 に達しました';
       showMaterialRows = false;
-      materialDoneMessage = evoDef
-        ? '最大強化（★3）に到達済みです。進化タブから上位装備へ進化できます。'
-        : '最大強化（★3）に到達済みです。';
+      materialDoneMessage =
+        evoDef && !evoTargetOwned
+          ? `最大強化（★3）に到達済みです。進化タブで「${evoDef.name}（${getEnhanceLabel(evoTargetLv)}）」へ進化できます（元の装備は消費）。`
+          : '最大強化（★3）に到達済みです。';
       buttonVariant = 'muted';
     } else if (canDoEnhance) {
       buttonLabel = `★${curEnhanceLv + 1} へ強化する`;
@@ -873,29 +932,35 @@ export function ForgeWorkshopScreen({
       buttonReason = missingSummary(enhanceRecipe) ?? '素材が不足しています';
     }
   } else {
-    // EVOLVE — strictly honest about unimplemented evolutions!
+    // EVOLVE — strictly independent target ID, consumes base item, carries over ★-1
     if (!evoDef) {
-      buttonLabel = '進化（未実装）';
+      buttonLabel = evolutionSourceDef ? '進化済みシリーズ' : '進化（未実装）';
       buttonDisabled = true;
-      buttonReason = '進化先装備は現在準備中です';
+      buttonReason = evolutionSourceDef
+        ? 'この防具は進化先装備のため、これ以上は進化しません'
+        : '進化先装備は現在準備中です';
       showMaterialRows = false;
-      materialDoneMessage = 'この装備の進化先は現在未実装です。実装後、★数に関係なく進化できます。';
-    } else if (isEvolved) {
-      buttonLabel = '進化済み';
+      materialDoneMessage = evolutionSourceDef
+        ? '双晶シリーズの防具は黒鉄からの進化で入手し、最大★3まで強化できます。'
+        : activeDef?.id === 'volc_sword' || activeDef?.id === 'volc_emblem'
+          ? '「結晶の双剣右・左」は双晶シリーズの「生産」タブから直接作成できます。'
+          : 'この装備の進化先は現在未実装です。';
+    } else if (evoTargetOwned) {
+      buttonLabel = '進化先を所持済み';
       buttonDisabled = true;
-      buttonReason = 'すでに上位装備へ進化しています';
+      buttonReason = `すでに「${evoDef.name}」を所持しています`;
       showMaterialRows = false;
-      materialDoneMessage = `${evoDef.name} へ進化済みです。`;
+      materialDoneMessage = `「${evoDef.name}」はすでに所持済みです。双晶タブの「強化」から育成できます。`;
     } else if (!isOwned) {
-      buttonLabel = '上位装備へ進化させる';
+      buttonLabel = `${evoDef.name}へ進化させる`;
       buttonDisabled = true;
-      buttonReason = '先に「生産」タブで装備を作成してください';
+      buttonReason = `先に「${activeDef?.name}」を生産してください`;
     } else if (canDoEvolve) {
-      buttonLabel = '上位装備へ進化させる';
+      buttonLabel = `${evoDef.name}（${getEnhanceLabel(evoTargetLv)}）へ進化`;
       buttonDisabled = false;
       buttonVariant = 'evolve';
     } else {
-      buttonLabel = '上位装備へ進化させる';
+      buttonLabel = `${evoDef.name}へ進化させる`;
       buttonDisabled = true;
       buttonReason = missingSummary(evolveRecipe) ?? '素材が不足しています';
     }
@@ -908,12 +973,26 @@ export function ForgeWorkshopScreen({
         setMode('ENHANCE');
         return;
       }
+      if (evolutionSourceDef) {
+        setSelectedBossId('volcanos');
+        setSelectedSlot(activeDef.slot);
+        setMode('EVOLVE');
+        return;
+      }
       if (onCraft(activeDef.id)) {
         triggerFeedback('CRAFT', `「${activeDef.name}」を生産しました`);
         setMode('ENHANCE');
       }
     } else if (mode === 'ENHANCE') {
-      if (!isOwned || curEnhanceLv >= MAX_ENHANCE_LEVEL) return;
+      if (!isOwned) {
+        if (evolutionSourceDef) {
+          setSelectedBossId('volcanos');
+          setSelectedSlot(activeDef.slot);
+          setMode('EVOLVE');
+        }
+        return;
+      }
+      if (curEnhanceLv >= MAX_ENHANCE_LEVEL) return;
       const nextLv = curEnhanceLv + 1;
       if (onEnhance(activeDef.id)) {
         triggerFeedback(
@@ -923,23 +1002,31 @@ export function ForgeWorkshopScreen({
         );
       }
     } else {
-      if (!evoDef) return;
+      if (!evoDef || evoTargetOwned) return;
+      const resultLv = getEvolvedStarLevel(curEnhanceLv, evoDef);
       if (onEvolve(activeDef.id)) {
-        triggerFeedback('EVOLVE', `「${evoDef.name}」へ進化しました`);
+        triggerFeedback(
+          'EVOLVE',
+          `「${evoDef.name}（${getEnhanceLabel(resultLv)}）」へ進化しました`,
+          evoDef.targetItemId
+        );
+        setSelectedBossId('seraphion');
+        setSelectedSlot(activeDef.slot);
+        setMode('ENHANCE');
       }
     }
   };
 
   const enhanceCompareRows =
     activeDef && curEnhanceLv < MAX_ENHANCE_LEVEL
-      ? buildCompareRows(activeDef.id, curEnhanceLv, isEvolved, curEnhanceLv + 1, isEvolved)
+      ? buildCompareRows(activeDef.id, curEnhanceLv, false, curEnhanceLv + 1, false)
       : [];
   const evolveCompareRows =
     activeDef && evoDef
-      ? buildCompareRows(activeDef.id, curEnhanceLv, false, curEnhanceLv, true)
+      ? buildCompareRows(activeDef.id, curEnhanceLv, false, evoTargetLv, false, evoDef.targetItemId)
       : [];
   const baseStatLines = activeDef
-    ? getBaseStatLines(activeDef.id, isOwned ? curEnhanceLv : 0, isEvolved)
+    ? getBaseStatLines(activeDef.id, isOwned ? curEnhanceLv : 0, false)
     : [];
 
   const activeSetDef = activeSeries.setId ? EQUIPMENT_SET_MAP[activeSeries.setId] : undefined;
@@ -1320,7 +1407,7 @@ export function ForgeWorkshopScreen({
                       <section className="flex-1 min-h-0 flex flex-col">
                         <div className="flex items-center justify-between mb-1.5 text-[10px]">
                           <span className="font-semibold tracking-[0.12em] text-[#aeb6c6]">
-                            使い道（生産・強化）
+                            使い道（生産・強化・進化）
                           </span>
                           <span className="font-mono-tech text-[#7e8799] tabular-nums">
                             {usages.length}件
@@ -1357,10 +1444,16 @@ export function ForgeWorkshopScreen({
                                   className={`px-1.5 py-0.5 rounded-[2px] border leading-none ${
                                     u.kind === 'CRAFT'
                                       ? 'bg-[#172433] border-[#3d638c] text-[#9ecbf7]'
-                                      : 'bg-[#2b2213] border-[#967633] text-[#f2cc74]'
+                                      : u.kind === 'EVOLVE'
+                                        ? 'bg-[#102933] border-[#3ab4d6] text-[#9aefff]'
+                                        : 'bg-[#2b2213] border-[#967633] text-[#f2cc74]'
                                   }`}
                                 >
-                                  {u.kind === 'CRAFT' ? '生産' : `★${u.enhanceTargetLevel}`}
+                                  {u.kind === 'CRAFT'
+                                    ? '生産'
+                                    : u.kind === 'EVOLVE'
+                                      ? '進化'
+                                      : `★${u.enhanceTargetLevel}`}
                                 </span>
                                 <span className="text-[#dce2ee] font-bold w-6 text-right">
                                   ×{u.count}
@@ -1484,9 +1577,16 @@ export function ForgeWorkshopScreen({
                 <div className="rounded-[4px] border border-[#2f3646] bg-[#161b25] px-2 py-1.5 flex items-center justify-center gap-2">
                   <div className="flex flex-col items-center gap-0.5">
                     <span className="text-[10px] font-mono-tech text-[#cbd2de]">
-                      {isOwned ? getEnhanceLabel(curEnhanceLv) : '未生産'}
+                      {isOwned
+                        ? getEnhanceLabel(curEnhanceLv)
+                        : evolutionSourceDef
+                          ? '進化限定'
+                          : '未生産'}
                     </span>
-                    <StarRow level={isOwned ? curEnhanceLv : 0} evolved={isEvolved} />
+                    <StarRow
+                      level={isOwned ? curEnhanceLv : 0}
+                      evolved={isEvolved || Boolean(activeItemId?.startsWith('seraph_'))}
+                    />
                   </div>
                   {isOwned && curEnhanceLv < MAX_ENHANCE_LEVEL && (
                     <>
@@ -1497,7 +1597,7 @@ export function ForgeWorkshopScreen({
                         </span>
                         <StarRow
                           level={curEnhanceLv + 1}
-                          evolved={isEvolved}
+                          evolved={isEvolved || Boolean(activeItemId?.startsWith('seraph_'))}
                           animateLast={starPopItemId === activeItemId}
                         />
                       </div>
@@ -1575,6 +1675,27 @@ export function ForgeWorkshopScreen({
                 <p className="text-[11px] leading-relaxed text-[#cbd2de]">
                   {effCurrent?.description ?? activeDef.description}
                 </p>
+                {evolutionSourceDef && !isOwned && (
+                  <div className="rounded-[4px] border border-[#3ab4d6]/60 bg-[#0f222b] px-3 py-2 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-bold text-[#9aefff]">進化限定装備</div>
+                      <div className="text-[10px] text-[#b9dce8] leading-snug mt-0.5">
+                        「{evolutionSourceDef.name}」を進化させて作成（★-1継承・黒鉄は再製作可）
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedBossId('volcanos');
+                        setSelectedSlot(activeDef.slot);
+                        setMode('EVOLVE');
+                      }}
+                      className="px-2 py-1 rounded-[3px] text-[10px] font-bold border border-[#66eeff] bg-[#163847] text-[#dff8ff] hover:bg-[#205166] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      黒鉄の進化へ
+                    </button>
+                  </div>
+                )}
                 <div className="rounded-[4px] border border-[#2d3342] bg-[#0f131b] px-3 py-2 space-y-1">
                   <span className="text-[10px] tracking-[0.12em] text-[#8c95a6] block mb-1">
                     基本性能 ·{' '}
@@ -1598,7 +1719,9 @@ export function ForgeWorkshopScreen({
                 </span>
                 {!isOwned && (
                   <p className="text-[10px] text-[#f09ba3] mb-0.5">
-                    先に「生産」すると強化できます（強化時の目安）。
+                    {evolutionSourceDef
+                      ? `先に「${evolutionSourceDef.name}」の進化で入手すると強化できます（以下は目安）。`
+                      : '先に「生産」すると強化できます（強化時の目安）。'}
                   </p>
                 )}
                 <div className="divide-y divide-[#222836]">
@@ -1647,29 +1770,48 @@ export function ForgeWorkshopScreen({
                       <ArrowRight className="w-4 h-4 text-[#f2cc74]" />
                     </div>
                     <div className="flex flex-col items-center text-center min-w-0">
-                      <EquipmentIcon itemId={activeDef.id} evolved size={34} alt={evoDef.name} />
-                      <span className="mt-1 text-[10px] font-bold text-[#ffe894] truncate max-w-full">
+                      <EquipmentIcon itemId={evoDef.targetItemId} size={34} alt={evoDef.name} />
+                      <span className="mt-1 text-[10px] font-bold text-[#9aefff] truncate max-w-full">
                         {evoDef.name}
                       </span>
-                      <span className="text-[9px] font-mono-tech text-[#d8b860]">
-                        {getEnhanceLabel(curEnhanceLv)} 維持
+                      <span
+                        className={`text-[9px] font-mono-tech ${
+                          curEnhanceLv > evoTargetLv ? 'text-[#ffcf7a]' : 'text-[#8fd8e8]'
+                        }`}
+                      >
+                        {getEnhanceLabel(evoTargetLv)}
+                        {curEnhanceLv > evoTargetLv ? ' (★-1)' : ' (維持)'}
                       </span>
                     </div>
                   </div>
-                  <div className="flex items-center justify-between text-[10px] px-2.5 py-1.5 rounded-[4px] border border-[#2d3342] bg-[#0f131b]">
-                    <span className="flex items-center gap-1">
-                      {isOwned ? (
-                        <Check className="w-3 h-3 text-[#5ee890]" />
-                      ) : (
-                        <X className="w-3 h-3 text-[#ff7080]" />
-                      )}
-                      <span className={isOwned ? 'text-[#c9f7d9]' : 'text-[#ff9aa6]'}>
-                        ベース所持（★数不問）
+                  <div className="flex flex-col gap-1 text-[10px] px-2.5 py-1.5 rounded-[4px] border border-[#2d3342] bg-[#0f131b]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1">
+                        {isOwned ? (
+                          <Check className="w-3 h-3 text-[#5ee890]" />
+                        ) : (
+                          <X className="w-3 h-3 text-[#ff7080]" />
+                        )}
+                        <span className={isOwned ? 'text-[#c9f7d9]' : 'text-[#ff9aa6]'}>
+                          {activeDef.name}を消費（再製作可能）
+                        </span>
                       </span>
-                    </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1">
+                        {!evoTargetOwned ? (
+                          <Check className="w-3 h-3 text-[#5ee890]" />
+                        ) : (
+                          <X className="w-3 h-3 text-[#ffcf7a]" />
+                        )}
+                        <span className={!evoTargetOwned ? 'text-[#c9f7d9]' : 'text-[#ffcf7a]'}>
+                          {!evoTargetOwned ? `${evoDef.name}は未所持` : `${evoDef.name}を所持済み`}
+                        </span>
+                      </span>
+                    </div>
                   </div>
                   <div className="rounded-[4px] border border-[#2d3342] bg-[#0f131b] px-3 py-2 space-y-1">
-                    <div className="text-[11px] font-bold text-[#ffe078]">{evoDef.skillLabel}</div>
+                    <div className="text-[11px] font-bold text-[#9aefff]">{evoDef.skillLabel}</div>
                     {evoDef.extraEffectLabel && (
                       <div className="text-[11px] text-[#b6f6ff] leading-snug">{evoDef.extraEffectLabel}</div>
                     )}
@@ -1682,7 +1824,11 @@ export function ForgeWorkshopScreen({
                         <span className="font-mono-tech">
                           <span className="text-[#8790a1]">{row.before}</span>
                           <span className="mx-1 text-[#5c6575]">→</span>
-                          <span className="text-[#5ee890] font-bold">
+                          <span
+                            className={`font-bold ${
+                              row.positive ? 'text-[#5ee890]' : 'text-[#ff9aa6]'
+                            }`}
+                          >
                             {row.after} ({row.diffText})
                           </span>
                         </span>
@@ -1693,10 +1839,29 @@ export function ForgeWorkshopScreen({
               ) : (
                 <div className="flex-1 min-h-[110px] rounded-[4px] border border-[#2d3342] bg-[#0f131b] px-4 py-4 flex flex-col items-center justify-center text-center gap-2">
                   <Sparkles className="w-5 h-5 text-[#6d7688]" />
-                  <div className="text-sm font-bold text-[#cfd5e2]">進化先装備は未実装です</div>
+                  <div className="text-sm font-bold text-[#cfd5e2]">
+                    {evolutionSourceDef ? 'これ以上の進化はありません' : '進化先装備は未実装です'}
+                  </div>
                   <p className="text-[11px] text-[#8d96a6] leading-relaxed">
-                    正式な進化先が追加された際に、ここから★数に関係なく進化できるようになります。
+                    {evolutionSourceDef
+                      ? '双晶シリーズの防具は黒鉄からの進化で獲得する独立装備です。「強化」タブで★3まで育成できます。'
+                      : activeDef.id === 'volc_sword' || activeDef.id === 'volc_emblem'
+                        ? '「結晶の双剣右・左」は双晶シリーズの「生産」タブから直接作成できます。'
+                        : '正式な進化先が追加された際に、ここから進化できるようになります。'}
                   </p>
+                  {(activeDef.id === 'volc_sword' || activeDef.id === 'volc_emblem') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedBossId('seraphion');
+                        setSelectedSlot(activeDef.slot);
+                        setMode('CRAFT');
+                      }}
+                      className="mt-1 px-3 py-1 rounded-[3px] text-[11px] font-bold border border-[#66eeff] bg-[#163847] text-[#dff8ff] hover:bg-[#205166] transition-colors cursor-pointer"
+                    >
+                      双晶シリーズの生産へ
+                    </button>
+                  )}
                 </div>
               )
             )}
@@ -1799,7 +1964,7 @@ export function ForgeWorkshopScreen({
                     ? '素材を消費して装備を生産します'
                     : mode === 'ENHANCE'
                       ? '素材を消費して数値を引き上げます'
-                      : '★数に関係なく上位装備へ進化できます'}
+                      : '元の黒鉄装備を消費し、★-1 で進化します（黒鉄は再製作可能）'}
                 </span>
               )}
             </div>

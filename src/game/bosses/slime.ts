@@ -1427,6 +1427,7 @@ export const SlimeBoss: BossEntity & {
           this.stateTimer = 0;
           this.slidePuddleStep = 0;
           this.vx = this.facing * 14.5;
+          BossUtil.recordYellowAttack();
           Sound.slimeSquish();
           Sound.swordSwing();
           this.spawnGroundCrackAndChunks(this.x, 12);
@@ -1467,6 +1468,7 @@ export const SlimeBoss: BossEntity & {
         if (t >= 42) {
           this.state = 'ATTACK';
           this.stateTimer = 0;
+          BossUtil.recordYellowAttack();
           Sound.swordSwing();
           Sound.slimeSquish();
         }
@@ -1556,6 +1558,7 @@ export const SlimeBoss: BossEntity & {
               grav,
               bouncesLeft: 0,
             });
+            BossUtil.recordYellowAttack();
           }
         }
       } else if (pat === 'RUBBLE_REGURGITATE') {
@@ -1606,6 +1609,7 @@ export const SlimeBoss: BossEntity & {
               grav,
               bouncesLeft: 2,
             });
+            if (k !== redIdx) BossUtil.recordYellowAttack();
           }
         }
       } else if (pat === 'TITAN_DROP_SLAM') {
@@ -1634,6 +1638,7 @@ export const SlimeBoss: BossEntity & {
         if (t >= 24) {
           this.state = 'ATTACK';
           this.stateTimer = 0;
+          BossUtil.recordYellowAttack();
           Sound.swordSwing();
         }
       }

@@ -1783,7 +1783,9 @@ export const SeraphionBoss: BossEntity & {
     this.fatalTaken = true;
     this.posture = 0;
     this.flinchTimer = 20;
-    this.stateTimer = Math.max(this.stateTimer ?? 0, 110);
+    if (this.state === 'STAGGER') {
+      this.stateTimer = Math.max(this.stateTimer ?? 0, 110);
+    }
   },
 
   getStaggerRatio() {
@@ -2404,6 +2406,7 @@ export const SeraphionBoss: BossEntity & {
     // Update flying boomerangs centered around blade midpoint so visual spin == hitbox
     for (let i = this.boomerangs.length - 1; i >= 0; i--) {
       const b = this.boomerangs[i];
+      if (!b) break;
       b.timer += dt;
       b.spin += (b.vx >= 0 ? 0.44 : -0.44) * dt;
       const hand = b.side === 'R' ? this.handRPos : this.handLPos;
@@ -2433,6 +2436,10 @@ export const SeraphionBoss: BossEntity & {
             this.addPosture!(42);
             this.flinchTimer = 10;
           });
+          if (this.state === 'STAGGER' || this.state === 'DEAD' || this.state === 'PHASE_CHANGE') {
+            this.updateParts();
+            return;
+          }
         }
         const traveled = Math.abs(b.x - b.startX);
         if (traveled >= Math.abs(b.targetX - b.startX) || b.x < 52 || b.x > WW() - 52) {
@@ -2465,6 +2472,10 @@ export const SeraphionBoss: BossEntity & {
             b.parriedOut = true;
             this.addPosture!(36);
           });
+          if (this.state === 'STAGGER' || this.state === 'DEAD' || this.state === 'PHASE_CHANGE') {
+            this.updateParts();
+            return;
+          }
         }
         if (Math.hypot(hand.x - b.x, hand.y - b.y) < 28 || b.timer > 115) {
           if (b.side === 'R') this.hasBladeR = true;
@@ -2480,6 +2491,7 @@ export const SeraphionBoss: BossEntity & {
     // Update active laser beams
     for (let i = this.activeBeams.length - 1; i >= 0; i--) {
       const bm = this.activeBeams[i];
+      if (!bm) break;
       bm.life += dt;
       if (!bm.didHit && bm.life <= bm.maxLife * 0.72) {
         const d = BossUtil.pointToSeg(player.x, player.y - 12, bm.x1, bm.y1, bm.x2, bm.y2);
@@ -2506,6 +2518,10 @@ export const SeraphionBoss: BossEntity & {
             });
           } else {
             player.receiveAttack(bm.dmg, kDir, player.x, player.y - 12, false, this);
+          }
+          if (this.state === 'STAGGER' || this.state === 'DEAD' || this.state === 'PHASE_CHANGE') {
+            this.updateParts();
+            return;
           }
         }
       }
@@ -2555,6 +2571,7 @@ export const SeraphionBoss: BossEntity & {
               isFunnelBeam: true,
               funnelIdx: i,
             });
+            BossUtil.recordYellowAttack();
             f.flash = 10;
             f.aimLocked = false;
             f.autoCooldown = 360;
@@ -3094,6 +3111,7 @@ export const SeraphionBoss: BossEntity & {
         }
         if (!this.slashVfxFired && t >= 3.0) {
           this.slashVfxFired = true;
+          if (aura === 'YELLOW') BossUtil.recordYellowAttack();
           const col = auraHex(aura);
           const ang = this.subPhase === 0 ? (dir > 0 ? 0.24 : Math.PI - 0.24) : dir > 0 ? -0.08 : Math.PI + 0.08;
           Effects.addSlash(this.x + dir * 20, gy - 44, ang, 162, 2.35, col, true, 'CRESCENT', 22);
@@ -3300,6 +3318,7 @@ export const SeraphionBoss: BossEntity & {
           }
           if (!this.slashVfxFired && t >= 2.2) {
             this.slashVfxFired = true;
+            if (aura === 'YELLOW') BossUtil.recordYellowAttack();
             const ang = dir > 0 ? -0.18 : Math.PI + 0.18;
             Effects.addSlash(this.x + dir * 32, gy - 46, ang, 166, 2.35, col, true, 'CRESCENT', 24);
             Effects.addShockwave(this.x + dir * 68, gy - 10, col, 86, 2.8);
@@ -3409,6 +3428,7 @@ export const SeraphionBoss: BossEntity & {
           }
           if (!this.slashVfxFired && t >= 5.0) {
             this.slashVfxFired = true;
+            if (followAura === 'YELLOW') BossUtil.recordYellowAttack();
             Sound.bossSlam();
             Effects.shakeMag = Math.max(Effects.shakeMag, 9.5);
             Effects.triggerHitStop(5, 7);
@@ -3475,6 +3495,7 @@ export const SeraphionBoss: BossEntity & {
             hitBack: false,
             parriedOut: false,
           });
+          if (aura === 'YELLOW') BossUtil.recordYellowAttack();
           Sound.slash(2);
           Effects.addShockwave(hand.x, hand.y, auraHex(aura), 56, 2.4);
           Effects.spawnParticles(hand.x, hand.y, auraHex(aura), 16, 4.0, 2.4);
@@ -3675,6 +3696,7 @@ export const SeraphionBoss: BossEntity & {
               isFunnelBeam: true,
               funnelIdx: idx,
             });
+            BossUtil.recordYellowAttack();
             f.flash = 12;
             Sound.slash(2);
             Effects.addShockwave(f.x, f.y, '#ffe055', 38, 2);
@@ -3764,6 +3786,7 @@ export const SeraphionBoss: BossEntity & {
                 isFunnelBeam: true,
                 funnelIdx: idx,
               });
+              BossUtil.recordYellowAttack();
               f.flash = 12;
               Sound.slash(2);
               Effects.addShockwave(f.x, f.y, '#ffe055', 38, 2);
@@ -3836,6 +3859,7 @@ export const SeraphionBoss: BossEntity & {
           if (t < 10) this.pushRibbon('R', col);
           if (!this.slashVfxFired && t >= 2.2) {
             this.slashVfxFired = true;
+            if (this.auraR === 'YELLOW') BossUtil.recordYellowAttack();
             Effects.addSlash(this.x + dir * 32, gy - 46, dir > 0 ? -0.18 : Math.PI + 0.18, 166, 2.35, col, true, 'CRESCENT', 22);
             Effects.spawnHeavyImpact(this.x + dir * 68, gy - 10, dir, col);
           }

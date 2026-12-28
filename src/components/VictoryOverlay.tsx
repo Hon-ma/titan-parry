@@ -54,8 +54,11 @@ export function VictoryOverlay({
       warn: !breakdown.withinTimeTarget && rankEval.score >= 82,
     },
     {
-      label: 'パリィ熟練度',
-      detail: `${summary.parryCount}回成功`,
+      label: 'パリィ精度',
+      detail:
+        breakdown.parryAccuracy === null
+          ? '黄色攻撃なし'
+          : `${summary.parryCount}/${summary.yellowAttackCount}回 (${breakdown.parryAccuracy}%)`,
       score: breakdown.parryScore,
       max: breakdown.parryMax,
       warn: false,

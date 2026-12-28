@@ -987,7 +987,9 @@ export const VolcanosBoss: BossEntity & {
     this.flinchTimer = 20;
     this.bodyScaleX = 1.12;
     this.bodyScaleY = 0.88;
-    this.stateTimer = Math.max(this.stateTimer ?? 0, 118);
+    if (this.state === 'STAGGER') {
+      this.stateTimer = Math.max(this.stateTimer ?? 0, 118);
+    }
   },
 
   getStaggerRatio() {
@@ -1296,7 +1298,8 @@ export const VolcanosBoss: BossEntity & {
       return;
     }
 
-    this.stateTimer = (this.stateTimer ?? 0) + dt * spdScale;
+    const prevT = this.stateTimer ?? 0;
+    this.stateTimer = prevT + dt * spdScale;
     const t = this.stateTimer;
 
     if (this.state === 'IDLE') {
@@ -1398,7 +1401,7 @@ export const VolcanosBoss: BossEntity & {
         this.armAngleFist = lerp(this.armAngleFist, -0.95, 0.16);
       }
       if (t < 18 && Math.abs(player.x - this.x) < 175) player.vx = (player.x < this.x ? -1 : 1) * 4.5;
-      if (Math.floor(t) === 48) {
+      if (prevT < 48 && t >= 48) {
         this.bodyScaleX = 0.92;
         this.bodyScaleY = 1.12;
         Sound.bossRoar();
@@ -1460,6 +1463,7 @@ export const VolcanosBoss: BossEntity & {
           this.state = 'ATTACK';
           this.stateTimer = 0;
           this.slamImpactDone = false;
+          BossUtil.recordYellowAttack();
           Sound.swordSwing();
         }
       } else if (
@@ -1475,6 +1479,7 @@ export const VolcanosBoss: BossEntity & {
         if (t >= wd) {
           this.state = 'ATTACK';
           this.stateTimer = 0;
+          BossUtil.recordYellowAttack();
           Sound.swordSwing();
         }
       } else if (pat === 'TRIPLE_FRENZY' && this.comboHitsLeft === 1) {
@@ -1485,6 +1490,7 @@ export const VolcanosBoss: BossEntity & {
           this.state = 'ATTACK';
           this.stateTimer = 0;
           this.slamImpactDone = false;
+          BossUtil.recordYellowAttack();
           Sound.swordSwing();
         }
       } else if (
@@ -1498,6 +1504,7 @@ export const VolcanosBoss: BossEntity & {
         if (t >= wd) {
           this.state = 'ATTACK';
           this.stateTimer = 0;
+          BossUtil.recordYellowAttack();
         }
       } else if (pat === 'THRUST_CHARGE') {
         // ⑥ 低姿勢ランジ構え：腰を落とし体を傾け、剣を背後水平に引く（左手は後ろへ引いてバランスを取る）
@@ -1514,6 +1521,7 @@ export const VolcanosBoss: BossEntity & {
         if (t >= wd) {
           this.state = 'ATTACK';
           this.stateTimer = 0;
+          BossUtil.recordYellowAttack();
           Sound.swordSwing();
         }
       } else if (pat === 'SHOCK_BURST') {
@@ -1615,6 +1623,7 @@ export const VolcanosBoss: BossEntity & {
         if (t >= wd) {
           this.state = 'ATTACK';
           this.stateTimer = 0;
+          BossUtil.recordYellowAttack();
           Sound.swordSwing();
         }
       } else if (pat === 'ANTI_AIR_PULSE') {
@@ -1693,6 +1702,7 @@ export const VolcanosBoss: BossEntity & {
           this.spawnGroundDestruction(tipX, p2);
           if (p2) {
             this.swordWaves.push({ x: tipX, y: GY() - 14, vx: this.facing * 5.8, reflected: false, life: 130 });
+            BossUtil.recordYellowAttack();
           }
         }
         if (t >= 18) this.finishCombo(player);
