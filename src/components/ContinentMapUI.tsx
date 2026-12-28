@@ -134,7 +134,7 @@ export function ContinentMapUI({
       : snapshot.currentMapNode;
   const activeDossier = getNodeDossier(displayedNodeIndex);
   const activeIsUnlocked = isNodeUnlocked(activeDossier.nodeIndex);
-  const hideDossier = snapshot.isMoving || snapshot.isUnlockAnimating;
+  const hideDossier = snapshot.isMoving || snapshot.isUnlockAnimating || manualPan;
 
   const activeRecord = activeDossier.bossId
     ? snapshot.records[activeDossier.bossId]
